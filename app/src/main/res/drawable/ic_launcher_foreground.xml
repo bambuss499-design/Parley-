@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer rainbow prism halo -->
+    <path
+        android:pathData="M54,22 A32,32 0 1,1 53.99,22 Z"
+        android:strokeWidth="4.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="86"
+                android:endY="86"
+                android:startX="22"
+                android:startY="22"
+                android:type="linear">
+                <item android:color="#FFFF4D6D" android:offset="0.0" />
+                <item android:color="#FFFFB703" android:offset="0.28" />
+                <item android:color="#FF38E59B" android:offset="0.54" />
+                <item android:color="#FF21B6FF" android:offset="0.78" />
+                <item android:color="#FFA855F7" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glossy Frutiger Aero gel sphere -->
+    <path android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="72"
+                android:endY="80"
+                android:startX="36"
+                android:startY="28"
+                android:type="linear">
+                <item android:color="#FFE6FBFF" android:offset="0.0" />
+                <item android:color="#FF59D2FE" android:offset="0.45" />
+                <item android:color="#FF1E78D6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top glossy glass reflection arc -->
+    <path
+        android:fillAlpha="0.68"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35,45 C35,34 45,30 54,30 C63,30 73,34 73,45 C68,40 61,39 54,39 C47,39 40,40 35,45 Z" />
+
+    <!-- Inner spark -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,43 L56.8,51.2 L65,54 L56.8,56.8 L54,65 L51.2,56.8 L43,54 L51.2,51.2 Z" />
+</vector>
