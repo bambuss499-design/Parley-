@@ -60,22 +60,28 @@ jobs:
       - name: Run JVM unit tests
         run: |
           set -o pipefail
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-test.log
+          ./gradlew testDebugUnitTest --no-daemon --console=plain 2>&1 | tee gradle-test.log
 
       - name: Build installable arm64-v8a Release APK
         run: |
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log
+          ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
 
       - name: Annotate build failure tail
         if: failure()
         run: |
-          for f in gradle-test.log gradle-build.log; do
-            if [ -f "$f" ]; then
-              TAIL=$(tail -n 60 "$f" | tr '\n' ' ')
-              echo "::error title=$f::$TAIL"
-            fi
-          done
+          python3 - <<'PY'
+          import pathlib, re
+          for name in ("gradle-test.log", "gradle-build.log"):
+              p = pathlib.Path(name)
+              if not p.exists():
+                  continue
+              lines = p.read_text(errors="replace").splitlines()
+              errs = [l for l in lines if re.search(r"^(e:|ERROR:|FAILURE:|> Task .* FAILED|\* What went wrong:)", l) or "error:" in l.lower()]
+              snippet = (errs[:25] if errs else lines[-35:])
+              msg = "\n".join(snippet).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error title={name}::{msg}")
+          PY
 
       - name: Prepare APK deliverable
         run: |
