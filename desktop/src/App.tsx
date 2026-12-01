@@ -1,0 +1,967 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { api, events, isImagePath, uid } from './api';
+import { ChatView } from './components/ChatView';
+import { ModelsHub } from './components/ModelsHub';
+import { PersonalitiesView } from './components/PersonalitiesView';
+import { SettingsView } from './components/SettingsView';
+import { Sidebar } from './components/Sidebar';
+import { TitleBar } from './components/TitleBar';
+import {
+  AERO_THEMES,
+  type AppSettings,
+  type ChatMessage,
+  type Conversation,
+  type CuratedModel,
+  type DiskSpaceInfo,
+  type DownloadProgressEvent,
+  type EngineStatus,
+  type HardwareProfile,
+  type LocalModelEntry,
+  type NavTab,
+  type PersonalityPreset,
+  type PromptTurn,
+  type ToastItem,
+} from './types';
+
+function splitThinkContent(raw: string): { thinking: string; content: string } {
+  const openTag = '<think>';
+  const closeTag = '</think>';
+  const start = raw.indexOf(openTag);
+  if (start === -1) {
+    return { thinking: '', content: raw };
+  }
+  const before = raw.slice(0, start);
+  const afterOpen = raw.slice(start + openTag.length);
+  const end = afterOpen.indexOf(closeTag);
+  if (end === -1) {
+    return { thinking: afterOpen, content: before };
+  }
+  const inside = afterOpen.slice(0, end);
+  const after = afterOpen.slice(end + closeTag.length).replace(/^\s+/, '');
+  return {
+    thinking: inside,
+    content: `${before}${after}`,
+  };
+}
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<NavTab>('chat');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [hardware, setHardware] = useState<HardwareProfile | null>(null);
+  const [diskInfo, setDiskInfo] = useState<DiskSpaceInfo | null>(null);
+  const [curated, setCurated] = useState<CuratedModel[]>([]);
+  const [localModels, setLocalModels] = useState<LocalModelEntry[]>([]);
+  const [personalities, setPersonalities] = useState<PersonalityPreset[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [ttsVoices, setTtsVoices] = useState<string[]>([]);
+
+  const [engineStatus, setEngineStatus] = useState<EngineStatus>({
+    phase: 'unloaded',
+    modelPath: null,
+    modelName: null,
+    hasVision: false,
+    supportsThinking: false,
+    port: null,
+    backendLabel: 'Idle',
+    strategyLabel: 'No model loaded',
+    message: 'Select or download an unrestricted GGUF model',
+  });
+
+  const [downloads, setDownloads] = useState<Record<string, DownloadProgressEvent>>({});
+  const [composerInput, setComposerInput] = useState('');
+  const [composerImages, setComposerImages] = useState<string[]>([]);
+  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const modelDirRef = useRef<string | null>(null);
+  useEffect(() => {
+    modelDirRef.current = settings?.modelDir ?? null;
+  }, [settings?.modelDir]);
+
+  // Mutable ref holding raw streamed content when a community GGUF embeds <think> inside content
+  const activeStreamRef = useRef<{
+    streamId: string;
+    msgId: string;
+    convId: string;
+    rawContent: string;
+    reasoningContent: string;
+  } | null>(null);
+
+  const pushToast = useCallback(
+    (tone: ToastItem['tone'], message: string) => {
+      const id = uid('toast');
+      setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    []
+  );
+
+  // Sync theme, acrylic blur, and bokeh glow to CSS root variables
+  useEffect(() => {
+    if (!settings) return;
+    document.documentElement.setAttribute('data-theme', settings.themeId);
+    document.documentElement.style.setProperty(
+      '--glass-blur',
+      `${settings.glassBlur}px`
+    );
+    document.documentElement.style.setProperty(
+      '--bokeh-opacity',
+      String(settings.bokehIntensity)
+    );
+  }, [settings]);
+
+  // Initial bootstrap load
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [s, cur, pers, convs, locals, hw, st] = await Promise.all([
+          api.getSettings(),
+          api.getCuratedModels(),
+          api.listPersonalities(),
+          api.listConversations(),
+          api.scanLocalModels(),
+          api.getHardwareProfile(),
+          api.getEngineStatus(),
+        ]);
+        if (!mounted) return;
+        setSettings(s);
+        setCurated(cur);
+        setPersonalities(pers);
+        setConversations(convs);
+        setLocalModels(locals);
+        setHardware(hw);
+        setEngineStatus(st);
+
+        if (s.modelDir) {
+          api.getDiskInfo(s.modelDir).then((d) => {
+            if (mounted) setDiskInfo(d);
+          }).catch(() => {});
+        }
+
+        if (convs.length > 0) {
+          setActiveConvId(convs[0].id);
+          const msgs = await api.listMessages(convs[0].id);
+          if (mounted) setMessages(msgs);
+        }
+
+        api.getWindowsTtsVoices().then((v) => {
+          if (mounted && v.length > 0) setTtsVoices(v);
+        }).catch(() => {});
+      } catch (e) {
+        pushToast('error', `Startup warning: ${String(e)}`);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [pushToast]);
+
+  // Tauri backend event listeners (Engine status, Download progress, Chat streaming)
+  useEffect(() => {
+    const cleanups: (() => void)[] = [];
+
+    events.onEngineStatus((st) => setEngineStatus(st)).then((u) => cleanups.push(u));
+
+    events
+      .onDownloadProgress((ev) => {
+        setDownloads((prev) => ({ ...prev, [ev.modelId]: ev }));
+        if (ev.stage === 'done') {
+          pushToast('success', `${ev.filename} downloaded and ready to load!`);
+          api.scanLocalModels().then(setLocalModels).catch(() => {});
+          if (modelDirRef.current) {
+            api.getDiskInfo(modelDirRef.current).then(setDiskInfo).catch(() => {});
+          }
+        } else if (ev.stage === 'error') {
+          pushToast('error', ev.message);
+        }
+      })
+      .then((u) => cleanups.push(u));
+
+    events
+      .onChatDelta((ev) => {
+        const cur = activeStreamRef.current;
+        if (!cur || cur.streamId !== ev.streamId) return;
+
+        cur.reasoningContent += ev.thinkingDelta;
+        cur.rawContent += ev.contentDelta;
+
+        const split = splitThinkContent(cur.rawContent);
+        const combinedThinking = [cur.reasoningContent, split.thinking]
+          .filter(Boolean)
+          .join('\n');
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === cur.msgId
+              ? {
+                  ...m,
+                  content: split.content,
+                  thinking: combinedThinking,
+                }
+              : m
+          )
+        );
+      })
+      .then((u) => cleanups.push(u));
+
+    events
+      .onChatDone((ev) => {
+        const cur = activeStreamRef.current;
+        if (!cur || cur.streamId !== ev.streamId) return;
+        activeStreamRef.current = null;
+        setStreamingMsgId(null);
+
+        if (ev.error) {
+          pushToast('error', ev.error);
+        }
+
+        const split = splitThinkContent(cur.rawContent);
+        const combinedThinking = [cur.reasoningContent, split.thinking]
+          .filter(Boolean)
+          .join('\n');
+
+        setMessages((prev) => {
+          const next = prev.map((m) =>
+            m.id === cur.msgId
+              ? {
+                  ...m,
+                  content:
+                    split.content ||
+                    (ev.error ? `Engine notice: ${ev.error}` : m.content),
+                  thinking: combinedThinking,
+                  tokensPerSec: ev.tokensPerSec,
+                  tokenCount: ev.tokenCount,
+                }
+              : m
+          );
+
+          const finished = next.find((m) => m.id === cur.msgId);
+          if (finished) {
+            api.saveMessage(finished).catch(() => {});
+            const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
+            const now = Date.now();
+            api
+              .updateConversationMeta({
+                id: cur.convId,
+                title: null,
+                personalityId: null,
+                lastPreview: preview,
+                updatedAt: now,
+              })
+              .catch(() => {});
+            setConversations((cs) =>
+              cs
+                .map((c) =>
+                  c.id === cur.convId
+                    ? { ...c, lastPreview: preview, updatedAt: now }
+                    : c
+                )
+                .sort((a, b) => b.updatedAt - a.updatedAt)
+            );
+          }
+          return next;
+        });
+      })
+      .then((u) => cleanups.push(u));
+
+    return () => {
+      for (const u of cleanups) u();
+    };
+  }, [pushToast]);
+
+  // Global Keyboard Shortcuts (Ctrl+B sidebar, Ctrl+N new chat)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarOpen((o) => !o);
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        void handleNewChat();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Native Windows Drag & Drop (Images -> chat attachment, .gguf -> direct import)
+  useEffect(() => {
+    const unlistenPromise = getCurrentWebview().onDragDropEvent(async (event) => {
+      if (event.payload.type !== 'drop') return;
+      const paths = event.payload.paths;
+      const imgPaths = paths.filter(isImagePath);
+      const ggufPaths = paths.filter((p) => /\.gguf$/i.test(p));
+
+      if (imgPaths.length > 0) {
+        const urls: string[] = [];
+        for (const p of imgPaths) {
+          try {
+            urls.push(await api.readImageAsDataUrl(p));
+          } catch {
+            // skip unreadable file
+          }
+        }
+        if (urls.length > 0) {
+          setComposerImages((prev) => [...prev, ...urls]);
+          setActiveTab('chat');
+          pushToast('info', `Attached ${urls.length} dropped image${urls.length > 1 ? 's' : ''}`);
+        }
+      }
+
+      if (ggufPaths.length > 0) {
+        const main =
+          ggufPaths.find((p) => !/mmproj/i.test(p)) ?? ggufPaths[0];
+        const mmproj = ggufPaths.find((p) => /mmproj/i.test(p)) ?? null;
+        try {
+          const entry = await api.importExternalGguf(main, mmproj, false);
+          setLocalModels((prev) => {
+            const exists = prev.some((m) => m.modelPath === entry.modelPath);
+            return exists ? prev : [...prev, entry];
+          });
+          setActiveTab('models');
+          pushToast('success', `Imported ${entry.name} ready to load!`);
+        } catch (e) {
+          pushToast('error', String(e));
+        }
+      }
+    });
+
+    return () => {
+      unlistenPromise.then((u) => u()).catch(() => {});
+    };
+  }, [pushToast]);
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConvId) ?? null,
+    [conversations, activeConvId]
+  );
+
+  const activePersonalityId =
+    activeConversation?.personalityId ??
+    settings?.activePersonalityId ??
+    'unrestricted';
+
+  const activePersonality = useMemo(
+    () =>
+      personalities.find((p) => p.id === activePersonalityId) ??
+      personalities[0],
+    [personalities, activePersonalityId]
+  );
+
+  const handleUpdateSettings = async (next: AppSettings) => {
+    setSettings(next);
+    try {
+      await api.saveSettings(next);
+    } catch (e) {
+      pushToast('error', `Failed saving settings: ${String(e)}`);
+    }
+  };
+
+  const handleCycleTheme = () => {
+    if (!settings) return;
+    const idx = AERO_THEMES.findIndex((t) => t.id === settings.themeId);
+    const next = AERO_THEMES[(idx + 1) % AERO_THEMES.length];
+    void handleUpdateSettings({ ...settings, themeId: next.id });
+  };
+
+  const handleNewChat = async () => {
+    const pid = settings?.activePersonalityId ?? 'unrestricted';
+    const now = Date.now();
+    const conv: Conversation = {
+      id: uid('conv'),
+      title: 'New Private Chat',
+      personalityId: pid,
+      createdAt: now,
+      updatedAt: now,
+      lastPreview: '',
+    };
+    try {
+      await api.createConversation(conv);
+      setConversations((prev) => [conv, ...prev]);
+      setActiveConvId(conv.id);
+      setMessages([]);
+      setActiveTab('chat');
+    } catch (e) {
+      pushToast('error', String(e));
+    }
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    setActiveConvId(id);
+    setActiveTab('chat');
+    try {
+      const msgs = await api.listMessages(id);
+      setMessages(msgs);
+    } catch (e) {
+      pushToast('error', String(e));
+    }
+  };
+
+  const handleRenameConversation = async (id: string, newTitle: string) => {
+    const trimmed = newTitle.trim();
+    if (!trimmed) return;
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title: trimmed } : c))
+    );
+    await api
+      .updateConversationMeta({
+        id,
+        title: trimmed,
+        personalityId: null,
+        lastPreview: null,
+        updatedAt: Date.now(),
+      })
+      .catch(() => {});
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    await api.deleteConversation(id).catch(() => {});
+    setConversations((prev) => {
+      const remaining = prev.filter((c) => c.id !== id);
+      if (activeConvId === id) {
+        const nextId = remaining[0]?.id ?? null;
+        setActiveConvId(nextId);
+        if (nextId) {
+          api.listMessages(nextId).then(setMessages).catch(() => setMessages([]));
+        } else {
+          setMessages([]);
+        }
+      }
+      return remaining;
+    });
+  };
+
+  const handleChangePersonality = async (id: string) => {
+    if (settings) {
+      void handleUpdateSettings({ ...settings, activePersonalityId: id });
+    }
+    if (activeConvId) {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConvId ? { ...c, personalityId: id } : c
+        )
+      );
+      await api
+        .updateConversationMeta({
+          id: activeConvId,
+          title: null,
+          personalityId: id,
+          lastPreview: null,
+          updatedAt: Date.now(),
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleLoadModel = async (m: LocalModelEntry) => {
+    try {
+      pushToast('info', `Loading ${m.name} with GTX 1050 / RAM auto-tuner…`);
+      const st = await api.loadModel({
+        modelPath: m.modelPath,
+        mmprojPath: m.mmprojPath,
+        modelName: m.name,
+        supportsThinking: m.supportsThinking,
+      });
+      setEngineStatus(st);
+      setActiveTab('chat');
+      pushToast('success', st.message);
+    } catch (e) {
+      pushToast('error', String(e));
+    }
+  };
+
+  const handleReloadActiveModel = async () => {
+    if (!engineStatus.modelPath) return;
+    const found = localModels.find((m) => m.modelPath === engineStatus.modelPath);
+    await handleLoadModel(
+      found ?? {
+        id: engineStatus.modelPath,
+        name: engineStatus.modelName ?? 'Local Model',
+        modelPath: engineStatus.modelPath,
+        mmprojPath: settings?.activeMmprojPath ?? null,
+        sizeBytes: 0,
+        mmprojSizeBytes: 0,
+        hasVision: engineStatus.hasVision,
+        supportsThinking: engineStatus.supportsThinking,
+        curatedId: null,
+        fitNote: '',
+      }
+    );
+  };
+
+  const launchGeneration = async (
+    convId: string,
+    historyMsgs: ChatMessage[]
+  ) => {
+    if (!settings) return;
+    const assistantMsg: ChatMessage = {
+      id: uid('msg'),
+      conversationId: convId,
+      role: 'assistant',
+      content: '',
+      thinking: '',
+      images: [],
+      tokensPerSec: null,
+      tokenCount: null,
+      createdAt: Date.now() + 1,
+    };
+
+    const streamId = uid('stream');
+    activeStreamRef.current = {
+      streamId,
+      msgId: assistantMsg.id,
+      convId,
+      rawContent: '',
+      reasoningContent: '',
+    };
+    setStreamingMsgId(assistantMsg.id);
+    setMessages((prev) => [...prev, assistantMsg]);
+
+    const promptTurns: PromptTurn[] = historyMsgs.map((m) => ({
+      role: m.role,
+      content: m.content,
+      images: m.images,
+    }));
+
+    const persona = activePersonality;
+    try {
+      await api.sendChatStream({
+        streamId,
+        systemPrompt: persona?.systemPrompt ?? '',
+        history: promptTurns,
+        enableThinking: settings.enableThinking,
+        temperature: persona?.temperature ?? 0.7,
+        topP: persona?.topP ?? 0.9,
+        topK: persona?.topK ?? 40,
+        repeatPenalty: persona?.repeatPenalty ?? 1.1,
+        maxTokens: settings.maxTokens,
+      });
+    } catch (e) {
+      activeStreamRef.current = null;
+      setStreamingMsgId(null);
+      pushToast('error', String(e));
+    }
+  };
+
+  const handleSend = async (overrideText?: string) => {
+    if (streamingMsgId) return;
+    const text = (overrideText ?? composerInput).trim();
+    const imgs = [...composerImages];
+    if (!text && imgs.length === 0) return;
+
+    if (engineStatus.phase !== 'ready') {
+      pushToast('error', 'Load or download a local GGUF model first.');
+      setActiveTab('models');
+      return;
+    }
+
+    let convId = activeConvId;
+    if (!convId) {
+      const now = Date.now();
+      const newConv: Conversation = {
+        id: uid('conv'),
+        title: text.slice(0, 42) || 'Visual Analysis',
+        personalityId: activePersonalityId,
+        createdAt: now,
+        updatedAt: now,
+        lastPreview: text.slice(0, 80),
+      };
+      await api.createConversation(newConv);
+      setConversations((prev) => [newConv, ...prev]);
+      setActiveConvId(newConv.id);
+      convId = newConv.id;
+    }
+
+    const userMsg: ChatMessage = {
+      id: uid('msg'),
+      conversationId: convId,
+      role: 'user',
+      content: text,
+      thinking: '',
+      images: imgs,
+      tokensPerSec: null,
+      tokenCount: null,
+      createdAt: Date.now(),
+    };
+
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
+    setComposerInput('');
+    setComposerImages([]);
+
+    await api.saveMessage(userMsg).catch(() => {});
+
+    // Auto-title first user prompt cleanly
+    if (messages.length === 0 && text.length > 0) {
+      const autoTitle =
+        text.length > 44 ? `${text.slice(0, 44).trim()}…` : text;
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? { ...c, title: autoTitle, lastPreview: text.slice(0, 80), updatedAt: Date.now() }
+            : c
+        )
+      );
+      await api
+        .updateConversationMeta({
+          id: convId,
+          title: autoTitle,
+          personalityId: null,
+          lastPreview: text.slice(0, 80),
+          updatedAt: Date.now(),
+        })
+        .catch(() => {});
+    }
+
+    await launchGeneration(convId, nextHistory);
+  };
+
+  const handleStopStream = async () => {
+    const cur = activeStreamRef.current;
+    if (!cur) return;
+    await api.cancelChatStream(cur.streamId).catch(() => {});
+  };
+
+  const handleRegenerate = async (assistantMsg: ChatMessage) => {
+    if (!activeConvId || streamingMsgId) return;
+    const idx = messages.findIndex((m) => m.id === assistantMsg.id);
+    if (idx <= 0) return;
+
+    const retained = messages.slice(0, idx);
+    setMessages(retained);
+    await api
+      .deleteMessagesFrom(activeConvId, assistantMsg.createdAt)
+      .catch(() => {});
+    await launchGeneration(activeConvId, retained);
+  };
+
+  const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
+    if (!activeConvId || streamingMsgId) return;
+    const idx = messages.findIndex((m) => m.id === userMsg.id);
+    if (idx < 0) return;
+
+    const updatedUser: ChatMessage = { ...userMsg, content: newText };
+    const retained = [...messages.slice(0, idx), updatedUser];
+    setMessages(retained);
+    await api
+      .deleteMessagesFrom(activeConvId, userMsg.createdAt)
+      .catch(() => {});
+    await api.saveMessage(updatedUser).catch(() => {});
+    await launchGeneration(activeConvId, retained);
+  };
+
+  const handleSpeak = (id: string, rawText: string, rateOverride?: number, pitchOverride?: number) => {
+    if (!('speechSynthesis' in window)) {
+      pushToast('error', 'Speech synthesis is not available in this WebView.');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const cleaned = rawText
+      .replace(/```[\s\S]*?```/g, ' code block omitted ')
+      .replace(/[#*_`>]/g, ' ')
+      .trim();
+    if (!cleaned) return;
+
+    const utter = new SpeechSynthesisUtterance(cleaned);
+    const voices = window.speechSynthesis.getVoices();
+    if (settings && settings.ttsVoice !== 'auto') {
+      const match = voices.find((v) =>
+        v.name.toLowerCase().includes(settings.ttsVoice.toLowerCase())
+      );
+      if (match) utter.voice = match;
+    }
+    utter.rate = rateOverride ?? ((settings?.ttsRate ?? 1.0) * (activePersonality?.ttsRate ?? 1.0));
+    utter.pitch = pitchOverride ?? ((settings?.ttsPitch ?? 1.0) * (activePersonality?.ttsPitch ?? 1.0));
+    utter.onend = () => setSpeakingMsgId(null);
+    utter.onerror = () => setSpeakingMsgId(null);
+
+    setSpeakingMsgId(id);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const handleStopSpeak = () => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  };
+
+  const handleToggleVoiceMic = async () => {
+    if (listening) return;
+    setListening(true);
+    pushToast('info', 'Listening offline via Windows Speech…');
+    try {
+      const res = await api.listenSpeechOnce(8);
+      if (res.ok && res.text) {
+        setComposerInput((prev) =>
+          prev.trim() ? `${prev.trim()} ${res.text}` : res.text
+        );
+      } else {
+        pushToast(res.ok ? 'info' : 'error', res.message);
+      }
+    } catch (e) {
+      pushToast('error', String(e));
+    } finally {
+      setListening(false);
+    }
+  };
+
+  return (
+    <div className="h-screen w-screen flex flex-col aero-canvas relative overflow-hidden">
+      {/* Drifting Frutiger Aero Prism Bokeh Orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div
+          className="aero-orb absolute -top-28 -left-20 w-[440px] h-[440px] rounded-full blur-3xl"
+          style={{ background: 'var(--orb-1)' }}
+        />
+        <div
+          className="aero-orb absolute top-1/4 -right-24 w-[480px] h-[480px] rounded-full blur-3xl [animation-delay:-6s]"
+          style={{ background: 'var(--orb-2)' }}
+        />
+        <div
+          className="aero-orb absolute -bottom-32 left-1/3 w-[520px] h-[520px] rounded-full blur-3xl [animation-delay:-12s]"
+          style={{ background: 'var(--orb-3)' }}
+        />
+      </div>
+
+      {/* Custom Frameless Title Bar */}
+      <TitleBar
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        engineStatus={engineStatus}
+        hardware={hardware}
+        themeId={settings?.themeId ?? 'midnight-prism'}
+        onCycleTheme={handleCycleTheme}
+        onNavigate={setActiveTab}
+      />
+
+      {/* Main Workspace */}
+      <div className="flex-1 flex min-h-0 z-10">
+        <Sidebar
+          open={sidebarOpen}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          conversations={conversations}
+          activeConversationId={activeConvId}
+          onSelectConversation={handleSelectConversation}
+          onNewChat={handleNewChat}
+          onRenameConversation={handleRenameConversation}
+          onDeleteConversation={handleDeleteConversation}
+          personalities={personalities}
+          activePersonality={activePersonality}
+          localModels={localModels}
+          engineStatus={engineStatus}
+          downloads={downloads}
+        />
+
+        <main className="flex-1 flex flex-col min-w-0 min-h-0">
+          {activeTab === 'chat' && (
+            <ChatView
+              conversation={activeConversation}
+              messages={messages}
+              streamingMsgId={streamingMsgId}
+              personalities={personalities}
+              activePersonality={activePersonality}
+              onChangePersonality={handleChangePersonality}
+              localModels={localModels}
+              engineStatus={engineStatus}
+              hardware={hardware}
+              onLoadModel={handleLoadModel}
+              onUnloadModel={() => api.unloadModel()}
+              input={composerInput}
+              onChangeInput={setComposerInput}
+              composerImages={composerImages}
+              onAddImages={(imgs) =>
+                setComposerImages((prev) => [...prev, ...imgs])
+              }
+              onRemoveImage={(idx) =>
+                setComposerImages((prev) => prev.filter((_, i) => i !== idx))
+              }
+              onSend={handleSend}
+              onStop={handleStopStream}
+              listening={listening}
+              onToggleVoiceMic={handleToggleVoiceMic}
+              enableThinking={settings?.enableThinking ?? true}
+              onToggleThinking={() => {
+                if (settings) {
+                  void handleUpdateSettings({
+                    ...settings,
+                    enableThinking: !settings.enableThinking,
+                  });
+                }
+              }}
+              speakingMsgId={speakingMsgId}
+              onSpeakMessage={(id, text) => handleSpeak(id, text)}
+              onStopSpeak={handleStopSpeak}
+              onRegenerate={handleRegenerate}
+              onEditUser={handleEditUser}
+              onNavigate={setActiveTab}
+              onToast={pushToast}
+            />
+          )}
+
+          {activeTab === 'models' && settings && (
+            <ModelsHub
+              modelDir={settings.modelDir}
+              diskInfo={diskInfo}
+              curated={curated}
+              localModels={localModels}
+              downloads={downloads}
+              engineStatus={engineStatus}
+              hardware={hardware}
+              onChangeModelDir={async (newDir) => {
+                try {
+                  const found = await api.setModelDirectory(newDir);
+                  setSettings({ ...settings, modelDir: newDir });
+                  setLocalModels(found);
+                  const d = await api.getDiskInfo(newDir);
+                  setDiskInfo(d);
+                  pushToast(
+                    'success',
+                    `Model folder updated (${found.length} GGUF${found.length === 1 ? '' : 's'} found)`
+                  );
+                } catch (e) {
+                  pushToast('error', String(e));
+                }
+              }}
+              onOpenFolder={async () => {
+                await api.openModelsFolder().catch((e) => pushToast('error', String(e)));
+              }}
+              onImportGguf={async (mp, mmp, copy) => {
+                try {
+                  const entry = await api.importExternalGguf(mp, mmp, copy);
+                  setLocalModels((prev) => {
+                    const exists = prev.some((m) => m.modelPath === entry.modelPath);
+                    return exists ? prev : [...prev, entry];
+                  });
+                  pushToast('success', `Imported ${entry.name}`);
+                } catch (e) {
+                  pushToast('error', String(e));
+                }
+              }}
+              onStartDownload={async (m) => {
+                try {
+                  await api.startModelDownload({
+                    modelId: m.id,
+                    modelUrl: m.modelUrl,
+                    modelFilename: m.modelFilename,
+                    mmprojUrl: m.mmprojUrl,
+                    mmprojFilename: m.mmprojFilename,
+                  });
+                  pushToast('info', `Downloading ${m.name} into ${settings.modelDir}`);
+                } catch (e) {
+                  pushToast('error', String(e));
+                }
+              }}
+              onCancelDownload={async (id) => {
+                await api.cancelModelDownload(id);
+              }}
+              onLoadModel={handleLoadModel}
+              onUnloadModel={() => api.unloadModel()}
+              onDeleteModel={async (m) => {
+                try {
+                  if (engineStatus.modelPath === m.modelPath) {
+                    await api.unloadModel();
+                  }
+                  await api.deleteLocalModel(m.modelPath, m.mmprojPath);
+                  const updated = await api.scanLocalModels();
+                  setLocalModels(updated);
+                  const d = await api.getDiskInfo(settings.modelDir);
+                  setDiskInfo(d);
+                  pushToast('info', `Deleted ${m.name}`);
+                } catch (e) {
+                  pushToast('error', String(e));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'personalities' && (
+            <PersonalitiesView
+              personalities={personalities}
+              activePersonalityId={activePersonalityId}
+              onSelectPersonality={async (id) => {
+                await handleChangePersonality(id);
+                setActiveTab('chat');
+              }}
+              onSavePersonality={async (preset) => {
+                await api.savePersonality(preset);
+                const refreshed = await api.listPersonalities();
+                setPersonalities(refreshed);
+                pushToast('success', `Saved ${preset.name}`);
+              }}
+              onDeletePersonality={async (id) => {
+                await api.deletePersonality(id);
+                const refreshed = await api.listPersonalities();
+                setPersonalities(refreshed);
+                pushToast('info', 'Removed custom personality');
+              }}
+              onTestVoice={(txt, rate, pitch) =>
+                handleSpeak('preview', txt, rate, pitch)
+              }
+            />
+          )}
+
+          {activeTab === 'settings' && settings && (
+            <SettingsView
+              settings={settings}
+              hardware={hardware}
+              engineStatus={engineStatus}
+              ttsVoices={ttsVoices}
+              onUpdateSettings={handleUpdateSettings}
+              onRefreshHardware={async () => {
+                const hw = await api.getHardwareProfile();
+                setHardware(hw);
+                pushToast('info', hw.summary);
+              }}
+              onReloadActiveModel={handleReloadActiveModel}
+              onTestVoice={(txt, rate, pitch) =>
+                handleSpeak('preview', txt, rate, pitch)
+              }
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Floating Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm pointer-events-none">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="px-4 py-2.5 rounded-2xl border text-xs font-medium aero-glass-elevated shadow-xl pointer-events-auto"
+              style={{
+                borderColor:
+                  t.tone === 'error'
+                    ? 'rgba(251, 113, 133, 0.55)'
+                    : t.tone === 'success'
+                    ? 'rgba(52, 211, 153, 0.5)'
+                    : 'var(--glass-border-strong)',
+                color:
+                  t.tone === 'error'
+                    ? '#fecdd3'
+                    : t.tone === 'success'
+                    ? '#a7f3d0'
+                    : 'var(--text-primary)',
+              }}
+            >
+              {t.message}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

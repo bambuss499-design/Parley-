@@ -1,0 +1,502 @@
+import { useEffect, useRef, useState } from 'react';
+import { save } from '@tauri-apps/plugin-dialog';
+import {
+  ArrowDown,
+  Brain,
+  Code2,
+  Cpu,
+  Download,
+  Eye,
+  FolderOpen,
+  HardDrive,
+  Image as ImageIcon,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
+import {
+  formatBytes,
+  api as desktopApi,
+} from '../api';
+import type {
+  ChatMessage,
+  Conversation,
+  EngineStatus,
+  HardwareProfile,
+  LocalModelEntry,
+  NavTab,
+  PersonalityPreset,
+} from '../types';
+import { Composer } from './Composer';
+import { MessageBubble } from './MessageBubble';
+
+interface ChatViewProps {
+  conversation: Conversation | null;
+  messages: ChatMessage[];
+  streamingMsgId: string | null;
+  personalities: PersonalityPreset[];
+  activePersonality: PersonalityPreset | undefined;
+  onChangePersonality: (id: string) => void;
+  localModels: LocalModelEntry[];
+  engineStatus: EngineStatus;
+  hardware: HardwareProfile | null;
+  onLoadModel: (model: LocalModelEntry) => void;
+  onUnloadModel: () => void;
+  input: string;
+  onChangeInput: (val: string) => void;
+  composerImages: string[];
+  onAddImages: (imgs: string[]) => void;
+  onRemoveImage: (idx: number) => void;
+  onSend: (overrideText?: string) => void;
+  onStop: () => void;
+  listening: boolean;
+  onToggleVoiceMic: () => void;
+  enableThinking: boolean;
+  onToggleThinking: () => void;
+  speakingMsgId: string | null;
+  onSpeakMessage: (id: string, text: string) => void;
+  onStopSpeak: () => void;
+  onRegenerate: (assistantMsg: ChatMessage) => void;
+  onEditUser: (userMsg: ChatMessage, newText: string) => void;
+  onNavigate: (tab: NavTab) => void;
+  onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
+}
+
+const STARTER_PROMPTS = [
+  {
+    icon: Code2,
+    title: 'Debug & Architect Code',
+    prompt:
+      'Review this algorithm step by step, find subtle edge-case bugs, and write a clean optimized version with complexity notes.',
+  },
+  {
+    icon: Eye,
+    title: 'Analyze Screenshot or UI',
+    prompt:
+      'Paste any screenshot with Ctrl+V or drop an image here — ask me to read text, debug errors, or explain diagrams offline.',
+  },
+  {
+    icon: Brain,
+    title: 'Deep First-Principles Reasoning',
+    prompt:
+      'Think through the architectural tradeoffs between local Vulkan partial offloading vs DDR4 system RAM execution for 4B-12B GGUFs.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Creative & Unrestricted Brainstorm',
+    prompt:
+      'Help me brainstorm a vivid sci-fi short story concept with morally gray characters, sharp dialogue, and an unforgettable twist.',
+  },
+];
+
+export function ChatView({
+  conversation,
+  messages,
+  streamingMsgId,
+  personalities,
+  activePersonality,
+  onChangePersonality,
+  localModels,
+  engineStatus,
+  hardware,
+  onLoadModel,
+  onUnloadModel,
+  input,
+  onChangeInput,
+  composerImages,
+  onAddImages,
+  onRemoveImage,
+  onSend,
+  onStop,
+  listening,
+  onToggleVoiceMic,
+  enableThinking,
+  onToggleThinking,
+  speakingMsgId,
+  onSpeakMessage,
+  onStopSpeak,
+  onRegenerate,
+  onEditUser,
+  onNavigate,
+  onToast,
+}: ChatViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+
+  const scrollToBottom = (smooth = true) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  };
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 180;
+    if (nearBottom || streamingMsgId) {
+      scrollToBottom(false);
+    }
+  }, [messages, streamingMsgId]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(dist > 200);
+  };
+
+  const handleExportMarkdown = async () => {
+    if (messages.length === 0) return;
+    try {
+      const md = [
+        `# ${conversation?.title ?? 'Luai Conversation'}`,
+        `_Personality: ${activePersonality?.name ?? 'Luai'} · Exported offline from Luai Desktop_\n`,
+        ...messages.map((m) => {
+          const who = m.role === 'user' ? '## You' : `## ${activePersonality?.name ?? 'Luai'}`;
+          const think = m.thinking
+            ? `\n<details><summary>Reasoning trace</summary>\n\n${m.thinking}\n\n</details>\n`
+            : '';
+          return `${who}\n${think}\n${m.content}\n`;
+        }),
+      ].join('\n---\n\n');
+
+      const dest = await save({
+        title: 'Export Conversation as Markdown',
+        defaultPath: `${(conversation?.title ?? 'luai-chat').replace(/[^a-z0-9_-]+/gi, '_')}.md`,
+        filters: [{ name: 'Markdown', extensions: ['md'] }],
+      });
+      if (dest) {
+        await desktopApi.exportMarkdownFile(dest, md);
+        onToast('success', `Saved chat export to ${dest}`);
+      }
+    } catch {
+      onToast('error', 'Failed exporting conversation');
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-w-0 h-full relative">
+      {/* Top Chat Toolbar */}
+      <div
+        className="px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
+        style={{
+          borderColor: 'var(--glass-border)',
+          background: 'var(--glass-bg-soft)',
+        }}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+          {/* Quick Local Model Switcher */}
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+            style={{
+              borderColor: 'var(--glass-border)',
+              background: 'var(--glass-bg)',
+            }}
+          >
+            <Cpu className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+            <select
+              value={engineStatus.modelPath ?? ''}
+              disabled={engineStatus.phase === 'loading'}
+              onChange={(e) => {
+                const chosen = localModels.find((m) => m.modelPath === e.target.value);
+                if (chosen) {
+                  onLoadModel(chosen);
+                } else if (e.target.value === '__unload__') {
+                  onUnloadModel();
+                }
+              }}
+              className="bg-transparent outline-none text-xs font-medium cursor-pointer max-w-[230px] truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <option value="" className="bg-slate-900 text-slate-200">
+                {localModels.length === 0
+                  ? 'No local models installed…'
+                  : 'Select installed model…'}
+              </option>
+              {localModels.map((m) => (
+                <option
+                  key={m.modelPath}
+                  value={m.modelPath}
+                  className="bg-slate-900 text-slate-100"
+                >
+                  {m.name} ({formatBytes(m.sizeBytes)}){m.hasVision ? ' · Vision' : ''}
+                </option>
+              ))}
+              {engineStatus.phase === 'ready' && (
+                <option value="__unload__" className="bg-slate-900 text-rose-300">
+                  Eject model from VRAM/RAM
+                </option>
+              )}
+            </select>
+
+            {engineStatus.phase === 'loading' && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+            )}
+          </div>
+
+          {/* Personality Quick Selector */}
+          <div
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+            style={{
+              borderColor: 'var(--glass-border)',
+              background: 'var(--glass-bg)',
+            }}
+          >
+            <span>{activePersonality?.emoji ?? '💠'}</span>
+            <select
+              value={activePersonality?.id ?? 'unrestricted'}
+              onChange={(e) => onChangePersonality(e.target.value)}
+              className="bg-transparent outline-none text-xs font-medium cursor-pointer"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {personalities.map((p) => (
+                <option
+                  key={p.id}
+                  value={p.id}
+                  className="bg-slate-900 text-slate-100"
+                >
+                  {p.emoji} {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {engineStatus.phase === 'ready' && engineStatus.hasVision && (
+            <span
+              className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border"
+              style={{
+                borderColor: 'var(--glass-border)',
+                color: 'var(--accent-secondary)',
+                background: 'var(--glass-bg-soft)',
+              }}
+            >
+              <ImageIcon className="w-3 h-3" />
+              Vision Active
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {messages.length > 0 && (
+            <button
+              onClick={handleExportMarkdown}
+              className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+              style={{
+                borderColor: 'var(--glass-border)',
+                color: 'var(--text-secondary)',
+                background: 'var(--glass-bg)',
+              }}
+            >
+              Export .md
+            </button>
+          )}
+          <button
+            onClick={() => onNavigate('models')}
+            className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+            style={{
+              borderColor: 'var(--glass-border)',
+              color: 'var(--accent-primary)',
+              background: 'var(--glass-bg)',
+            }}
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Models & Folder</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Engine Loading / Error Status Banner */}
+      {engineStatus.phase === 'loading' && (
+        <div
+          className="mx-4 mt-3 px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs aero-glass"
+          style={{ borderColor: 'var(--glass-border-strong)' }}
+        >
+          <div className="flex items-center gap-2.5">
+            <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent-primary)' }} />
+            <div>
+              <div className="font-semibold">{engineStatus.message}</div>
+              <div className="text-[11px] opacity-75">{engineStatus.strategyLabel}</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {engineStatus.phase === 'error' && (
+        <div className="mx-4 mt-3 px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-xs text-rose-200 flex items-center justify-between gap-3">
+          <div className="truncate">{engineStatus.message}</div>
+          <button
+            onClick={() => onNavigate('settings')}
+            className="px-2.5 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 shrink-0 cursor-pointer"
+          >
+            Tune / View Logs
+          </button>
+        </div>
+      )}
+
+      {/* Message Feed or Welcome Stage */}
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-4 py-5"
+      >
+        {messages.length === 0 ? (
+          <div className="max-w-3xl mx-auto h-full flex flex-col justify-center py-6 space-y-6">
+            {/* Hero Welcome Card */}
+            <div
+              className="rounded-3xl p-6 border aero-glass-elevated aero-gloss text-center space-y-3"
+              style={{ borderColor: 'var(--glass-border-strong)' }}
+            >
+              <div
+                className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center text-2xl shadow-lg aero-gloss"
+                style={{ background: 'var(--accent-gradient)' }}
+              >
+                {activePersonality?.emoji ?? '💠'}
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  Luai Private AI Studio
+                </h1>
+                <p className="text-sm max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
+                  100% offline, unrestricted local intelligence tuned for{' '}
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {hardware?.gpuName ?? 'your PC'}
+                  </span>{' '}
+                  +{' '}
+                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {hardware ? `${Math.round(hardware.totalRamMb / 1024)} GB RAM` : 'System RAM'}
+                  </span>
+                  .
+                </p>
+              </div>
+
+              {/* Action Strip depending on model availability */}
+              {localModels.length === 0 ? (
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    onClick={() => onNavigate('models')}
+                    className="px-4 py-2.5 rounded-xl text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Pick Storage Folder & Download Model</span>
+                  </button>
+                  <button
+                    onClick={() => onNavigate('settings')}
+                    className="px-3.5 py-2.5 rounded-xl text-xs border hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer"
+                    style={{
+                      borderColor: 'var(--glass-border)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Inspect GTX 1050 Tuner</span>
+                  </button>
+                </div>
+              ) : engineStatus.phase === 'unloaded' ? (
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                  {localModels.slice(0, 3).map((m) => (
+                    <button
+                      key={m.modelPath}
+                      onClick={() => onLoadModel(m)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold aero-btn-primary flex items-center gap-2 cursor-pointer"
+                    >
+                      <Cpu className="w-3.5 h-3.5" />
+                      <span>Load {m.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="pt-1 text-xs font-medium" style={{ color: 'var(--accent-secondary)' }}>
+                  {engineStatus.message}
+                </div>
+              )}
+            </div>
+
+            {/* Starter Prompt Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {STARTER_PROMPTS.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <button
+                    key={card.title}
+                    onClick={() => {
+                      onChangeInput(card.prompt);
+                    }}
+                    className="text-left p-4 rounded-2xl border aero-glass aero-gloss transition hover:brightness-110 hover:-translate-y-0.5 cursor-pointer space-y-1.5"
+                    style={{ borderColor: 'var(--glass-border)' }}
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <Icon className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+                      <span>{card.title}</span>
+                    </div>
+                    <p
+                      className="text-xs leading-relaxed line-clamp-2"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {card.prompt}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-4xl mx-auto space-y-5 pb-2">
+            {messages.map((msg, idx) => {
+              const isLastAssistant =
+                msg.role === 'assistant' && idx === messages.length - 1;
+              return (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  personality={activePersonality}
+                  isStreaming={msg.id === streamingMsgId}
+                  isSpeaking={msg.id === speakingMsgId}
+                  onSpeak={(text) => onSpeakMessage(msg.id, text)}
+                  onStopSpeak={onStopSpeak}
+                  onRegenerate={
+                    isLastAssistant && !streamingMsgId
+                      ? () => onRegenerate(msg)
+                      : undefined
+                  }
+                  onEditUser={!streamingMsgId ? onEditUser : undefined}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Scroll-to-bottom Floating Button */}
+      {showScrollBottom && (
+        <button
+          onClick={() => scrollToBottom(true)}
+          className="absolute bottom-36 right-8 w-9 h-9 rounded-full border aero-glass-elevated flex items-center justify-center shadow-lg hover:scale-105 transition cursor-pointer z-20"
+          style={{ borderColor: 'var(--glass-border-strong)' }}
+        >
+          <ArrowDown className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+        </button>
+      )}
+
+      {/* Composer */}
+      <Composer
+        input={input}
+        onChangeInput={onChangeInput}
+        images={composerImages}
+        onAddImages={onAddImages}
+        onRemoveImage={onRemoveImage}
+        onSend={() => onSend()}
+        onStop={onStop}
+        isStreaming={Boolean(streamingMsgId)}
+        listening={listening}
+        onToggleVoiceMic={onToggleVoiceMic}
+        enableThinking={enableThinking}
+        onToggleThinking={onToggleThinking}
+        engineStatus={engineStatus}
+        activePersonality={activePersonality}
+        onToast={onToast}
+      />
+    </div>
+  );
+}

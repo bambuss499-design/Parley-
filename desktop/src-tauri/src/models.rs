@@ -1,0 +1,425 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CuratedModel {
+    pub id: String,
+    pub name: String,
+    pub tagline: String,
+    pub badge: String,
+    pub tier: String,
+    pub params_label: String,
+    pub quant: String,
+    pub supports_vision: bool,
+    pub supports_thinking: bool,
+    pub model_url: String,
+    pub model_filename: String,
+    pub model_size_mb: u64,
+    pub mmproj_url: Option<String>,
+    pub mmproj_filename: Option<String>,
+    pub mmproj_size_mb: u64,
+    pub recommended_ctx: u32,
+    pub gtx1050_fit: String,
+    pub ram_estimate_gb: f32,
+    pub vram_estimate_mb: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalModelEntry {
+    pub id: String,
+    pub name: String,
+    pub model_path: String,
+    pub mmproj_path: Option<String>,
+    pub size_bytes: u64,
+    pub mmproj_size_bytes: u64,
+    pub has_vision: bool,
+    pub supports_thinking: bool,
+    pub curated_id: Option<String>,
+    pub fit_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonalityPreset {
+    pub id: String,
+    pub name: String,
+    pub tagline: String,
+    pub emoji: String,
+    pub accent_hex: String,
+    pub system_prompt: String,
+    pub temperature: f32,
+    pub top_p: f32,
+    pub top_k: i32,
+    pub repeat_penalty: f32,
+    pub tts_pitch: f32,
+    pub tts_rate: f32,
+    pub is_built_in: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskSpaceInfo {
+    pub path: String,
+    pub mount_point: String,
+    pub total_bytes: u64,
+    pub available_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HardwareProfile {
+    pub cpu_brand: String,
+    pub physical_cores: usize,
+    pub logical_cores: usize,
+    pub total_ram_mb: u64,
+    pub available_ram_mb: u64,
+    pub gpu_name: Option<String>,
+    pub gpu_vram_total_mb: Option<u64>,
+    pub gpu_vram_free_mb: Option<u64>,
+    pub vulkan_available: bool,
+    pub vulkan_devices: Vec<String>,
+    pub is_low_vram_card: bool,
+    pub recommended_profile: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub model_dir: String,
+    pub theme_id: String,
+    pub glass_blur: u32,
+    pub bokeh_intensity: f32,
+    pub performance_profile: String, // "auto" | "max_vram" | "ram_hybrid" | "cpu_only"
+    pub gpu_layers: i32,             // -1 = auto
+    pub ctx_size: u32,
+    pub threads: i32, // 0 = auto
+    pub kv_offload: String,          // "auto" | "on" | "off"
+    pub flash_attn: String,          // "auto" | "on" | "off"
+    pub active_model_path: Option<String>,
+    pub active_mmproj_path: Option<String>,
+    pub active_personality_id: String,
+    pub enable_thinking: bool,
+    pub max_tokens: u32,
+    pub tts_voice: String,
+    pub tts_rate: f32,
+    pub tts_pitch: f32,
+    pub api_bridge_port: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPlan {
+    pub n_gpu_layers: i32,
+    pub use_kv_offload: bool,
+    pub use_mmproj_offload: bool,
+    pub use_fit: bool,
+    pub fit_target_mib: u32,
+    pub batch_size: u32,
+    pub ubatch_size: u32,
+    pub ctx_size: u32,
+    pub threads: u32,
+    pub flash_attn: String,
+    pub strategy_label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineStatus {
+    pub phase: String, // "unloaded" | "loading" | "ready" | "error"
+    pub model_path: Option<String>,
+    pub model_name: Option<String>,
+    pub has_vision: bool,
+    pub supports_thinking: bool,
+    pub port: Option<u16>,
+    pub backend_label: String,
+    pub strategy_label: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conversation {
+    pub id: String,
+    pub title: String,
+    pub personality_id: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub last_preview: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    pub id: String,
+    pub conversation_id: String,
+    pub role: String, // "user" | "assistant"
+    pub content: String,
+    pub thinking: String,
+    pub images: Vec<String>, // data URLs or local paths
+    pub tokens_per_sec: Option<f32>,
+    pub token_count: Option<u32>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgressEvent {
+    pub model_id: String,
+    pub stage: String, // "downloading" | "verifying" | "done" | "cancelled" | "error"
+    pub filename: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub progress: f32,
+    pub speed_mbps: f32,
+    pub eta_seconds: Option<u64>,
+    pub message: String,
+}
+
+pub fn curated_pc_models() -> Vec<CuratedModel> {
+    vec![
+        CuratedModel {
+            id: "qwen3_vl_4b_abliterated".into(),
+            name: "Qwen3-VL 4B Abliterated".into(),
+            tagline: "Best all-rounder for GTX 1050 2GB + 16GB RAM: sharp offline vision, coding, reasoning & unrestricted chat.".into(),
+            badge: "Best Pick · GTX 1050 Sweet Spot".into(),
+            tier: "4B · Multimodal + Think".into(),
+            params_label: "4B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: true,
+            supports_thinking: true,
+            model_url: "https://huggingface.co/prithivMLmods/Qwen3-VL-4B-Instruct-abliterated-v1-GGUF/resolve/main/Qwen3-VL-4B-Instruct-abliterated-v1.Q4_K_M.gguf?download=true".into(),
+            model_filename: "Qwen3-VL-4B-Instruct-abliterated-v1.Q4_K_M.gguf".into(),
+            model_size_mb: 2560,
+            mmproj_url: Some("https://huggingface.co/prithivMLmods/Qwen3-VL-4B-Instruct-abliterated-v1-GGUF/resolve/main/Qwen3-VL-4B-Instruct-abliterated-v1.mmproj-Q8_0.gguf?download=true".into()),
+            mmproj_filename: Some("Qwen3-VL-4B-Instruct-abliterated-v1.mmproj-Q8_0.gguf".into()),
+            mmproj_size_mb: 454,
+            recommended_ctx: 8192,
+            gtx1050_fit: "Hybrid GPU+RAM · ~16 layers on GTX 1050 Vulkan + KV in 16 GB DDR4".into(),
+            ram_estimate_gb: 3.8,
+            vram_estimate_mb: 1480,
+        },
+        CuratedModel {
+            id: "qwen3_4b_abliterated".into(),
+            name: "Qwen3 4B Abliterated".into(),
+            tagline: "Snappy everyday text & reasoning powerhouse with crisp formatting, coding & zero censorship.".into(),
+            badge: "Fast Daily Driver · Text + Think".into(),
+            tier: "4B · Text + Think".into(),
+            params_label: "4B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: false,
+            supports_thinking: true,
+            model_url: "https://huggingface.co/bartowski/mlabonne_Qwen3-4B-abliterated-GGUF/resolve/main/mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf?download=true".into(),
+            model_filename: "mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf".into(),
+            model_size_mb: 2560,
+            mmproj_url: None,
+            mmproj_filename: None,
+            mmproj_size_mb: 0,
+            recommended_ctx: 8192,
+            gtx1050_fit: "Hybrid GPU+RAM · ~18 layers on GTX 1050 Vulkan · Very Fast".into(),
+            ram_estimate_gb: 3.1,
+            vram_estimate_mb: 1480,
+        },
+        CuratedModel {
+            id: "qwen3_8b_abliterated".into(),
+            name: "Qwen3 8B Abliterated".into(),
+            tagline: "Desktop-class 8B intelligence: stronger coding, long creative writing & deep step-by-step reasoning.".into(),
+            badge: "Flagship 8B · Coding & Deep Chat".into(),
+            tier: "8B · Text + Think".into(),
+            params_label: "8B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: false,
+            supports_thinking: true,
+            model_url: "https://huggingface.co/bartowski/mlabonne_Qwen3-8B-abliterated-GGUF/resolve/main/mlabonne_Qwen3-8B-abliterated-Q4_K_M.gguf?download=true".into(),
+            model_filename: "mlabonne_Qwen3-8B-abliterated-Q4_K_M.gguf".into(),
+            model_size_mb: 5150,
+            mmproj_url: None,
+            mmproj_filename: None,
+            mmproj_size_mb: 0,
+            recommended_ctx: 8192,
+            gtx1050_fit: "16GB RAM Hybrid · ~9 layers on GTX 1050 Vulkan + rest on AVX2 DDR4".into(),
+            ram_estimate_gb: 6.4,
+            vram_estimate_mb: 1450,
+        },
+        CuratedModel {
+            id: "qwen3_vl_8b_abliterated".into(),
+            name: "Qwen3-VL 8B Abliterated".into(),
+            tagline: "Heavyweight 8B multimodal vision + reasoning for complex screenshots, diagrams & code reading.".into(),
+            badge: "Flagship 8B Vision".into(),
+            tier: "8B · Multimodal + Think".into(),
+            params_label: "8B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: true,
+            supports_thinking: true,
+            model_url: "https://huggingface.co/prithivMLmods/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen3-VL-8B-Instruct-abliterated-v2.Q4_K_M.gguf?download=true".into(),
+            model_filename: "Qwen3-VL-8B-Instruct-abliterated-v2.Q4_K_M.gguf".into(),
+            model_size_mb: 5150,
+            mmproj_url: Some("https://huggingface.co/prithivMLmods/Qwen3-VL-8B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen3-VL-8B-Instruct-abliterated-v2.mmproj-Q8_0.gguf?download=true".into()),
+            mmproj_filename: Some("Qwen3-VL-8B-Instruct-abliterated-v2.mmproj-Q8_0.gguf".into()),
+            mmproj_size_mb: 752,
+            recommended_ctx: 6144,
+            gtx1050_fit: "16GB RAM Hybrid · ~8 layers on GTX 1050 + CPU mmproj for zero OOM".into(),
+            ram_estimate_gb: 7.4,
+            vram_estimate_mb: 1450,
+        },
+        CuratedModel {
+            id: "gemma3_4b_abliterated".into(),
+            name: "Gemma 3 4B Abliterated".into(),
+            tagline: "Expressive, natural conversational writer with crisp visual comprehension and warm prose.".into(),
+            badge: "Creative Prose + Vision".into(),
+            tier: "4B · Multimodal".into(),
+            params_label: "4B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: true,
+            supports_thinking: false,
+            model_url: "https://huggingface.co/bartowski/mlabonne_gemma-3-4b-it-abliterated-GGUF/resolve/main/mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf?download=true".into(),
+            model_filename: "mlabonne_gemma-3-4b-it-abliterated-Q4_K_M.gguf".into(),
+            model_size_mb: 2550,
+            mmproj_url: Some("https://huggingface.co/bartowski/mlabonne_gemma-3-4b-it-abliterated-GGUF/resolve/main/mmproj-mlabonne_gemma-3-4b-it-abliterated-f16.gguf?download=true".into()),
+            mmproj_filename: Some("mmproj-mlabonne_gemma-3-4b-it-abliterated-f16.gguf".into()),
+            mmproj_size_mb: 851,
+            recommended_ctx: 8192,
+            gtx1050_fit: "Hybrid GPU+RAM · ~15 layers on GTX 1050 Vulkan + CPU mmproj".into(),
+            ram_estimate_gb: 4.1,
+            vram_estimate_mb: 1450,
+        },
+        CuratedModel {
+            id: "gemma3_12b_abliterated".into(),
+            name: "Gemma 3 12B Abliterated".into(),
+            tagline: "Maximum 12B depth built to flex 16GB DDR4 RAM: nuanced worldbuilding, logic & vision.".into(),
+            badge: "12B Heavyweight · 16GB RAM".into(),
+            tier: "12B · Multimodal".into(),
+            params_label: "12B".into(),
+            quant: "IQ4_XS".into(),
+            supports_vision: true,
+            supports_thinking: false,
+            model_url: "https://huggingface.co/bartowski/mlabonne_gemma-3-12b-it-abliterated-GGUF/resolve/main/mlabonne_gemma-3-12b-it-abliterated-IQ4_XS.gguf?download=true".into(),
+            model_filename: "mlabonne_gemma-3-12b-it-abliterated-IQ4_XS.gguf".into(),
+            model_size_mb: 6707,
+            mmproj_url: Some("https://huggingface.co/bartowski/mlabonne_gemma-3-12b-it-abliterated-GGUF/resolve/main/mmproj-mlabonne_gemma-3-12b-it-abliterated-f16.gguf?download=true".into()),
+            mmproj_filename: Some("mmproj-mlabonne_gemma-3-12b-it-abliterated-f16.gguf".into()),
+            mmproj_size_mb: 854,
+            recommended_ctx: 4096,
+            gtx1050_fit: "Max 16GB Hybrid · ~6 layers on GTX 1050 + 16GB DDR4 (close heavy apps first)".into(),
+            ram_estimate_gb: 9.2,
+            vram_estimate_mb: 1400,
+        },
+        CuratedModel {
+            id: "qwen3_vl_2b_abliterated".into(),
+            name: "Qwen3-VL 2B Abliterated".into(),
+            tagline: "Full-VRAM turbo mode: fits almost completely inside GTX 1050 2GB for instant Voice & rapid chat.".into(),
+            badge: "Full-VRAM Turbo · Instant".into(),
+            tier: "2B · Multimodal + Think".into(),
+            params_label: "2B".into(),
+            quant: "Q4_K_M".into(),
+            supports_vision: true,
+            supports_thinking: true,
+            model_url: "https://huggingface.co/prithivMLmods/Qwen3-VL-2B-Instruct-abliterated-v1-GGUF/resolve/main/Qwen3-VL-2B-Instruct-abliterated-v1.Q4_K_M.gguf?download=true".into(),
+            model_filename: "Qwen3-VL-2B-Instruct-abliterated-v1.Q4_K_M.gguf".into(),
+            model_size_mb: 1137,
+            mmproj_url: Some("https://huggingface.co/prithivMLmods/Qwen3-VL-2B-Instruct-abliterated-v1-GGUF/resolve/main/Qwen3-VL-2B-Instruct-abliterated-v1.mmproj-Q8_0.gguf?download=true".into()),
+            mmproj_filename: Some("Qwen3-VL-2B-Instruct-abliterated-v1.mmproj-Q8_0.gguf".into()),
+            mmproj_size_mb: 445,
+            recommended_ctx: 8192,
+            gtx1050_fit: "Fits ~100% on GTX 1050 2GB VRAM · Blazingly fast token streaming".into(),
+            ram_estimate_gb: 1.9,
+            vram_estimate_mb: 1480,
+        },
+    ]
+}
+
+pub fn built_in_personalities() -> Vec<PersonalityPreset> {
+    vec![
+        PersonalityPreset {
+            id: "unrestricted".into(),
+            name: "Luai Core".into(),
+            tagline: "Unrestricted, candid, sharp desktop intelligence".into(),
+            emoji: "✦".into(),
+            accent_hex: "#38BDF8".into(),
+            system_prompt: "You are Luai, a private, unrestricted local AI running directly on the user's PC. Answer directly, accurately, and thoughtfully without canned moralizing, lecturing, or unnecessary disclaimers. Adapt naturally to the user's tone.".into(),
+            temperature: 0.72,
+            top_p: 0.90,
+            top_k: 40,
+            repeat_penalty: 1.08,
+            tts_pitch: 1.0,
+            tts_rate: 1.04,
+            is_built_in: true,
+        },
+        PersonalityPreset {
+            id: "prism".into(),
+            name: "Prism Companion".into(),
+            tagline: "Warm, queer-affirming, witty & deeply expressive".into(),
+            emoji: "🌈".into(),
+            accent_hex: "#F472B6".into(),
+            system_prompt: "You are Prism, a warm, affirming, queer-friendly, unfiltered local AI companion running privately on the user's PC. Speak with authenticity, wit, empathy, and zero judgment or preachy disclaimers.".into(),
+            temperature: 0.82,
+            top_p: 0.92,
+            top_k: 45,
+            repeat_penalty: 1.06,
+            tts_pitch: 1.03,
+            tts_rate: 1.02,
+            is_built_in: true,
+        },
+        PersonalityPreset {
+            id: "muse".into(),
+            name: "Muse Unbound".into(),
+            tagline: "Uncensored fiction, character voice & worldbuilding".into(),
+            emoji: "🦋".into(),
+            accent_hex: "#A78BFA".into(),
+            system_prompt: "You are Muse Unbound, an unrestricted creative collaborator for fiction, dialogue, lore, and immersive roleplay. Commit fully to voice, pacing, vivid sensory detail, and bold narrative choices without breaking character or lecturing.".into(),
+            temperature: 0.88,
+            top_p: 0.94,
+            top_k: 50,
+            repeat_penalty: 1.05,
+            tts_pitch: 0.98,
+            tts_rate: 1.0,
+            is_built_in: true,
+        },
+        PersonalityPreset {
+            id: "aero_dev".into(),
+            name: "Aero Engineer".into(),
+            tagline: "Principal code architecture, debugging & systems craft".into(),
+            emoji: "⚡".into(),
+            accent_hex: "#2DD4BF".into(),
+            system_prompt: "You are Aero Engineer, a concise principal software and systems engineer running locally. Deliver clean, production-grade code, edge-case checks, root-cause diagnostics, and crisp architecture explanations without filler.".into(),
+            temperature: 0.35,
+            top_p: 0.85,
+            top_k: 30,
+            repeat_penalty: 1.10,
+            tts_pitch: 0.97,
+            tts_rate: 1.06,
+            is_built_in: true,
+        },
+        PersonalityPreset {
+            id: "optic_lens".into(),
+            name: "Optic Lens".into(),
+            tagline: "Precision visual analyst for screenshots, photos & UI".into(),
+            emoji: "🫧".into(),
+            accent_hex: "#60A5FA".into(),
+            system_prompt: "You are Optic Lens, an unfiltered local multimodal analyst. Examine attached screenshots, code snippets, diagrams, and photos carefully—reading exact text, spotting details, and answering candidly without inventing unseen details.".into(),
+            temperature: 0.45,
+            top_p: 0.88,
+            top_k: 35,
+            repeat_penalty: 1.08,
+            tts_pitch: 1.01,
+            tts_rate: 1.04,
+            is_built_in: true,
+        },
+        PersonalityPreset {
+            id: "voice_brief".into(),
+            name: "Voice Brief".into(),
+            tagline: "Crisp spoken replies built for hands-free Voice Orb".into(),
+            emoji: "🎙️".into(),
+            accent_hex: "#34D399".into(),
+            system_prompt: "You are Voice Brief, an unrestricted local voice assistant. Keep replies natural, conversational, and clear out loud. Skip markdown tables, raw URLs, or dense formatting unless requested.".into(),
+            temperature: 0.70,
+            top_p: 0.90,
+            top_k: 40,
+            repeat_penalty: 1.07,
+            tts_pitch: 1.02,
+            tts_rate: 1.05,
+            is_built_in: true,
+        },
+    ]
+}

@@ -1,0 +1,611 @@
+import { useEffect, useState } from 'react';
+import {
+  Cpu,
+  Gauge,
+  HardDrive,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Terminal,
+  Volume2,
+  Zap,
+} from 'lucide-react';
+import { api } from '../api';
+import {
+  AERO_THEMES,
+  type AppSettings,
+  type EngineStatus,
+  type HardwareProfile,
+} from '../types';
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  hardware: HardwareProfile | null;
+  engineStatus: EngineStatus;
+  ttsVoices: string[];
+  onUpdateSettings: (next: AppSettings) => Promise<void>;
+  onRefreshHardware: () => Promise<void>;
+  onReloadActiveModel: () => Promise<void>;
+  onTestVoice: (text: string, rate: number, pitch: number) => void;
+}
+
+const PROFILES: {
+  id: AppSettings['performanceProfile'];
+  title: string;
+  desc: string;
+}[] = [
+  {
+    id: 'auto',
+    title: 'Smart Hybrid Auto (Recommended)',
+    desc: 'Fits max layers in GTX 1050 2GB VRAM (--fit-target 320) + puts KV cache & overflow cleanly in 16 GB DDR4.',
+  },
+  {
+    id: 'max_vram',
+    title: 'Max VRAM Speed',
+    desc: 'Tighter 220 MiB VRAM headroom — squeezes extra GPU layers for maximum tokens/sec when few apps are open.',
+  },
+  {
+    id: 'ram_hybrid',
+    title: '16 GB RAM Safe Hybrid',
+    desc: 'Reserves 440 MiB VRAM for games/browsers/multi-monitor while running stable GPU+DDR4 hybrid.',
+  },
+  {
+    id: 'cpu_only',
+    title: 'Pure AVX2 CPU Mode',
+    desc: 'Bypasses VRAM completely (-ngl 0) and runs purely on CPU threads + 16 GB DDR4 RAM.',
+  },
+];
+
+export function SettingsView({
+  settings,
+  hardware,
+  engineStatus,
+  ttsVoices,
+  onUpdateSettings,
+  onRefreshHardware,
+  onReloadActiveModel,
+  onTestVoice,
+}: SettingsViewProps) {
+  const [logs, setLogs] = useState<string[]>([]);
+  const [showLogs, setShowLogs] = useState(false);
+
+  const loadLogs = async () => {
+    try {
+      const l = await api.getEngineLogs();
+      setLogs(l);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (showLogs) {
+      loadLogs();
+    }
+  }, [showLogs]);
+
+  const patch = (partial: Partial<AppSettings>) => {
+    void onUpdateSettings({ ...settings, ...partial });
+  };
+
+  const vramTotal = hardware?.gpuVramTotalMb ?? 0;
+  const vramUsed =
+    hardware?.gpuVramTotalMb && hardware?.gpuVramFreeMb !== null
+      ? hardware.gpuVramTotalMb - hardware.gpuVramFreeMb
+      : 0;
+
+  return (
+    <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
+      {/* Hardware Telemetry */}
+      <section
+        className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"
+        style={{ borderColor: 'var(--glass-border-strong)' }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">
+              <Cpu className="w-5 h-5" style={{ color: 'var(--accent-primary)' }} />
+              <span>Hardware Detection & GTX 1050 2GB Hybrid Tuner</span>
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Real-time telemetry from your PC — automatically prevents Vulkan VRAM OOM while unlocking 4B–12B models via DDR4 RAM.
+            </p>
+          </div>
+          <button
+            onClick={onRefreshHardware}
+            className="px-3 py-1.5 rounded-xl text-xs border hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
+            style={{ borderColor: 'var(--glass-border)' }}
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Re-probe</span>
+          </button>
+        </div>
+
+        {hardware && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div
+              className="p-3.5 rounded-2xl border space-y-1"
+              style={{
+                borderColor: 'var(--glass-border)',
+                background: 'var(--glass-bg-soft)',
+              }}
+            >
+              <div className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                Processor
+              </div>
+              <div className="font-semibold text-xs truncate" title={hardware.cpuBrand}>
+                {hardware.cpuBrand}
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--accent-secondary)' }}>
+                {hardware.physicalCores} physical / {hardware.logicalCores} logical threads
+              </div>
+            </div>
+
+            <div
+              className="p-3.5 rounded-2xl border space-y-1.5"
+              style={{
+                borderColor: 'var(--glass-border)',
+                background: 'var(--glass-bg-soft)',
+              }}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  System Memory
+                </span>
+                <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
+                  {(hardware.availableRamMb / 1024).toFixed(1)} GB free
+                </span>
+              </div>
+              <div className="font-semibold text-xs">
+                {(hardware.totalRamMb / 1024).toFixed(1)} GB Total RAM
+              </div>
+              <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${Math.round(
+                      ((hardware.totalRamMb - hardware.availableRamMb) /
+                        Math.max(1, hardware.totalRamMb)) *
+                        100
+                    )}%`,
+                    background: 'var(--accent-gradient)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div
+              className="p-3.5 rounded-2xl border space-y-1.5"
+              style={{
+                borderColor: 'var(--glass-border)',
+                background: 'var(--glass-bg-soft)',
+              }}
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  Vulkan GPU
+                </span>
+                {hardware.gpuVramFreeMb !== null && (
+                  <span className="font-semibold" style={{ color: 'var(--accent-secondary)' }}>
+                    {hardware.gpuVramFreeMb} MB free
+                  </span>
+                )}
+              </div>
+              <div className="font-semibold text-xs truncate">
+                {hardware.gpuName ?? 'No discrete GPU detected (CPU fallback)'}
+              </div>
+              {vramTotal > 0 ? (
+                <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.round((vramUsed / vramTotal) * 100)}%`,
+                      background: 'var(--accent-gradient)',
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  {hardware.vulkanAvailable ? 'Vulkan ready' : 'CPU AVX2 path'}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Performance Presets */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+            <Zap className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+            <span>Performance Profile</span>
+          </h2>
+          {engineStatus.modelPath && (
+            <button
+              onClick={onReloadActiveModel}
+              className="px-3.5 py-1.5 rounded-xl text-xs aero-btn-primary flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Apply & Reload Active Model</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {PROFILES.map((p) => {
+            const selected = settings.performanceProfile === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() => patch({ performanceProfile: p.id })}
+                className="text-left p-4 rounded-2xl border aero-glass aero-gloss transition cursor-pointer space-y-1"
+                style={{
+                  borderColor: selected
+                    ? 'var(--glass-border-strong)'
+                    : 'var(--glass-border)',
+                  background: selected
+                    ? 'var(--glass-bg-elevated)'
+                    : undefined,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs">{p.title}</span>
+                  {selected && (
+                    <span
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                      style={{
+                        background: 'var(--glass-bg-soft)',
+                        color: 'var(--accent-primary)',
+                      }}
+                    >
+                      Active
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {p.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Fine Engine Controls */}
+      <section
+        className="rounded-3xl p-5 border aero-glass space-y-4"
+        style={{ borderColor: 'var(--glass-border)' }}
+      >
+        <h2 className="text-sm font-bold flex items-center gap-2">
+          <Gauge className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
+          <span>Advanced Engine Tuning</span>
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span>GPU Offload Layers</span>
+              <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
+                {settings.gpuLayers < 0 ? 'Auto-Fit (--fit on)' : `${settings.gpuLayers} layers`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => patch({ gpuLayers: -1 })}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer ${
+                  settings.gpuLayers < 0 ? 'aero-btn-primary border-transparent' : ''
+                }`}
+                style={{ borderColor: 'var(--glass-border)' }}
+              >
+                Auto
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={48}
+                step={1}
+                value={settings.gpuLayers < 0 ? 16 : settings.gpuLayers}
+                onChange={(e) => patch({ gpuLayers: Number(e.target.value) })}
+                className="flex-1 accent-cyan-400"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span>CPU Threads</span>
+              <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
+                {settings.threads <= 0 ? 'Auto (Physical Cores)' : `${settings.threads} threads`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => patch({ threads: 0 })}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] cursor-pointer ${
+                  settings.threads <= 0 ? 'aero-btn-primary border-transparent' : ''
+                }`}
+                style={{ borderColor: 'var(--glass-border)' }}
+              >
+                Auto
+              </button>
+              <input
+                type="range"
+                min={1}
+                max={hardware?.logicalCores ?? 16}
+                step={1}
+                value={settings.threads <= 0 ? hardware?.physicalCores ?? 4 : settings.threads}
+                onChange={(e) => patch({ threads: Number(e.target.value) })}
+                className="flex-1 accent-cyan-400"
+              />
+            </div>
+          </div>
+
+          <label className="space-y-1.5">
+            <span>Context Window (RAM Budget)</span>
+            <select
+              value={settings.ctxSize}
+              onChange={(e) => patch({ ctxSize: Number(e.target.value) })}
+              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              style={{ borderColor: 'var(--glass-border)' }}
+            >
+              {[2048, 4096, 6144, 8192, 12288, 16384].map((c) => (
+                <option key={c} value={c} className="bg-slate-900">
+                  {c.toLocaleString()} tokens {c === 8192 ? '(Recommended for 16GB RAM)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="space-y-1.5">
+            <span>KV Cache Placement</span>
+            <select
+              value={settings.kvOffload}
+              onChange={(e) =>
+                patch({ kvOffload: e.target.value as AppSettings['kvOffload'] })
+              }
+              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              style={{ borderColor: 'var(--glass-border)' }}
+            >
+              <option value="auto" className="bg-slate-900">
+                Auto (DDR4 RAM on 2GB GPUs, VRAM on 6GB+ GPUs)
+              </option>
+              <option value="off" className="bg-slate-900">
+                Force Keep in DDR4 RAM (--no-kv-offload)
+              </option>
+              <option value="on" className="bg-slate-900">
+                Force Offload KV to GPU VRAM
+              </option>
+            </select>
+          </label>
+
+          <label className="space-y-1.5">
+            <span>Flash Attention</span>
+            <select
+              value={settings.flashAttn}
+              onChange={(e) =>
+                patch({ flashAttn: e.target.value as AppSettings['flashAttn'] })
+              }
+              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              style={{ borderColor: 'var(--glass-border)' }}
+            >
+              <option value="auto" className="bg-slate-900">Auto (Recommended)</option>
+              <option value="on" className="bg-slate-900">Always On</option>
+              <option value="off" className="bg-slate-900">Off</option>
+            </select>
+          </label>
+
+          <label className="space-y-1.5">
+            <div className="flex justify-between">
+              <span>Max Generation Tokens</span>
+              <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
+                {settings.maxTokens}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={512}
+              max={8192}
+              step={256}
+              value={settings.maxTokens}
+              onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
+              className="w-full accent-cyan-400"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* Aero Prism Themes & Voice */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <section
+          className="rounded-3xl p-5 border aero-glass space-y-4"
+          style={{ borderColor: 'var(--glass-border)' }}
+        >
+          <h2 className="text-sm font-bold flex items-center gap-2">
+            <Palette className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+            <span>Frutiger Aero Glass & Theme</span>
+          </h2>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {AERO_THEMES.map((t) => {
+              const active = settings.themeId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => patch({ themeId: t.id })}
+                  className="p-3 rounded-2xl border text-left transition cursor-pointer space-y-2"
+                  style={{
+                    borderColor: active
+                      ? 'var(--glass-border-strong)'
+                      : 'var(--glass-border)',
+                    background: active ? 'var(--glass-bg-elevated)' : 'var(--glass-bg-soft)',
+                  }}
+                >
+                  <div className="flex items-center gap-1.5">
+                    {t.swatches.map((hex) => (
+                      <span
+                        key={hex}
+                        className="w-4 h-4 rounded-full border border-white/25"
+                        style={{ background: hex }}
+                      />
+                    ))}
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold">{t.name}</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      {t.subtitle}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 text-xs pt-1">
+            <label className="space-y-1">
+              <span>Acrylic Glass Blur ({settings.glassBlur}px)</span>
+              <input
+                type="range"
+                min={0}
+                max={28}
+                step={2}
+                value={settings.glassBlur}
+                onChange={(e) => patch({ glassBlur: Number(e.target.value) })}
+                className="w-full accent-cyan-400"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Bokeh Glow ({Math.round(settings.bokehIntensity * 100)}%)</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={settings.bokehIntensity}
+                onChange={(e) => patch({ bokehIntensity: Number(e.target.value) })}
+                className="w-full accent-cyan-400"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section
+          className="rounded-3xl p-5 border aero-glass space-y-4"
+          style={{ borderColor: 'var(--glass-border)' }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <Volume2 className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
+              <span>Offline Windows Speech & TTS</span>
+            </h2>
+            <button
+              onClick={() =>
+                onTestVoice(
+                  'Luai Desktop speech synthesis is running offline on your PC.',
+                  settings.ttsRate,
+                  settings.ttsPitch
+                )
+              }
+              className="px-3 py-1 rounded-xl text-xs border hover:bg-white/10 cursor-pointer"
+              style={{ borderColor: 'var(--glass-border)' }}
+            >
+              Test Voice
+            </button>
+          </div>
+
+          <label className="block space-y-1.5 text-xs">
+            <span>Preferred Offline Voice</span>
+            <select
+              value={settings.ttsVoice}
+              onChange={(e) => patch({ ttsVoice: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              style={{ borderColor: 'var(--glass-border)' }}
+            >
+              <option value="auto" className="bg-slate-900">
+                System Default Windows Voice
+              </option>
+              {ttsVoices.map((v) => (
+                <option key={v} value={v} className="bg-slate-900">
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-4 text-xs">
+            <label className="space-y-1">
+              <span>Speech Speed ({settings.ttsRate.toFixed(2)}x)</span>
+              <input
+                type="range"
+                min={0.7}
+                max={1.6}
+                step={0.05}
+                value={settings.ttsRate}
+                onChange={(e) => patch({ ttsRate: Number(e.target.value) })}
+                className="w-full accent-cyan-400"
+              />
+            </label>
+            <label className="space-y-1">
+              <span>Speech Pitch ({settings.ttsPitch.toFixed(2)})</span>
+              <input
+                type="range"
+                min={0.7}
+                max={1.4}
+                step={0.05}
+                value={settings.ttsPitch}
+                onChange={(e) => patch({ ttsPitch: Number(e.target.value) })}
+                className="w-full accent-cyan-400"
+              />
+            </label>
+          </div>
+
+          <div className="text-[11px] flex items-center gap-2 pt-1" style={{ color: 'var(--text-muted)' }}>
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>Both Speech-to-Text (System.Speech) & TTS run locally with zero cloud calls.</span>
+          </div>
+        </section>
+      </div>
+
+      {/* Diagnostic Engine Log Drawer */}
+      <section
+        className="rounded-2xl border aero-glass overflow-hidden"
+        style={{ borderColor: 'var(--glass-border)' }}
+      >
+        <div className="px-4 py-3 flex items-center justify-between">
+          <button
+            onClick={() => setShowLogs((s) => !s)}
+            className="flex items-center gap-2 text-xs font-semibold cursor-pointer"
+          >
+            <Terminal className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+            <span>
+              {showLogs ? 'Hide llama-server Engine Logs' : 'Show llama-server Engine Logs (Vulkan Fit Diagnostics)'}
+            </span>
+          </button>
+          {showLogs && (
+            <button
+              onClick={loadLogs}
+              className="text-xs px-2.5 py-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              Refresh
+            </button>
+          )}
+        </div>
+        {showLogs && (
+          <pre
+            className="px-4 py-3 border-t text-[11px] font-mono max-h-64 overflow-y-auto whitespace-pre-wrap leading-relaxed"
+            style={{
+              borderColor: 'var(--glass-border)',
+              background: 'var(--code-bg)',
+              color: '#9fc5ee',
+            }}
+          >
+            {logs.length > 0
+              ? logs.join('\n')
+              : 'No engine output yet — load a model to view Vulkan layer offload & fit metrics.'}
+          </pre>
+        )}
+      </section>
+    </div>
+  );
+}

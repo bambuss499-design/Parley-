@@ -1,0 +1,257 @@
+import { useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
+import {
+  Brain,
+  ImagePlus,
+  Mic,
+  Send,
+  Square,
+  X,
+} from 'lucide-react';
+import { api } from '../api';
+import type { EngineStatus, PersonalityPreset } from '../types';
+
+interface ComposerProps {
+  input: string;
+  onChangeInput: (val: string) => void;
+  images: string[];
+  onAddImages: (imgs: string[]) => void;
+  onRemoveImage: (index: number) => void;
+  onSend: () => void;
+  onStop: () => void;
+  isStreaming: boolean;
+  listening: boolean;
+  onToggleVoiceMic: () => void;
+  enableThinking: boolean;
+  onToggleThinking: () => void;
+  engineStatus: EngineStatus;
+  activePersonality?: PersonalityPreset;
+  onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
+}
+
+export function Composer({
+  input,
+  onChangeInput,
+  images,
+  onAddImages,
+  onRemoveImage,
+  onSend,
+  onStop,
+  isStreaming,
+  listening,
+  onToggleVoiceMic,
+  enableThinking,
+  onToggleThinking,
+  engineStatus,
+  activePersonality,
+  onToast,
+}: ComposerProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handlePickImages = async () => {
+    try {
+      const selected = await open({
+        multiple: true,
+        title: 'Attach Images for Vision Analysis',
+        filters: [
+          {
+            name: 'Images',
+            extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'],
+          },
+        ],
+      });
+      if (!selected) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      const loaded: string[] = [];
+      for (const p of paths) {
+        const dataUrl = await api.readImageAsDataUrl(p);
+        loaded.push(dataUrl);
+      }
+      if (loaded.length > 0) {
+        onAddImages(loaded);
+      }
+    } catch (e) {
+      onToast('error', `Could not read image: ${String(e)}`);
+    }
+  };
+
+  const handlePaste = async (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const imgFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) imgFiles.push(file);
+      }
+    }
+    if (imgFiles.length === 0) return;
+
+    e.preventDefault();
+    const urls: string[] = [];
+    for (const f of imgFiles) {
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Clipboard image read failed'));
+        reader.readAsDataURL(f);
+      });
+      urls.push(url);
+    }
+    if (urls.length > 0) {
+      onAddImages(urls);
+      onToast('info', `Pasted ${urls.length} screenshot${urls.length > 1 ? 's' : ''} from clipboard`);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!isStreaming) onSend();
+    }
+  };
+
+  const canSend =
+    !isStreaming && (input.trim().length > 0 || images.length > 0);
+  const visionReady = engineStatus.phase === 'ready' && engineStatus.hasVision;
+
+  return (
+    <div className="px-4 pb-4 pt-2 max-w-4xl w-full mx-auto">
+      <div
+        className="rounded-2xl border p-2.5 aero-glass-elevated aero-gloss transition"
+        style={{ borderColor: 'var(--glass-border-strong)' }}
+      >
+        {/* Attached Image Thumbnails */}
+        {images.length > 0 && (
+          <div className="flex flex-wrap gap-2 px-2 pb-2.5">
+            {images.map((src, idx) => (
+              <div key={idx} className="relative group">
+                <img
+                  src={src}
+                  alt={`Preview ${idx + 1}`}
+                  className="h-16 w-16 rounded-xl object-cover border shadow"
+                  style={{ borderColor: 'var(--glass-border-strong)' }}
+                />
+                <button
+                  onClick={() => onRemoveImage(idx)}
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900/90 text-white flex items-center justify-center border border-white/25 hover:bg-rose-500 transition cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+            {engineStatus.phase === 'ready' && !engineStatus.hasVision && (
+              <div className="text-[11px] text-amber-300 self-center px-2">
+                Note: active model is text-only — switch to a VL/Vision model to analyze images.
+              </div>
+            )}
+          </div>
+        )}
+
+        <textarea
+          ref={textareaRef}
+          value={input}
+          onChange={(e) => onChangeInput(e.target.value)}
+          onPaste={handlePaste}
+          onKeyDown={handleKeyDown}
+          rows={2}
+          placeholder={
+            engineStatus.phase === 'ready'
+              ? `Message ${activePersonality?.name ?? 'Luai'}… (Enter to send · Ctrl+V to paste screenshots · Drag & drop images)`
+              : 'Load or download a local GGUF model to chat 100% offline…'
+          }
+          className="w-full bg-transparent outline-none resize-none px-2.5 py-1.5 text-sm leading-relaxed max-h-48"
+          style={{ color: 'var(--text-primary)' }}
+        />
+
+        {/* Bottom Toolbar */}
+        <div className="flex items-center justify-between pt-1.5 px-1">
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={handlePickImages}
+              title={
+                visionReady
+                  ? 'Attach image for local Vision AI (or Ctrl+V / drag-drop)'
+                  : 'Attach image (load a Vision model like Qwen3-VL 4B to analyze)'
+              }
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+              style={{
+                borderColor: 'var(--glass-border)',
+                color: visionReady ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                background: 'var(--glass-bg-soft)',
+              }}
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Image</span>
+            </button>
+
+            <button
+              onClick={onToggleVoiceMic}
+              title="Offline Windows Speech dictation"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition cursor-pointer ${
+                listening ? 'animate-pulse' : 'hover:bg-white/10'
+              }`}
+              style={{
+                borderColor: listening
+                  ? 'var(--accent-primary)'
+                  : 'var(--glass-border)',
+                color: listening ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                background: listening
+                  ? 'rgba(0, 212, 255, 0.14)'
+                  : 'var(--glass-bg-soft)',
+              }}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {listening ? 'Listening…' : 'Speak'}
+              </span>
+            </button>
+
+            <button
+              onClick={onToggleThinking}
+              title="Toggle step-by-step <think> reasoning on supported models (Qwen3)"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition cursor-pointer"
+              style={{
+                borderColor: enableThinking
+                  ? 'var(--glass-border-strong)'
+                  : 'var(--glass-border)',
+                color: enableThinking
+                  ? 'var(--accent-secondary)'
+                  : 'var(--text-muted)',
+                background: enableThinking
+                  ? 'rgba(0, 229, 176, 0.12)'
+                  : 'var(--glass-bg-soft)',
+              }}
+            >
+              <Brain className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                Think {enableThinking ? 'On' : 'Off'}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isStreaming ? (
+              <button
+                onClick={onStop}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/90 hover:bg-rose-500 text-white shadow-md transition cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                onClick={onSend}
+                disabled={!canSend}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs aero-btn-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Send</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
