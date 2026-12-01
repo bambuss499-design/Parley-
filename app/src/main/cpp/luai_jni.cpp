@@ -375,8 +375,7 @@ Java_com_luai_localai_engine_LlamaNative_nativeLoadModel(
 
     LOGi("Loading model: %s", model_path.c_str());
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
+    mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
     mparams.n_gpu_layers = 0;
 
     g_model = llama_model_load_from_file(model_path.c_str(), mparams);

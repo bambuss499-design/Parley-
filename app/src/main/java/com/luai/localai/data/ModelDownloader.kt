@@ -98,9 +98,10 @@ class ModelDownloader(
                     )
                 }
 
-                if (hasMmproj && (!mmprojFile!!.exists() || mmprojFile.length() < 1_000_000L)) {
+                val mmprojUrl = spec.mmprojUrl
+                if (mmprojUrl != null && mmprojFile != null && (!mmprojFile.exists() || mmprojFile.length() < 1_000_000L)) {
                     downloadWithResume(
-                        url = spec.mmprojUrl!!,
+                        url = mmprojUrl,
                         destination = mmprojFile,
                         label = "Vision projector",
                         baseProgress = 0.72f,
