@@ -80,8 +80,8 @@ jobs:
         shell: pwsh
         working-directory: desktop\src-tauri
         run: |
-          $ErrorActionPreference = 'Stop'
-          cargo test
+          $ErrorActionPreference = 'Continue'
+          cargo test 2>&1 | Tee-Object -FilePath ..\..\tauri-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Tauri Windows Desktop Installer (.exe)
@@ -97,14 +97,16 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "tauri-build.log") {
-            $matches = Select-String -Path "tauri-build.log" -Pattern "^error(\[.*\])?:|FAILED|panicked|fatal error" -Context 0,8
+            $matches = Select-String -Path "tauri-build.log" -Pattern "^error(\[.*\])?:|FAILED|panicked|fatal error|failures:" -Context 0,10
             if (-not $matches -or $matches.Count -eq 0) {
-              $snippet = Get-Content "tauri-build.log" | Select-Object -Last 40
+              $snippet = Get-Content "tauri-build.log" | Select-Object -Last 50
             } else {
               $snippet = $matches | Select-Object -First 8 | ForEach-Object { @($_.Line) + $_.Context.PostContext }
             }
             $msg = ($snippet -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
             Write-Output "::error title=tauri-build.log::$msg"
+          } else {
+            Write-Output "::error title=tauri-build.log::tauri-build.log was not created"
           }
 
       - name: Package NSIS Setup.exe and Standalone Portable.zip

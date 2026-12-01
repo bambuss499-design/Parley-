@@ -567,11 +567,11 @@ fn add_dir_to_zip(
             .replace('\\', "/");
 
         if path.is_dir() {
-            zip.add_directory(format!("{rel}/"), options)
+            zip.add_directory(format!("{rel}/"), options.clone())
                 .map_err(|e| e.to_string())?;
-            add_dir_to_zip(zip, root, &path, options)?;
+            add_dir_to_zip(zip, root, &path, options.clone())?;
         } else if path.is_file() {
-            zip.start_file(rel, options).map_err(|e| e.to_string())?;
+            zip.start_file(rel, options.clone()).map_err(|e| e.to_string())?;
             let bytes = fs::read(&path).map_err(|e| e.to_string())?;
             zip.write_all(&bytes).map_err(|e| e.to_string())?;
         }
