@@ -129,14 +129,15 @@ jobs:
 
           Copy-Item -Path $mainExe.FullName -Destination (Join-Path $portableStage "Luai.exe") -Force
           Copy-Item -Path "desktop\src-tauri\resources\engine\*" -Destination $portableEngine -Force
-          @"
-Luai Desktop v1.0.0 - Portable Windows x64 Edition
-==================================================
-1. Extract this entire Luai folder anywhere on your PC (e.g. D:\Apps\Luai).
-2. Keep the "engine\" folder next to Luai.exe.
-3. Double-click Luai.exe to launch.
-4. Open "Models & Folder" inside Luai to pick any storage directory for your GGUF models.
-"@ | Set-Content -Path (Join-Path $portableStage "README-PORTABLE.txt") -Encoding UTF8
+          $readmeLines = @(
+            "Luai Desktop v1.0.0 - Portable Windows x64 Edition",
+            "==================================================",
+            "1. Extract this entire Luai folder anywhere on your PC (e.g. D:\Apps\Luai).",
+            "2. Keep the engine\ folder next to Luai.exe.",
+            "3. Double-click Luai.exe to launch.",
+            "4. Open Models & Folder inside Luai to pick any storage directory for your GGUF models."
+          )
+          $readmeLines -join "`r`n" | Set-Content -Path (Join-Path $portableStage "README-PORTABLE.txt") -Encoding UTF8
 
           $outPortable = Join-Path $distDir "Luai-Desktop-v1.0.0-x64-Portable.zip"
           Compress-Archive -Path $portableStage -DestinationPath $outPortable -CompressionLevel Optimal -Force
