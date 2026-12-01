@@ -757,7 +757,7 @@ pub fn execute_workspace_tool(
         Err(err) => ToolExecutionRecord {
             id: call_id.to_string(),
             tool_name: tool_name.to_string(),
-            target_path,
+            target_path: target_path.clone(),
             summary: format!("Failed {tool_name} on {target_path}"),
             ok: false,
             output_preview: err,
