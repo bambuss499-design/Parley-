@@ -2,9 +2,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppSettings,
+  BridgeCompleteEvent,
+  BridgeStatus,
+  BridgeStreamEvent,
   ChatDeltaEvent,
   ChatDoneEvent,
   ChatMessage,
+  ChatToolEvent,
   Conversation,
   CuratedModel,
   DiskSpaceInfo,
@@ -15,6 +19,7 @@ import type {
   PersonalityPreset,
   PromptTurn,
   SpeechListenResult,
+  WorkspaceEntry,
 } from './types';
 
 export const api = {
@@ -102,6 +107,44 @@ export const api = {
   listenSpeechOnce: (timeoutSecs = 8) =>
     invoke<SpeechListenResult>('listen_speech_once', { timeoutSecs }),
   getWindowsTtsVoices: () => invoke<string[]>('get_windows_tts_voices'),
+
+  // Strictly scoped single-folder workspace commands
+  setWorkspaceDirectory: (dir: string) =>
+    invoke<string>('set_workspace_directory', { dir }),
+  clearWorkspaceDirectory: () => invoke<void>('clear_workspace_directory'),
+  wsListDir: (relPath: string, recursive = false) =>
+    invoke<WorkspaceEntry[]>('ws_list_dir', { relPath, recursive }),
+  wsSearchFiles: (query: string, relPath = '.') =>
+    invoke<string>('ws_search_files', { query, relPath }),
+  wsReadFile: (relPath: string, startLine = 1, limit = 250) =>
+    invoke<string>('ws_read_file', { relPath, startLine, limit }),
+  wsWriteFile: (relPath: string, content: string) =>
+    invoke<string>('ws_write_file', { relPath, content }),
+  wsEditFile: (relPath: string, oldText: string, newText: string) =>
+    invoke<string>('ws_edit_file', { relPath, oldText, newText }),
+  wsCreateDir: (relPath: string) =>
+    invoke<string>('ws_create_dir', { relPath }),
+  wsMoveEntry: (fromPath: string, toPath: string) =>
+    invoke<string>('ws_move_entry', { fromPath, toPath }),
+  wsDeleteEntry: (relPath: string) =>
+    invoke<string>('ws_delete_entry', { relPath }),
+  wsOpenInExplorer: () => invoke<void>('ws_open_in_explorer'),
+
+  // Experimental Arena.ai Agent Mode Bridge
+  getBridgeStatus: () => invoke<BridgeStatus>('get_bridge_status'),
+  sendArenaBridgePrompt: (params: {
+    promptId: string;
+    conversationId: string;
+    text: string;
+    images: string[];
+  }) => invoke<void>('send_arena_bridge_prompt', params),
+  cancelArenaBridgePrompt: (promptId: string) =>
+    invoke<void>('cancel_arena_bridge_prompt', { promptId }),
+  exportArenaExtensionFolder: (targetParentDir: string) =>
+    invoke<string>('export_arena_extension_folder', { targetParentDir }),
+  exportArenaExtensionZip: (destZipPath: string) =>
+    invoke<string>('export_arena_extension_zip', { destZipPath }),
+  openArenaWebsite: () => invoke<void>('open_arena_website'),
 };
 
 export const events = {
@@ -113,8 +156,18 @@ export const events = {
     listen<DownloadProgressEvent>('download-progress', (e) => cb(e.payload)),
   onChatDelta: (cb: (ev: ChatDeltaEvent) => void): Promise<UnlistenFn> =>
     listen<ChatDeltaEvent>('chat-delta', (e) => cb(e.payload)),
+  onChatTool: (cb: (ev: ChatToolEvent) => void): Promise<UnlistenFn> =>
+    listen<ChatToolEvent>('chat-tool', (e) => cb(e.payload)),
   onChatDone: (cb: (ev: ChatDoneEvent) => void): Promise<UnlistenFn> =>
     listen<ChatDoneEvent>('chat-done', (e) => cb(e.payload)),
+  onWorkspaceChanged: (cb: () => void): Promise<UnlistenFn> =>
+    listen('workspace-changed', () => cb()),
+  onBridgeStatus: (cb: (st: BridgeStatus) => void): Promise<UnlistenFn> =>
+    listen<BridgeStatus>('bridge-status', (e) => cb(e.payload)),
+  onBridgeStream: (cb: (ev: BridgeStreamEvent) => void): Promise<UnlistenFn> =>
+    listen<BridgeStreamEvent>('bridge-stream', (e) => cb(e.payload)),
+  onBridgeComplete: (cb: (ev: BridgeCompleteEvent) => void): Promise<UnlistenFn> =>
+    listen<BridgeCompleteEvent>('bridge-complete', (e) => cb(e.payload)),
 };
 
 export function formatBytes(bytes: number): string {

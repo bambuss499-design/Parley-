@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use crate::workspace::ToolExecutionRecord;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +89,14 @@ pub struct HardwareProfile {
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub model_dir: String,
+    #[serde(default)]
+    pub workspace_dir: Option<String>,
+    #[serde(default = "default_workspace_mode")]
+    pub workspace_mode: String, // "full" | "read_only"
+    #[serde(default = "default_true")]
+    pub internet_enabled: bool,
+    #[serde(default)]
+    pub experimental_enabled: bool,
     pub theme_id: String,
     pub glass_blur: u32,
     pub bokeh_intensity: f32,
@@ -106,6 +115,18 @@ pub struct AppSettings {
     pub tts_rate: f32,
     pub tts_pitch: f32,
     pub api_bridge_port: u16,
+}
+
+fn default_workspace_mode() -> String {
+    "full".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_conv_kind() -> String {
+    "local".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +165,8 @@ pub struct Conversation {
     pub id: String,
     pub title: String,
     pub personality_id: String,
+    #[serde(default = "default_conv_kind")]
+    pub kind: String, // "local" | "arena_agent"
     pub created_at: i64,
     pub updated_at: i64,
     pub last_preview: String,
@@ -158,6 +181,8 @@ pub struct ChatMessage {
     pub content: String,
     pub thinking: String,
     pub images: Vec<String>, // data URLs or local paths
+    #[serde(default)]
+    pub tool_events: Vec<ToolExecutionRecord>,
     pub tokens_per_sec: Option<f32>,
     pub token_count: Option<u32>,
     pub created_at: i64,

@@ -25,6 +25,7 @@ interface ComposerProps {
   enableThinking: boolean;
   onToggleThinking: () => void;
   engineStatus: EngineStatus;
+  conversationKind?: 'local' | 'arena_agent';
   activePersonality?: PersonalityPreset;
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
 }
@@ -43,6 +44,7 @@ export function Composer({
   enableThinking,
   onToggleThinking,
   engineStatus,
+  conversationKind = 'local',
   activePersonality,
   onToast,
 }: ComposerProps) {
@@ -156,7 +158,9 @@ export function Composer({
           onKeyDown={handleKeyDown}
           rows={2}
           placeholder={
-            engineStatus.phase === 'ready'
+            conversationKind === 'arena_agent'
+              ? 'Message Arena.ai Agent Mode via background browser tab… (Enter to send)'
+              : engineStatus.phase === 'ready'
               ? `Message ${activePersonality?.name ?? 'Luai'}… (Enter to send · Ctrl+V to paste screenshots · Drag & drop images)`
               : 'Load or download a local GGUF model to chat 100% offline…'
           }

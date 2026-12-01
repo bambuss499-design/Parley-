@@ -3,17 +3,21 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
 import {
+  AlertCircle,
   Brain,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
+  FolderLock,
+  Globe,
   Pencil,
   RotateCcw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ChatMessage, PersonalityPreset } from '../types';
+import type { ChatMessage, PersonalityPreset, ToolExecutionRecord } from '../types';
 
 interface MessageBubbleProps {
   message: ChatMessage;
@@ -96,6 +100,63 @@ function CodeCard({
           dangerouslySetInnerHTML={{ __html: highlighted }}
         />
       </pre>
+    </div>
+  );
+}
+
+function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
+  const [open, setOpen] = useState(false);
+  const isWeb =
+    record.toolName === 'web_search' || record.toolName === 'fetch_webpage';
+
+  return (
+    <div
+      className="rounded-xl border overflow-hidden text-xs"
+      style={{
+        borderColor: record.ok
+          ? 'var(--glass-border)'
+          : 'rgba(251, 113, 133, 0.45)',
+        background: 'var(--glass-bg-soft)',
+      }}
+    >
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-white/5 transition cursor-pointer text-left"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {isWeb ? (
+            <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+          ) : (
+            <FolderLock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-secondary)' }} />
+          )}
+          <span className="font-semibold truncate">{record.summary}</span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {record.ok ? (
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          ) : (
+            <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+          )}
+          {open ? (
+            <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 opacity-70" />
+          )}
+        </div>
+      </button>
+
+      {open && record.outputPreview && (
+        <pre
+          className="px-3 py-2 border-t font-mono text-[11px] max-h-48 overflow-y-auto whitespace-pre-wrap leading-relaxed"
+          style={{
+            borderColor: 'var(--glass-border)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {record.outputPreview}
+        </pre>
+      )}
     </div>
   );
 }
@@ -270,6 +331,15 @@ export function MessageBubble({
             </span>
           )}
         </div>
+
+        {/* Collapsible Tool Execution Badges (Single-Folder & Web Access) */}
+        {message.toolEvents && message.toolEvents.length > 0 && (
+          <div className="space-y-1.5">
+            {message.toolEvents.map((ev) => (
+              <ToolActivityCard key={ev.id} record={ev} />
+            ))}
+          </div>
+        )}
 
         {/* Collapsible Thinking Card */}
         {hasThinking && (

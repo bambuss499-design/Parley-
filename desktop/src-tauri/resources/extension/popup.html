@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Luai Arena Bridge</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 14px;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: linear-gradient(155deg, #070d1b, #0c182d);
+        color: #eef6ff;
+      }
+      .card {
+        background: rgba(18, 32, 58, 0.72);
+        border: 1px solid rgba(0, 212, 255, 0.25);
+        border-radius: 14px;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      .title {
+        font-size: 14px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .sub {
+        font-size: 11px;
+        color: #9fb5d1;
+        line-height: 1.45;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        padding: 5px 0;
+      }
+      .pill {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .ok {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
+      }
+      .warn {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fcd34d;
+      }
+      button {
+        width: 100%;
+        border: 0;
+        border-radius: 10px;
+        padding: 9px 12px;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+        color: #03131d;
+        background: linear-gradient(135deg, #00c6ff, #00e5b0);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="title">Luai · Arena Agent Bridge</div>
+      <div class="sub">Experimental · Agent Mode Only. Leave arena.ai open in any background tab and chat from Luai Desktop.</div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <span>Luai Desktop App</span>
+        <span id="desktop-st" class="pill warn">Checking…</span>
+      </div>
+      <div class="row">
+        <span>arena.ai Tab</span>
+        <span id="tab-st" class="pill warn">Checking…</span>
+      </div>
+      <div class="row">
+        <span>Agent Mode</span>
+        <span id="agent-st" class="pill warn">Checking…</span>
+      </div>
+    </div>
+    <button id="open-arena">Open arena.ai in Background Tab</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -19,6 +19,9 @@ Designed for polished desktop ergonomics and **OOM-safe hybrid GPU + DDR4 speed*
   - `Qwen3 8B Abliterated` & `Qwen3-VL 8B Abliterated` (Desktop 8B coding/vision + DDR4 hybrid)
   - `Gemma 3 4B Abliterated` & `Gemma 3 12B Abliterated` (Creative prose & vision across 16 GB RAM)
   - `Qwen3-VL 2B Abliterated` (Full-VRAM turbo mode)
+- **Single-Folder PC Access (Strictly Contained)**: Zero PC file access by default; pick **one folder** via native Windows dialog to grant full (or Read-Only) `list`, `search`, `read`, `write`, `edit`, `mkdir`, `move`, and `delete` AI tool-calling strictly inside that folder with canonical path/symlink containment (`desktop/src-tauri/src/workspace.rs`).
+- **Live Internet Access Toggle**: Toggle `Internet On / Offline` in chat to let local models run `web_search` and SSRF-guarded public `fetch_webpage` calls (`desktop/src-tauri/src/web.rs`).
+- **Experimental · Arena.ai Agent Mode Bridge (`desktop/extension/`)**: Export/install the Manifest V3 browser extension in Chrome, Edge, Brave, Opera, or Firefox where you are signed in to `arena.ai` in **Agent Mode**. Hold **`A` + click New Chat** (or press **`Ctrl+Shift+A`** / click **⚡**) in Luai to chat with your open background `arena.ai` Agent Mode tab directly inside Luai's Aero GUI (`127.0.0.1:47821`, Agent Mode Only).
 - **Polished Frutiger Aero Prism Studio UI**: 4 live glassmorphism themes (`Midnight Prism`, `Aqua Sky Aero`, `Emerald Aurora`, `Amber Prism`), adjustable glass blur & bokeh glow, drag-and-drop images & `.gguf` files from Windows Explorer, `Ctrl+V` Snipping Tool screenshot paste, GFM Markdown + `highlight.js` code cards, collapsible `<think>` traces, 6 built-in + custom personalities, offline Windows `System.Speech` voice dictation & TTS, and `.md` chat export.
 
 ### Building Windows `.exe`

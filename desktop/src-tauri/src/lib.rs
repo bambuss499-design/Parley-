@@ -1,14 +1,20 @@
+mod bridge;
 mod db;
 mod downloader;
 mod engine;
 mod hardware;
 mod models;
 mod voice;
+mod web;
+mod workspace;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, State};
 
+use crate::bridge::{
+    export_extension_folder, export_extension_zip, ArenaBridge, BridgePromptJob, BridgeStatus,
+};
 use crate::db::Database;
 use crate::downloader::{download_model_task, open_folder_in_os, scan_models_in_dir, DownloadManager};
 use crate::engine::{resolve_engine_dir, ChatDoneEvent, EngineManager, PromptTurn};
@@ -18,12 +24,18 @@ use crate::models::{
     EngineStatus, HardwareProfile, LocalModelEntry, PersonalityPreset,
 };
 use crate::voice::{list_offline_tts_voices, listen_offline_speech, SpeechListenResult};
+use crate::workspace::{
+    create_dir_in_workspace, delete_entry_in_workspace, display_clean_path,
+    edit_file_in_workspace, list_dir, move_entry_in_workspace, read_file_slice,
+    search_in_workspace, validate_chosen_root, write_file_in_workspace, WorkspaceEntry,
+};
 use tauri::Emitter;
 
 struct AppState {
     db: Arc<Database>,
     downloader: Arc<DownloadManager>,
     engine: Arc<EngineManager>,
+    bridge: Arc<ArenaBridge>,
     default_model_dir: PathBuf,
 }
 
@@ -92,15 +104,29 @@ fn open_models_folder(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn delete_local_model(model_path: String, mmproj_path: Option<String>) -> Result<(), String> {
-    let mp = Path::new(&model_path);
+fn delete_local_model(
+    state: State<'_, AppState>,
+    model_path: String,
+    mmproj_path: Option<String>,
+) -> Result<(), String> {
+    let settings = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())?;
+    let root = validate_chosen_root(Path::new(&settings.model_dir))?;
+
+    let mp = std::fs::canonicalize(Path::new(&model_path))
+        .map_err(|e| format!("Model file not accessible: {e}"))?;
+    if !mp.starts_with(&root) {
+        return Err("Refusing to delete file outside your chosen model directory".into());
+    }
     if mp.exists() {
-        std::fs::remove_file(mp).map_err(|e| e.to_string())?;
+        std::fs::remove_file(&mp).map_err(|e| e.to_string())?;
     }
     if let Some(mmp) = mmproj_path {
-        let p = Path::new(&mmp);
-        if p.exists() {
-            let _ = std::fs::remove_file(p);
+        if let Ok(canon_mm) = std::fs::canonicalize(Path::new(&mmp)) {
+            if canon_mm.starts_with(&root) && canon_mm.exists() {
+                let _ = std::fs::remove_file(&canon_mm);
+            }
         }
     }
     Ok(())
@@ -295,6 +321,16 @@ async fn send_chat_stream(
     repeat_penalty: f32,
     max_tokens: u32,
 ) -> Result<(), String> {
+    let settings = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())?;
+    let workspace_root = settings
+        .workspace_dir
+        .as_deref()
+        .map(Path::new)
+        .and_then(|p| validate_chosen_root(p).ok());
+    let workspace_read_only = settings.workspace_mode == "read_only";
+
     state
         .engine
         .start_chat_stream(
@@ -308,8 +344,227 @@ async fn send_chat_stream(
             top_k,
             repeat_penalty,
             max_tokens,
+            workspace_root,
+            workspace_read_only,
+            settings.internet_enabled,
         )
         .await
+}
+
+fn require_workspace_root(state: &State<'_, AppState>) -> Result<(PathBuf, bool), String> {
+    let settings = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())?;
+    let Some(raw) = settings.workspace_dir else {
+        return Err("No workspace folder selected. Grant access to a folder first.".into());
+    };
+    let root = validate_chosen_root(Path::new(&raw))?;
+    Ok((root, settings.workspace_mode == "read_only"))
+}
+
+#[tauri::command]
+fn set_workspace_directory(state: State<'_, AppState>, dir: String) -> Result<String, String> {
+    let root = validate_chosen_root(Path::new(dir.trim()))?;
+    let clean = display_clean_path(&root);
+    let mut settings = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())?;
+    settings.workspace_dir = Some(clean.clone());
+    state.db.save_settings(&settings)?;
+    Ok(clean)
+}
+
+#[tauri::command]
+fn clear_workspace_directory(state: State<'_, AppState>) -> Result<(), String> {
+    let mut settings = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())?;
+    settings.workspace_dir = None;
+    state.db.save_settings(&settings)
+}
+
+#[tauri::command]
+fn ws_list_dir(
+    state: State<'_, AppState>,
+    rel_path: String,
+    recursive: bool,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    let (root, _) = require_workspace_root(&state)?;
+    list_dir(&root, &rel_path, recursive, 3, false)
+}
+
+#[tauri::command]
+fn ws_search_files(
+    state: State<'_, AppState>,
+    query: String,
+    rel_path: String,
+) -> Result<String, String> {
+    let (root, _) = require_workspace_root(&state)?;
+    search_in_workspace(&root, &query, &rel_path, 60)
+}
+
+#[tauri::command]
+fn ws_read_file(
+    state: State<'_, AppState>,
+    rel_path: String,
+    start_line: usize,
+    limit: usize,
+) -> Result<String, String> {
+    let (root, _) = require_workspace_root(&state)?;
+    read_file_slice(&root, &rel_path, start_line, limit)
+}
+
+#[tauri::command]
+fn ws_write_file(
+    state: State<'_, AppState>,
+    rel_path: String,
+    content: String,
+) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro {
+        return Err("Workspace is in Read-Only mode".into());
+    }
+    write_file_in_workspace(&root, &rel_path, &content)
+}
+
+#[tauri::command]
+fn ws_edit_file(
+    state: State<'_, AppState>,
+    rel_path: String,
+    old_text: String,
+    new_text: String,
+) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro {
+        return Err("Workspace is in Read-Only mode".into());
+    }
+    edit_file_in_workspace(&root, &rel_path, &old_text, &new_text)
+}
+
+#[tauri::command]
+fn ws_create_dir(state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro {
+        return Err("Workspace is in Read-Only mode".into());
+    }
+    create_dir_in_workspace(&root, &rel_path)
+}
+
+#[tauri::command]
+fn ws_move_entry(
+    state: State<'_, AppState>,
+    from_path: String,
+    to_path: String,
+) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro {
+        return Err("Workspace is in Read-Only mode".into());
+    }
+    move_entry_in_workspace(&root, &from_path, &to_path)
+}
+
+#[tauri::command]
+fn ws_delete_entry(state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro {
+        return Err("Workspace is in Read-Only mode".into());
+    }
+    delete_entry_in_workspace(&root, &rel_path)
+}
+
+#[tauri::command]
+fn ws_open_in_explorer(state: State<'_, AppState>) -> Result<(), String> {
+    let (root, _) = require_workspace_root(&state)?;
+    open_folder_in_os(&root)
+}
+
+#[tauri::command]
+async fn get_bridge_status(state: State<'_, AppState>) -> Result<BridgeStatus, String> {
+    Ok(state.bridge.get_status().await)
+}
+
+#[tauri::command]
+async fn send_arena_bridge_prompt(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    prompt_id: String,
+    conversation_id: String,
+    text: String,
+    images: Vec<String>,
+) -> Result<(), String> {
+    let job = BridgePromptJob {
+        prompt_id,
+        conversation_id,
+        text,
+        images,
+        require_agent_mode: true,
+        created_at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0),
+    };
+    state.bridge.enqueue_prompt(&app, job).await
+}
+
+#[tauri::command]
+async fn cancel_arena_bridge_prompt(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    prompt_id: String,
+) -> Result<(), String> {
+    state.bridge.cancel_prompt(&app, &prompt_id).await;
+    Ok(())
+}
+
+#[tauri::command]
+fn export_arena_extension_folder(
+    app: AppHandle,
+    target_parent_dir: String,
+) -> Result<String, String> {
+    let path = export_extension_folder(&app, Path::new(&target_parent_dir))?;
+    let _ = open_folder_in_os(Path::new(&path));
+    Ok(path)
+}
+
+#[tauri::command]
+fn export_arena_extension_zip(
+    app: AppHandle,
+    dest_zip_path: String,
+) -> Result<String, String> {
+    let out = export_extension_zip(&app, Path::new(&dest_zip_path))?;
+    if let Some(parent) = Path::new(&dest_zip_path).parent() {
+        let _ = open_folder_in_os(parent);
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn open_arena_website() -> Result<(), String> {
+    let url = "https://arena.ai";
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -459,10 +714,14 @@ pub fn run() {
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?,
             );
 
+            let bridge = Arc::new(ArenaBridge::default());
+            bridge.spawn_server(app.handle().clone());
+
             app.manage(AppState {
                 db,
                 downloader: Arc::new(DownloadManager::default()),
                 engine: Arc::new(EngineManager::default()),
+                bridge,
                 default_model_dir,
             });
             Ok(())
@@ -486,6 +745,23 @@ pub fn run() {
             unload_model,
             send_chat_stream,
             cancel_chat_stream,
+            set_workspace_directory,
+            clear_workspace_directory,
+            ws_list_dir,
+            ws_search_files,
+            ws_read_file,
+            ws_write_file,
+            ws_edit_file,
+            ws_create_dir,
+            ws_move_entry,
+            ws_delete_entry,
+            ws_open_in_explorer,
+            get_bridge_status,
+            send_arena_bridge_prompt,
+            cancel_arena_bridge_prompt,
+            export_arena_extension_folder,
+            export_arena_extension_zip,
+            open_arena_website,
             list_personalities,
             save_personality,
             delete_personality,

@@ -76,6 +76,14 @@ jobs:
           npm run build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Run Rust unit tests (workspace containment & backend)
+        shell: pwsh
+        working-directory: desktop\src-tauri
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Build Tauri Windows Desktop Installer (.exe)
         shell: pwsh
         working-directory: desktop
@@ -124,17 +132,20 @@ jobs:
           $portableStage = Join-Path $env:RUNNER_TEMP "luai-portable-stage\Luai"
           if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
           $portableEngine = Join-Path $portableStage "engine"
+          $portableExt = Join-Path $portableStage "extension"
           New-Item -ItemType Directory -Force -Path $portableEngine | Out-Null
+          New-Item -ItemType Directory -Force -Path $portableExt | Out-Null
 
           Copy-Item -Path $mainExe.FullName -Destination (Join-Path $portableStage "Luai.exe") -Force
           Copy-Item -Path "desktop\src-tauri\resources\engine\*" -Destination $portableEngine -Force
+          Copy-Item -Path "desktop\src-tauri\resources\extension\*" -Destination $portableExt -Force
           $readmeLines = @(
             "Luai Desktop v1.0.0 - Portable Windows x64 Edition",
             "==================================================",
             "1. Extract this entire Luai folder anywhere on your PC (e.g. D:\Apps\Luai).",
-            "2. Keep the engine\ folder next to Luai.exe.",
+            "2. Keep engine\ and extension\ folders next to Luai.exe.",
             "3. Double-click Luai.exe to launch.",
-            "4. Open Models & Folder inside Luai to pick any storage directory for your GGUF models."
+            "4. Open Models & Folder to pick a model storage directory, Workspace to grant single-folder AI access, and Experimental to install the Arena Agent browser bridge."
           )
           $readmeLines -join "`r`n" | Set-Content -Path (Join-Path $portableStage "README-PORTABLE.txt") -Encoding UTF8
 

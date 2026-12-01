@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   Cpu,
+  FolderLock,
   Gauge,
+  Globe,
   HardDrive,
   Palette,
   RefreshCw,
@@ -412,6 +414,74 @@ export function SettingsView({
               className="w-full accent-cyan-400"
             />
           </label>
+        </div>
+      </section>
+
+      {/* Capabilities: Internet & Single-Folder Access */}
+      <section
+        className="rounded-3xl p-5 border aero-glass space-y-3"
+        style={{ borderColor: 'var(--glass-border)' }}
+      >
+        <h2 className="text-sm font-bold flex items-center gap-2">
+          <Globe className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+          <span>Internet & Single-Folder Permissions</span>
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div
+            className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
+            style={{
+              borderColor: 'var(--glass-border)',
+              background: 'var(--glass-bg-soft)',
+            }}
+          >
+            <div>
+              <div className="font-bold">Live Internet Search & Fetch</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                Lets local models search DuckDuckGo & fetch public pages safely (SSRF-guarded).
+              </div>
+            </div>
+            <button
+              onClick={() => patch({ internetEnabled: !settings.internetEnabled })}
+              className={`px-3 py-1.5 rounded-xl font-semibold cursor-pointer ${
+                settings.internetEnabled ? 'aero-btn-primary' : 'border hover:bg-white/10'
+              }`}
+              style={!settings.internetEnabled ? { borderColor: 'var(--glass-border)' } : undefined}
+            >
+              {settings.internetEnabled ? 'Enabled' : 'Disabled'}
+            </button>
+          </div>
+
+          <div
+            className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
+            style={{
+              borderColor: 'var(--glass-border)',
+              background: 'var(--glass-bg-soft)',
+            }}
+          >
+            <div className="min-w-0">
+              <div className="font-bold flex items-center gap-1.5">
+                <FolderLock className="w-3.5 h-3.5" style={{ color: 'var(--accent-secondary)' }} />
+                <span>Chosen PC Folder</span>
+              </div>
+              <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                {settings.workspaceDir ?? 'None selected (zero PC file access)'}
+              </div>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0"
+              style={{
+                background: 'var(--glass-bg)',
+                color: settings.workspaceDir ? 'var(--accent-secondary)' : 'var(--text-muted)',
+              }}
+            >
+              {settings.workspaceDir
+                ? settings.workspaceMode === 'read_only'
+                  ? 'Read-Only'
+                  : 'Scoped Full'
+                : 'Locked'}
+            </span>
+          </div>
         </div>
       </section>
 

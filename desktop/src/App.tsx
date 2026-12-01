@@ -2,14 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { api, events, isImagePath, uid } from './api';
 import { ChatView } from './components/ChatView';
+import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
 import { PersonalitiesView } from './components/PersonalitiesView';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
+import { WorkspacePanel } from './components/WorkspacePanel';
 import {
   AERO_THEMES,
   type AppSettings,
+  type BridgeStatus,
   type ChatMessage,
   type Conversation,
   type CuratedModel,
@@ -22,6 +25,7 @@ import {
   type PersonalityPreset,
   type PromptTurn,
   type ToastItem,
+  type ToolExecutionRecord,
 } from './types';
 
 function splitThinkContent(raw: string): { thinking: string; content: string } {
@@ -72,6 +76,23 @@ export function App() {
     message: 'Select or download an unrestricted GGUF model',
   });
 
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({
+    bridgePort: 47821,
+    running: false,
+    extensionConnected: false,
+    arenaTabOpen: false,
+    agentModeReady: false,
+    signedInHint: false,
+    tabUrl: null,
+    tabTitle: null,
+    lastHeartbeatMs: 0,
+    busy: false,
+    activePromptId: null,
+    note: 'Install the browser extension and keep arena.ai open in Agent Mode.',
+  });
+
+  const [aKeyHeld, setAKeyHeld] = useState(false);
+
   const [downloads, setDownloads] = useState<Record<string, DownloadProgressEvent>>({});
   const [composerInput, setComposerInput] = useState('');
   const [composerImages, setComposerImages] = useState<string[]>([]);
@@ -85,13 +106,15 @@ export function App() {
     modelDirRef.current = settings?.modelDir ?? null;
   }, [settings?.modelDir]);
 
-  // Mutable ref holding raw streamed content when a community GGUF embeds <think> inside content
+  // Mutable ref holding raw streamed content & tool calls for active local or Arena generation
   const activeStreamRef = useRef<{
+    mode: 'local' | 'arena_agent';
     streamId: string;
     msgId: string;
     convId: string;
     rawContent: string;
     reasoningContent: string;
+    toolEvents: ToolExecutionRecord[];
   } | null>(null);
 
   const pushToast = useCallback(
@@ -124,7 +147,7 @@ export function App() {
     let mounted = true;
     (async () => {
       try {
-        const [s, cur, pers, convs, locals, hw, st] = await Promise.all([
+        const [s, cur, pers, convs, locals, hw, st, bst] = await Promise.all([
           api.getSettings(),
           api.getCuratedModels(),
           api.listPersonalities(),
@@ -132,6 +155,7 @@ export function App() {
           api.scanLocalModels(),
           api.getHardwareProfile(),
           api.getEngineStatus(),
+          api.getBridgeStatus(),
         ]);
         if (!mounted) return;
         setSettings(s);
@@ -141,6 +165,7 @@ export function App() {
         setLocalModels(locals);
         setHardware(hw);
         setEngineStatus(st);
+        setBridgeStatus(bst);
 
         if (s.modelDir) {
           api.getDiskInfo(s.modelDir).then((d) => {
@@ -166,11 +191,12 @@ export function App() {
     };
   }, [pushToast]);
 
-  // Tauri backend event listeners (Engine status, Download progress, Chat streaming)
+  // Tauri backend event listeners (Engine status, Download progress, Chat streaming, Tools, Bridge)
   useEffect(() => {
     const cleanups: (() => void)[] = [];
 
     events.onEngineStatus((st) => setEngineStatus(st)).then((u) => cleanups.push(u));
+    events.onBridgeStatus((st) => setBridgeStatus(st)).then((u) => cleanups.push(u));
 
     events
       .onDownloadProgress((ev) => {
@@ -188,9 +214,23 @@ export function App() {
       .then((u) => cleanups.push(u));
 
     events
-      .onChatDelta((ev) => {
+      .onChatTool((ev) => {
         const cur = activeStreamRef.current;
         if (!cur || cur.streamId !== ev.streamId) return;
+        cur.toolEvents = [...cur.toolEvents, ev.record];
+        const snapshot = [...cur.toolEvents];
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === cur.msgId ? { ...m, toolEvents: snapshot } : m
+          )
+        );
+      })
+      .then((u) => cleanups.push(u));
+
+    events
+      .onChatDelta((ev) => {
+        const cur = activeStreamRef.current;
+        if (!cur || cur.mode !== 'local' || cur.streamId !== ev.streamId) return;
 
         cur.reasoningContent += ev.thinkingDelta;
         cur.rawContent += ev.contentDelta;
@@ -217,7 +257,7 @@ export function App() {
     events
       .onChatDone((ev) => {
         const cur = activeStreamRef.current;
-        if (!cur || cur.streamId !== ev.streamId) return;
+        if (!cur || cur.mode !== 'local' || cur.streamId !== ev.streamId) return;
         activeStreamRef.current = null;
         setStreamingMsgId(null);
 
@@ -239,6 +279,7 @@ export function App() {
                     split.content ||
                     (ev.error ? `Engine notice: ${ev.error}` : m.content),
                   thinking: combinedThinking,
+                  toolEvents: [...cur.toolEvents],
                   tokensPerSec: ev.tokensPerSec,
                   tokenCount: ev.tokenCount,
                 }
@@ -274,24 +315,124 @@ export function App() {
       })
       .then((u) => cleanups.push(u));
 
+    events
+      .onBridgeStream((ev) => {
+        const cur = activeStreamRef.current;
+        if (!cur || cur.mode !== 'arena_agent' || cur.streamId !== ev.promptId) return;
+        cur.rawContent = ev.content;
+        cur.reasoningContent = ev.thinking;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === cur.msgId
+              ? {
+                  ...m,
+                  content: ev.content,
+                  thinking: ev.thinking,
+                }
+              : m
+          )
+        );
+      })
+      .then((u) => cleanups.push(u));
+
+    events
+      .onBridgeComplete((ev) => {
+        const cur = activeStreamRef.current;
+        if (!cur || cur.mode !== 'arena_agent' || cur.streamId !== ev.promptId) return;
+        activeStreamRef.current = null;
+        setStreamingMsgId(null);
+
+        if (ev.error) {
+          pushToast('error', ev.error);
+        }
+
+        const finalContent =
+          ev.content || cur.rawContent || (ev.error ? `Arena Bridge notice: ${ev.error}` : '');
+        const finalThinking = ev.thinking || cur.reasoningContent;
+
+        setMessages((prev) => {
+          const next = prev.map((m) =>
+            m.id === cur.msgId
+              ? {
+                  ...m,
+                  content: finalContent,
+                  thinking: finalThinking,
+                }
+              : m
+          );
+          const finished = next.find((m) => m.id === cur.msgId);
+          if (finished) {
+            api.saveMessage(finished).catch(() => {});
+            const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
+            const now = Date.now();
+            api
+              .updateConversationMeta({
+                id: cur.convId,
+                title: null,
+                personalityId: null,
+                lastPreview: preview,
+                updatedAt: now,
+              })
+              .catch(() => {});
+            setConversations((cs) =>
+              cs
+                .map((c) =>
+                  c.id === cur.convId
+                    ? { ...c, lastPreview: preview, updatedAt: now }
+                    : c
+                )
+                .sort((a, b) => b.updatedAt - a.updatedAt)
+            );
+          }
+          return next;
+        });
+      })
+      .then((u) => cleanups.push(u));
+
     return () => {
       for (const u of cleanups) u();
     };
   }, [pushToast]);
 
-  // Global Keyboard Shortcuts (Ctrl+B sidebar, Ctrl+N new chat)
+  // Global Keyboard Shortcuts & Hold-'A' Detection for Arena Agent Mode Chats
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const isTypingTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setSidebarOpen((o) => !o);
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        void handleNewChat('arena_agent');
       } else if (e.ctrlKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        void handleNewChat();
+        void handleNewChat(e.shiftKey ? 'arena_agent' : 'local');
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'a' && !isTypingTarget(e.target)) {
+        setAKeyHeld(true);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'a') {
+        setAKeyHeld(false);
+      }
+    };
+
+    const onBlur = () => setAKeyHeld(false);
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   });
 
   // Native Windows Drag & Drop (Images -> chat attachment, .gguf -> direct import)
@@ -374,13 +515,14 @@ export function App() {
     void handleUpdateSettings({ ...settings, themeId: next.id });
   };
 
-  const handleNewChat = async () => {
+  const handleNewChat = async (kind: 'local' | 'arena_agent' = 'local') => {
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
     const conv: Conversation = {
       id: uid('conv'),
-      title: 'New Private Chat',
+      title: kind === 'arena_agent' ? 'Arena Agent Chat' : 'New Private Chat',
       personalityId: pid,
+      kind,
       createdAt: now,
       updatedAt: now,
       lastPreview: '',
@@ -391,6 +533,12 @@ export function App() {
       setActiveConvId(conv.id);
       setMessages([]);
       setActiveTab('chat');
+      if (kind === 'arena_agent' && !bridgeStatus.agentModeReady) {
+        pushToast(
+          'info',
+          'Arena Agent chat ready! Open arena.ai in Agent Mode with the Luai extension installed.'
+        );
+      }
     } catch (e) {
       pushToast('error', String(e));
     }
@@ -501,7 +649,8 @@ export function App() {
 
   const launchGeneration = async (
     convId: string,
-    historyMsgs: ChatMessage[]
+    historyMsgs: ChatMessage[],
+    convKind: 'local' | 'arena_agent'
   ) => {
     if (!settings) return;
     const assistantMsg: ChatMessage = {
@@ -511,21 +660,41 @@ export function App() {
       content: '',
       thinking: '',
       images: [],
+      toolEvents: [],
       tokensPerSec: null,
       tokenCount: null,
       createdAt: Date.now() + 1,
     };
 
-    const streamId = uid('stream');
+    const streamId = uid(convKind === 'arena_agent' ? 'arena' : 'stream');
     activeStreamRef.current = {
+      mode: convKind,
       streamId,
       msgId: assistantMsg.id,
       convId,
       rawContent: '',
       reasoningContent: '',
+      toolEvents: [],
     };
     setStreamingMsgId(assistantMsg.id);
     setMessages((prev) => [...prev, assistantMsg]);
+
+    if (convKind === 'arena_agent') {
+      const lastUser = [...historyMsgs].reverse().find((m) => m.role === 'user');
+      try {
+        await api.sendArenaBridgePrompt({
+          promptId: streamId,
+          conversationId: convId,
+          text: lastUser?.content ?? '',
+          images: lastUser?.images ?? [],
+        });
+      } catch (e) {
+        activeStreamRef.current = null;
+        setStreamingMsgId(null);
+        pushToast('error', String(e));
+      }
+      return;
+    }
 
     const promptTurns: PromptTurn[] = historyMsgs.map((m) => ({
       role: m.role,
@@ -559,7 +728,10 @@ export function App() {
     const imgs = [...composerImages];
     if (!text && imgs.length === 0) return;
 
-    if (engineStatus.phase !== 'ready') {
+    const convKind: 'local' | 'arena_agent' =
+      activeConversation?.kind ?? (aKeyHeld ? 'arena_agent' : 'local');
+
+    if (convKind === 'local' && engineStatus.phase !== 'ready') {
       pushToast('error', 'Load or download a local GGUF model first.');
       setActiveTab('models');
       return;
@@ -570,8 +742,9 @@ export function App() {
       const now = Date.now();
       const newConv: Conversation = {
         id: uid('conv'),
-        title: text.slice(0, 42) || 'Visual Analysis',
+        title: text.slice(0, 42) || (convKind === 'arena_agent' ? 'Arena Agent Chat' : 'Visual Analysis'),
         personalityId: activePersonalityId,
+        kind: convKind,
         createdAt: now,
         updatedAt: now,
         lastPreview: text.slice(0, 80),
@@ -589,6 +762,7 @@ export function App() {
       content: text,
       thinking: '',
       images: imgs,
+      toolEvents: [],
       tokensPerSec: null,
       tokenCount: null,
       createdAt: Date.now(),
@@ -623,12 +797,18 @@ export function App() {
         .catch(() => {});
     }
 
-    await launchGeneration(convId, nextHistory);
+    await launchGeneration(convId, nextHistory, convKind);
   };
 
   const handleStopStream = async () => {
     const cur = activeStreamRef.current;
     if (!cur) return;
+    if (cur.mode === 'arena_agent') {
+      await api.cancelArenaBridgePrompt(cur.streamId).catch(() => {});
+      activeStreamRef.current = null;
+      setStreamingMsgId(null);
+      return;
+    }
     await api.cancelChatStream(cur.streamId).catch(() => {});
   };
 
@@ -642,7 +822,7 @@ export function App() {
     await api
       .deleteMessagesFrom(activeConvId, assistantMsg.createdAt)
       .catch(() => {});
-    await launchGeneration(activeConvId, retained);
+    await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
   };
 
   const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
@@ -657,7 +837,7 @@ export function App() {
       .deleteMessagesFrom(activeConvId, userMsg.createdAt)
       .catch(() => {});
     await api.saveMessage(updatedUser).catch(() => {});
-    await launchGeneration(activeConvId, retained);
+    await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
   };
 
   const handleSpeak = (id: string, rawText: string, rateOverride?: number, pitchOverride?: number) => {
@@ -740,6 +920,9 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen((o) => !o)}
         engineStatus={engineStatus}
         hardware={hardware}
+        workspaceDir={settings?.workspaceDir ?? null}
+        internetEnabled={settings?.internetEnabled ?? true}
+        bridgeStatus={bridgeStatus}
         themeId={settings?.themeId ?? 'midnight-prism'}
         onCycleTheme={handleCycleTheme}
         onNavigate={setActiveTab}
@@ -754,12 +937,16 @@ export function App() {
           conversations={conversations}
           activeConversationId={activeConvId}
           onSelectConversation={handleSelectConversation}
-          onNewChat={handleNewChat}
+          onNewChat={() => void handleNewChat('local')}
+          onNewArenaChat={() => void handleNewChat('arena_agent')}
+          aKeyHeld={aKeyHeld}
           onRenameConversation={handleRenameConversation}
           onDeleteConversation={handleDeleteConversation}
           personalities={personalities}
           activePersonality={activePersonality}
           localModels={localModels}
+          workspaceDir={settings?.workspaceDir ?? null}
+          bridgeStatus={bridgeStatus}
           engineStatus={engineStatus}
           downloads={downloads}
         />
@@ -776,6 +963,9 @@ export function App() {
               localModels={localModels}
               engineStatus={engineStatus}
               hardware={hardware}
+              settings={settings}
+              bridgeStatus={bridgeStatus}
+              onUpdateSettings={handleUpdateSettings}
               onLoadModel={handleLoadModel}
               onUnloadModel={() => api.unloadModel()}
               input={composerInput}
@@ -806,6 +996,30 @@ export function App() {
               onRegenerate={handleRegenerate}
               onEditUser={handleEditUser}
               onNavigate={setActiveTab}
+              onToast={pushToast}
+            />
+          )}
+
+          {activeTab === 'workspace' && settings && (
+            <WorkspacePanel
+              settings={settings}
+              onUpdateSettings={handleUpdateSettings}
+              onInsertReference={(txt) => {
+                setComposerInput((prev) => `${prev}${txt}`);
+                setActiveTab('chat');
+              }}
+              onToast={pushToast}
+            />
+          )}
+
+          {activeTab === 'experimental' && (
+            <ExperimentalView
+              bridgeStatus={bridgeStatus}
+              onRefreshBridge={async () => {
+                const st = await api.getBridgeStatus();
+                setBridgeStatus(st);
+              }}
+              onStartArenaChat={() => void handleNewChat('arena_agent')}
               onToast={pushToast}
             />
           )}

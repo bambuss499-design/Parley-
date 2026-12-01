@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   Check,
   Cpu,
+  FlaskConical,
+  FolderLock,
   HardDriveDownload,
   MessageSquare,
   Pencil,
@@ -11,8 +13,10 @@ import {
   Sparkles,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
+  BridgeStatus,
   Conversation,
   DownloadProgressEvent,
   EngineStatus,
@@ -29,11 +33,15 @@ interface SidebarProps {
   activeConversationId: string | null;
   onSelectConversation: (id: string) => void;
   onNewChat: () => void;
+  onNewArenaChat: () => void;
+  aKeyHeld: boolean;
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
   personalities: PersonalityPreset[];
   activePersonality: PersonalityPreset | undefined;
   localModels: LocalModelEntry[];
+  workspaceDir: string | null;
+  bridgeStatus: BridgeStatus;
   engineStatus: EngineStatus;
   downloads: Record<string, DownloadProgressEvent>;
 }
@@ -69,11 +77,15 @@ export function Sidebar({
   activeConversationId,
   onSelectConversation,
   onNewChat,
+  onNewArenaChat,
+  aKeyHeld,
   onRenameConversation,
   onDeleteConversation,
   personalities,
   activePersonality,
   localModels,
+  workspaceDir,
+  bridgeStatus,
   engineStatus,
   downloads,
 }: SidebarProps) {
@@ -111,7 +123,19 @@ export function Sidebar({
       icon: HardDriveDownload,
       badge: localModels.length > 0 ? String(localModels.length) : undefined,
     },
+    {
+      id: 'workspace',
+      label: 'Folder Access',
+      icon: FolderLock,
+      badge: workspaceDir ? 'Scoped' : undefined,
+    },
     { id: 'personalities', label: 'Personalities', icon: Sparkles },
+    {
+      id: 'experimental',
+      label: 'Experimental · Arena',
+      icon: FlaskConical,
+      badge: bridgeStatus.agentModeReady ? 'Ready' : bridgeStatus.extensionConnected ? 'Tab' : 'Beta',
+    },
     { id: 'settings', label: 'Hardware & Settings', icon: SlidersHorizontal },
   ];
 
@@ -126,13 +150,50 @@ export function Sidebar({
     >
       {/* Top Action + Search */}
       <div className="p-3 space-y-2.5">
-        <button
-          onClick={onNewChat}
-          className="w-full py-2.5 px-3.5 rounded-xl flex items-center justify-center gap-2 text-sm aero-btn-primary cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[2.4]" />
-          <span>New Private Chat</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={(e) => {
+              if (aKeyHeld || e.shiftKey || e.altKey) {
+                onNewArenaChat();
+              } else {
+                onNewChat();
+              }
+            }}
+            title="Click for Local Private Chat · Hold 'A' + Click for Experimental Arena Agent Chat"
+            className={`flex-1 py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-bold cursor-pointer transition ${
+              aKeyHeld
+                ? 'bg-gradient-to-r from-amber-400 to-cyan-400 text-slate-950 shadow-lg'
+                : 'aero-btn-primary text-sm'
+            }`}
+          >
+            {aKeyHeld ? (
+              <>
+                <Zap className="w-4 h-4 stroke-[2.4]" />
+                <span>New Arena Agent Chat</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4 stroke-[2.4]" />
+                <span>New Private Chat</span>
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={onNewArenaChat}
+            title="New Experimental Arena Agent Chat (or hold A + click New Chat)"
+            className="p-2.5 rounded-xl border hover:bg-white/10 transition cursor-pointer shrink-0"
+            style={{
+              borderColor: bridgeStatus.agentModeReady
+                ? 'rgba(52, 211, 153, 0.5)'
+                : 'var(--glass-border)',
+              background: 'var(--glass-bg-soft)',
+              color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+            }}
+          >
+            <Zap className="w-4 h-4" />
+          </button>
+        </div>
 
         <div
           className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
@@ -205,8 +266,8 @@ export function Sidebar({
                         : undefined
                     }
                   >
-                    <span className="text-sm shrink-0" title={persona?.name}>
-                      {persona?.emoji ?? '💠'}
+                    <span className="text-sm shrink-0" title={conv.kind === 'arena_agent' ? 'Experimental Arena Agent Chat' : persona?.name}>
+                      {conv.kind === 'arena_agent' ? '⚡' : persona?.emoji ?? '💠'}
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -246,10 +307,15 @@ export function Sidebar({
                       ) : (
                         <>
                           <div
-                            className="text-xs font-medium truncate"
+                            className="text-xs font-medium truncate flex items-center gap-1.5"
                             style={{ color: 'var(--text-primary)' }}
                           >
-                            {conv.title}
+                            <span className="truncate">{conv.title}</span>
+                            {conv.kind === 'arena_agent' && (
+                              <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                                ARENA
+                              </span>
+                            )}
                           </div>
                           {conv.lastPreview && (
                             <div

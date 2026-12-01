@@ -1,0 +1,175 @@
+const BRIDGE_BASE = "http://127.0.0.1:47821";
+const POLL_MS = 900;
+
+let pollTimer = null;
+let inFlightPromptId = null;
+
+async function findArenaTab() {
+  const tabs = await chrome.tabs.query({
+    url: ["https://arena.ai/*", "https://*.arena.ai/*"],
+  });
+  if (!tabs || tabs.length === 0) return null;
+  const active = tabs.find((t) => t.active);
+  return active || tabs[0];
+}
+
+async function queryTabStatus(tab) {
+  try {
+    const resp = await chrome.tabs.sendMessage(tab.id, {
+      type: "LUAI_QUERY_STATUS",
+    });
+    return resp || null;
+  } catch {
+    return null;
+  }
+}
+
+async function postBridge(path, bodyObj) {
+  const res = await fetch(`${BRIDGE_BASE}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Luai-Bridge": "1",
+    },
+    body: JSON.stringify(bodyObj),
+  });
+  return res.json();
+}
+
+async function tickBridge() {
+  try {
+    const tab = await findArenaTab();
+    let payload = {
+      arenaTabOpen: false,
+      agentModeReady: false,
+      signedInHint: false,
+      tabUrl: null,
+      tabTitle: null,
+      busy: Boolean(inFlightPromptId),
+    };
+
+    if (tab) {
+      const st = await queryTabStatus(tab);
+      payload = {
+        arenaTabOpen: true,
+        agentModeReady: Boolean(st?.agentModeReady),
+        signedInHint: st ? Boolean(st.signedInHint) : true,
+        tabUrl: tab.url || null,
+        tabTitle: tab.title || null,
+        busy: Boolean(inFlightPromptId || st?.busy),
+      };
+    }
+
+    const data = await postBridge("/bridge/heartbeat", payload);
+
+    if (data?.cancelPromptId && tab) {
+      if (inFlightPromptId === data.cancelPromptId) {
+        inFlightPromptId = null;
+      }
+      chrome.tabs
+        .sendMessage(tab.id, {
+          type: "LUAI_CANCEL_PROMPT",
+          promptId: data.cancelPromptId,
+        })
+        .catch(() => {});
+    }
+
+    if (data?.prompt && tab) {
+      const job = data.prompt;
+      inFlightPromptId = job.promptId;
+      chrome.tabs
+        .sendMessage(tab.id, {
+          type: "LUAI_SEND_PROMPT",
+          prompt: job,
+        })
+        .catch(async (err) => {
+          inFlightPromptId = null;
+          await postBridge("/bridge/complete", {
+            promptId: job.promptId,
+            content: "",
+            thinking: "",
+            error: `Could not reach arena.ai tab script: ${String(err)}`,
+          }).catch(() => {});
+        });
+    }
+  } catch {
+    // Luai Desktop may be closed; silently retry next tick
+  }
+}
+
+function ensurePolling() {
+  if (!pollTimer) {
+    pollTimer = setInterval(tickBridge, POLL_MS);
+  }
+  tickBridge();
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 0.5 });
+  ensurePolling();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 0.5 });
+  ensurePolling();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "luai-bridge-keepalive") {
+    ensurePolling();
+  }
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "luai-keepalive") {
+    ensurePolling();
+    port.onMessage.addListener((msg) => {
+      if (msg?.type === "PING") {
+        tickBridge();
+      }
+    });
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "LUAI_STREAM_UPDATE") {
+    postBridge("/bridge/stream", msg.payload).catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg?.type === "LUAI_PROMPT_COMPLETE") {
+    if (inFlightPromptId === msg.payload?.promptId) {
+      inFlightPromptId = null;
+    }
+    postBridge("/bridge/complete", msg.payload).catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (msg?.type === "LUAI_POPUP_STATUS") {
+    (async () => {
+      const tab = await findArenaTab();
+      const tabStatus = tab ? await queryTabStatus(tab) : null;
+      let desktopAlive = false;
+      try {
+        const res = await fetch(`${BRIDGE_BASE}/bridge/ping`);
+        desktopAlive = res.ok;
+      } catch {
+        desktopAlive = false;
+      }
+      sendResponse({
+        desktopAlive,
+        arenaTabOpen: Boolean(tab),
+        agentModeReady: Boolean(tabStatus?.agentModeReady),
+        signedInHint: tabStatus ? Boolean(tabStatus.signedInHint) : false,
+        tabUrl: tab?.url || null,
+      });
+    })();
+    return true;
+  }
+
+  return false;
+});
+
+ensurePolling();

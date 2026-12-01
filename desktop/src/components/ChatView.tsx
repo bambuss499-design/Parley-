@@ -7,17 +7,23 @@ import {
   Cpu,
   Download,
   Eye,
+  FlaskConical,
+  FolderLock,
   FolderOpen,
+  Globe,
   HardDrive,
   Image as ImageIcon,
   Loader2,
   Sparkles,
+  Zap,
 } from 'lucide-react';
 import {
   formatBytes,
   api as desktopApi,
 } from '../api';
 import type {
+  AppSettings,
+  BridgeStatus,
   ChatMessage,
   Conversation,
   EngineStatus,
@@ -28,6 +34,7 @@ import type {
 } from '../types';
 import { Composer } from './Composer';
 import { MessageBubble } from './MessageBubble';
+import { WorkspacePanel } from './WorkspacePanel';
 
 interface ChatViewProps {
   conversation: Conversation | null;
@@ -39,6 +46,9 @@ interface ChatViewProps {
   localModels: LocalModelEntry[];
   engineStatus: EngineStatus;
   hardware: HardwareProfile | null;
+  settings: AppSettings | null;
+  bridgeStatus: BridgeStatus;
+  onUpdateSettings: (next: AppSettings) => Promise<void>;
   onLoadModel: (model: LocalModelEntry) => void;
   onUnloadModel: () => void;
   input: string;
@@ -98,6 +108,9 @@ export function ChatView({
   localModels,
   engineStatus,
   hardware,
+  settings,
+  bridgeStatus,
+  onUpdateSettings,
   onLoadModel,
   onUnloadModel,
   input,
@@ -121,6 +134,8 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const isArenaChat = conversation?.kind === 'arena_agent';
 
   const scrollToBottom = (smooth = true) => {
     const el = scrollRef.current;
@@ -177,135 +192,229 @@ export function ChatView({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full relative">
-      {/* Top Chat Toolbar */}
-      <div
-        className="px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
-        style={{
-          borderColor: 'var(--glass-border)',
-          background: 'var(--glass-bg-soft)',
-        }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-          {/* Quick Local Model Switcher */}
-          <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
-            style={{
-              borderColor: 'var(--glass-border)',
-              background: 'var(--glass-bg)',
-            }}
-          >
-            <Cpu className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <select
-              value={engineStatus.modelPath ?? ''}
-              disabled={engineStatus.phase === 'loading'}
-              onChange={(e) => {
-                const chosen = localModels.find((m) => m.modelPath === e.target.value);
-                if (chosen) {
-                  onLoadModel(chosen);
-                } else if (e.target.value === '__unload__') {
-                  onUnloadModel();
-                }
-              }}
-              className="bg-transparent outline-none text-xs font-medium cursor-pointer max-w-[230px] truncate"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              <option value="" className="bg-slate-900 text-slate-200">
-                {localModels.length === 0
-                  ? 'No local models installed…'
-                  : 'Select installed model…'}
-              </option>
-              {localModels.map((m) => (
-                <option
-                  key={m.modelPath}
-                  value={m.modelPath}
-                  className="bg-slate-900 text-slate-100"
+    <div className="flex-1 flex min-w-0 h-full overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full relative">
+        {/* Top Chat Toolbar */}
+        <div
+          className="px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
+          style={{
+            borderColor: 'var(--glass-border)',
+            background: 'var(--glass-bg-soft)',
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            {isArenaChat ? (
+              <button
+                onClick={() => onNavigate('experimental')}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs border cursor-pointer"
+                style={{
+                  borderColor: bridgeStatus.agentModeReady
+                    ? 'rgba(52, 211, 153, 0.5)'
+                    : 'rgba(251, 191, 36, 0.45)',
+                  background: 'var(--glass-bg)',
+                  color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+                }}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span className="font-semibold">
+                  Experimental · Arena Agent Mode (
+                  {bridgeStatus.agentModeReady
+                    ? 'Background Tab Ready'
+                    : bridgeStatus.extensionConnected
+                    ? 'Switch Tab to Agent Mode'
+                    : 'Extension Setup Needed'}
+                  )
+                </span>
+              </button>
+            ) : (
+              <>
+                {/* Quick Local Model Switcher */}
+                <div
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+                  style={{
+                    borderColor: 'var(--glass-border)',
+                    background: 'var(--glass-bg)',
+                  }}
                 >
-                  {m.name} ({formatBytes(m.sizeBytes)}){m.hasVision ? ' · Vision' : ''}
-                </option>
-              ))}
-              {engineStatus.phase === 'ready' && (
-                <option value="__unload__" className="bg-slate-900 text-rose-300">
-                  Eject model from VRAM/RAM
-                </option>
-              )}
-            </select>
+                  <Cpu className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                  <select
+                    value={engineStatus.modelPath ?? ''}
+                    disabled={engineStatus.phase === 'loading'}
+                    onChange={(e) => {
+                      const chosen = localModels.find((m) => m.modelPath === e.target.value);
+                      if (chosen) {
+                        onLoadModel(chosen);
+                      } else if (e.target.value === '__unload__') {
+                        onUnloadModel();
+                      }
+                    }}
+                    className="bg-transparent outline-none text-xs font-medium cursor-pointer max-w-[210px] truncate"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <option value="" className="bg-slate-900 text-slate-200">
+                      {localModels.length === 0
+                        ? 'No local models installed…'
+                        : 'Select installed model…'}
+                    </option>
+                    {localModels.map((m) => (
+                      <option
+                        key={m.modelPath}
+                        value={m.modelPath}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {m.name} ({formatBytes(m.sizeBytes)}){m.hasVision ? ' · Vision' : ''}
+                      </option>
+                    ))}
+                    {engineStatus.phase === 'ready' && (
+                      <option value="__unload__" className="bg-slate-900 text-rose-300">
+                        Eject model from VRAM/RAM
+                      </option>
+                    )}
+                  </select>
 
-            {engineStatus.phase === 'loading' && (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                  {engineStatus.phase === 'loading' && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                  )}
+                </div>
+
+                {/* Personality Quick Selector */}
+                <div
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+                  style={{
+                    borderColor: 'var(--glass-border)',
+                    background: 'var(--glass-bg)',
+                  }}
+                >
+                  <span>{activePersonality?.emoji ?? '💠'}</span>
+                  <select
+                    value={activePersonality?.id ?? 'unrestricted'}
+                    onChange={(e) => onChangePersonality(e.target.value)}
+                    className="bg-transparent outline-none text-xs font-medium cursor-pointer"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {personalities.map((p) => (
+                      <option
+                        key={p.id}
+                        value={p.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {p.emoji} {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
+
+            {!isArenaChat && engineStatus.phase === 'ready' && engineStatus.hasVision && (
+              <span
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border"
+                style={{
+                  borderColor: 'var(--glass-border)',
+                  color: 'var(--accent-secondary)',
+                  background: 'var(--glass-bg-soft)',
+                }}
+              >
+                <ImageIcon className="w-3 h-3" />
+                Vision Active
+              </span>
             )}
           </div>
 
-          {/* Personality Quick Selector */}
-          <div
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
-            style={{
-              borderColor: 'var(--glass-border)',
-              background: 'var(--glass-bg)',
-            }}
-          >
-            <span>{activePersonality?.emoji ?? '💠'}</span>
-            <select
-              value={activePersonality?.id ?? 'unrestricted'}
-              onChange={(e) => onChangePersonality(e.target.value)}
-              className="bg-transparent outline-none text-xs font-medium cursor-pointer"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {personalities.map((p) => (
-                <option
-                  key={p.id}
-                  value={p.id}
-                  className="bg-slate-900 text-slate-100"
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {!isArenaChat && settings && (
+              <>
+                <button
+                  onClick={() =>
+                    void onUpdateSettings({
+                      ...settings,
+                      internetEnabled: !settings.internetEnabled,
+                    })
+                  }
+                  title="Toggle live Internet Search & Webpage Fetch tools for local AI"
+                  className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+                  style={{
+                    borderColor: settings.internetEnabled
+                      ? 'var(--glass-border-strong)'
+                      : 'var(--glass-border)',
+                    color: settings.internetEnabled
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-muted)',
+                    background: settings.internetEnabled
+                      ? 'rgba(0, 212, 255, 0.12)'
+                      : 'var(--glass-bg)',
+                  }}
                 >
-                  {p.emoji} {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>{settings.internetEnabled ? 'Internet On' : 'Offline'}</span>
+                </button>
 
-          {engineStatus.phase === 'ready' && engineStatus.hasVision && (
-            <span
-              className="hidden lg:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border"
-              style={{
-                borderColor: 'var(--glass-border)',
-                color: 'var(--accent-secondary)',
-                background: 'var(--glass-bg-soft)',
-              }}
-            >
-              <ImageIcon className="w-3 h-3" />
-              Vision Active
-            </span>
-          )}
-        </div>
+                <button
+                  onClick={() => setDrawerOpen((d) => !d)}
+                  title={
+                    settings.workspaceDir
+                      ? `Scoped Folder Access: ${settings.workspaceDir}`
+                      : 'Grant single-folder access to PC files'
+                  }
+                  className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+                  style={{
+                    borderColor: settings.workspaceDir
+                      ? 'var(--glass-border-strong)'
+                      : 'var(--glass-border)',
+                    color: settings.workspaceDir
+                      ? 'var(--accent-secondary)'
+                      : 'var(--text-secondary)',
+                    background: drawerOpen
+                      ? 'rgba(0, 229, 176, 0.16)'
+                      : 'var(--glass-bg)',
+                  }}
+                >
+                  <FolderLock className="w-3.5 h-3.5" />
+                  <span className="max-w-[120px] truncate">
+                    {settings.workspaceDir
+                      ? settings.workspaceDir.split(/[/\\]/).filter(Boolean).pop() || 'Folder'
+                      : 'Grant 1 Folder'}
+                  </span>
+                </button>
+              </>
+            )}
 
-        <div className="flex items-center gap-2">
-          {messages.length > 0 && (
+            {messages.length > 0 && (
+              <button
+                onClick={handleExportMarkdown}
+                className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+                style={{
+                  borderColor: 'var(--glass-border)',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--glass-bg)',
+                }}
+              >
+                Export .md
+              </button>
+            )}
             <button
-              onClick={handleExportMarkdown}
-              className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+              onClick={() => onNavigate(isArenaChat ? 'experimental' : 'models')}
+              className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
               style={{
                 borderColor: 'var(--glass-border)',
-                color: 'var(--text-secondary)',
+                color: 'var(--accent-primary)',
                 background: 'var(--glass-bg)',
               }}
             >
-              Export .md
+              {isArenaChat ? (
+                <>
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>Extension Setup</span>
+                </>
+              ) : (
+                <>
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Models</span>
+                </>
+              )}
             </button>
-          )}
-          <button
-            onClick={() => onNavigate('models')}
-            className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
-            style={{
-              borderColor: 'var(--glass-border)',
-              color: 'var(--accent-primary)',
-              background: 'var(--glass-bg)',
-            }}
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span>Models & Folder</span>
-          </button>
+          </div>
         </div>
-      </div>
 
       {/* Engine Loading / Error Status Banner */}
       {engineStatus.phase === 'loading' && (
@@ -371,8 +480,22 @@ export function ChatView({
                 </p>
               </div>
 
-              {/* Action Strip depending on model availability */}
-              {localModels.length === 0 ? (
+              {/* Action Strip depending on conversation type or model availability */}
+              {isArenaChat ? (
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    onClick={() => onNavigate('experimental')}
+                    className="px-4 py-2.5 rounded-xl text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
+                  >
+                    <FlaskConical className="w-4 h-4" />
+                    <span>
+                      {bridgeStatus.agentModeReady
+                        ? 'Arena Agent Tab Linked — Type Below!'
+                        : 'Get Browser Extension & Setup Arena Agent Tab'}
+                    </span>
+                  </button>
+                </div>
+              ) : localModels.length === 0 ? (
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     onClick={() => onNavigate('models')}
@@ -494,9 +617,23 @@ export function ChatView({
         enableThinking={enableThinking}
         onToggleThinking={onToggleThinking}
         engineStatus={engineStatus}
+        conversationKind={conversation?.kind ?? 'local'}
         activePersonality={activePersonality}
         onToast={onToast}
       />
+      </div>
+
+      {/* Collapsible Scoped Single-Folder Side Drawer */}
+      {drawerOpen && settings && (
+        <WorkspacePanel
+          settings={settings}
+          compact
+          onCloseDrawer={() => setDrawerOpen(false)}
+          onUpdateSettings={onUpdateSettings}
+          onInsertReference={(txt) => onChangeInput(`${input}${txt}`)}
+          onToast={onToast}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,493 @@
+(() => {
+  if (window.__luaiBridgeLoaded) return;
+  window.__luaiBridgeLoaded = true;
+
+  let keepalivePort = null;
+  let activePromptId = null;
+  let cancelRequested = false;
+
+  function connectKeepalive() {
+    try {
+      keepalivePort = chrome.runtime.connect({ name: "luai-keepalive" });
+      keepalivePort.onDisconnect.addListener(() => {
+        keepalivePort = null;
+        setTimeout(connectKeepalive, 2000);
+      });
+    } catch {
+      setTimeout(connectKeepalive, 3000);
+    }
+  }
+  connectKeepalive();
+
+  setInterval(() => {
+    try {
+      keepalivePort?.postMessage({ type: "PING" });
+    } catch {
+      // ignore
+    }
+  }, 1800);
+
+  function isVisible(el) {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function findAgentControls() {
+    const candidates = Array.from(
+      document.querySelectorAll('button, a, [role="tab"], [role="menuitem"], [role="option"], label')
+    );
+    return candidates.filter((el) => {
+      if (!isVisible(el)) return false;
+      const txt = (el.innerText || el.getAttribute("aria-label") || "").trim();
+      return /^(agent(\s+mode)?)$/i.test(txt) || /\bagent\s+mode\b/i.test(txt);
+    });
+  }
+
+  function isAgentControlSelected(el) {
+    if (!el) return false;
+    const ariaSel = el.getAttribute("aria-selected");
+    const ariaPressed = el.getAttribute("aria-pressed");
+    const dataState = el.getAttribute("data-state");
+    const cls = (el.className || "").toString().toLowerCase();
+    return (
+      ariaSel === "true" ||
+      ariaPressed === "true" ||
+      dataState === "active" ||
+      dataState === "checked" ||
+      cls.includes("active") ||
+      cls.includes("selected")
+    );
+  }
+
+  function detectSignedIn() {
+    const bodyText = (document.body?.innerText || "").slice(0, 2500);
+    const hasLoginModal = Array.from(document.querySelectorAll('[role="dialog"]')).some((d) =>
+      isVisible(d) && /(sign in|log in|continue with google)/i.test(d.innerText || "")
+    );
+    if (hasLoginModal) return false;
+    const composer = findComposerInput();
+    if (!composer && /(sign in|log in)\b/i.test(bodyText)) {
+      return false;
+    }
+    return true;
+  }
+
+  function detectAgentMode() {
+    const urlLower = window.location.href.toLowerCase();
+    if (urlLower.includes("agent")) return true;
+
+    const agentControls = findAgentControls();
+    if (agentControls.some(isAgentControlSelected)) {
+      return true;
+    }
+
+    // Check if an explicit non-agent mode tab (Battle / Side-by-Side / Direct) is visibly active
+    const nonAgentActive = Array.from(
+      document.querySelectorAll('button[aria-selected="true"], [role="tab"][aria-selected="true"], [data-state="active"]')
+    ).some((el) =>
+      /(battle|side[-\s]?by[-\s]?side|direct\s*chat|compare)/i.test(el.innerText || "")
+    );
+    if (nonAgentActive) return false;
+
+    // Fallback: check page headers/badges mentioning Agent Mode
+    const header = document.querySelector("header, nav, main");
+    if (header && /\bagent(\s+mode)?\b/i.test(header.innerText || "")) {
+      return true;
+    }
+    return false;
+  }
+
+  async function ensureAgentMode() {
+    if (detectAgentMode()) return true;
+    const controls = findAgentControls();
+    for (const ctrl of controls) {
+      if (!isAgentControlSelected(ctrl)) {
+        ctrl.click();
+        await new Promise((r) => setTimeout(r, 450));
+        if (detectAgentMode()) return true;
+      }
+    }
+    return detectAgentMode();
+  }
+
+  function findComposerInput() {
+    const textareas = Array.from(document.querySelectorAll("textarea")).filter(
+      (el) => !el.disabled && isVisible(el)
+    );
+    if (textareas.length > 0) {
+      // Prefer largest visible textarea
+      textareas.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width);
+      return textareas[0];
+    }
+    const editables = Array.from(
+      document.querySelectorAll('[contenteditable="true"], [role="textbox"][contenteditable="true"]')
+    ).filter(isVisible);
+    if (editables.length > 0) {
+      return editables[editables.length - 1];
+    }
+    return null;
+  }
+
+  function findSendButton(inputEl) {
+    const form = inputEl?.closest("form");
+    const scope = form || inputEl?.parentElement?.parentElement || document;
+    const btns = Array.from(scope.querySelectorAll("button")).filter(
+      (b) => !b.disabled && isVisible(b)
+    );
+
+    const exact = btns.find((b) => {
+      const lbl = `${b.getAttribute("aria-label") || ""} ${b.getAttribute("title") || ""} ${b.innerText || ""}`;
+      return b.type === "submit" || /\bsend\b|\bsubmit\b/i.test(lbl);
+    });
+    if (exact) return exact;
+
+    // Fallback: last small icon button inside composer container
+    const iconBtns = btns.filter((b) => b.querySelector("svg") && !/attach|upload|mic|voice|image/i.test(b.getAttribute("aria-label") || ""));
+    return iconBtns.length > 0 ? iconBtns[iconBtns.length - 1] : null;
+  }
+
+  function findStopButton() {
+    const btns = Array.from(document.querySelectorAll("button")).filter(isVisible);
+    return btns.find((b) => {
+      const lbl = `${b.getAttribute("aria-label") || ""} ${b.getAttribute("title") || ""} ${b.innerText || ""}`;
+      return /\bstop(\s+generating|\s+streaming)?\b|\bcancel\b/i.test(lbl);
+    }) || null;
+  }
+
+  function setInputValue(el, text) {
+    el.focus();
+    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+      const proto =
+        el.tagName === "TEXTAREA"
+          ? window.HTMLTextAreaElement.prototype
+          : window.HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      if (descriptor && descriptor.set) {
+        descriptor.set.call(el, text);
+      } else {
+        el.value = text;
+      }
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } else {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.execCommand("insertText", false, text);
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+    }
+  }
+
+  async function pasteImagesIfPresent(el, dataUrls) {
+    if (!dataUrls || dataUrls.length === 0) return;
+    try {
+      const dt = new DataTransfer();
+      for (let i = 0; i < dataUrls.length; i++) {
+        const res = await fetch(dataUrls[i]);
+        const blob = await res.blob();
+        const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
+        dt.items.add(new File([blob], `luai-attach-${i + 1}.${ext}`, { type: blob.type || "image/png" }));
+      }
+      const pasteEvent = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      });
+      el.dispatchEvent(pasteEvent);
+      await new Promise((r) => setTimeout(r, 350));
+    } catch {
+      // Continue with text even if clipboard image injection isn't supported
+    }
+  }
+
+  function getMessageContainers() {
+    const selectors = [
+      '[data-message-author-role="assistant"]',
+      '[data-role="assistant"]',
+      '[data-testid*="assistant" i]',
+      'article',
+      '.prose',
+      '[class*="assistant" i]',
+      '[class*="markdown" i]',
+    ];
+    for (const sel of selectors) {
+      const found = Array.from(document.querySelectorAll(sel)).filter(
+        (el) => isVisible(el) && (el.innerText || "").trim().length > 0 && !el.closest("nav, header, form")
+      );
+      if (found.length > 0) {
+        return found;
+      }
+    }
+    return [];
+  }
+
+  function nodeToMarkdown(node) {
+    if (!node) return "";
+    if (node.nodeType === Node.TEXT_NODE) {
+      return node.textContent || "";
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+
+    const tag = node.tagName.toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "svg" || tag === "button") {
+      return "";
+    }
+    if (tag === "br") return "\n";
+
+    if (tag === "pre") {
+      const codeEl = node.querySelector("code");
+      const cls = codeEl?.className || "";
+      const m = /language-([\w-]+)/.exec(cls);
+      const lang = m ? m[1] : "";
+      const raw = (codeEl ? codeEl.innerText : node.innerText) || "";
+      return `\n\`\`\`${lang}\n${raw.replace(/\n+$/, "")}\n\`\`\`\n\n`;
+    }
+
+    if (tag === "code" && node.parentElement?.tagName.toLowerCase() !== "pre") {
+      return `\`${node.textContent || ""}\``;
+    }
+
+    const inner = Array.from(node.childNodes).map(nodeToMarkdown).join("");
+
+    switch (tag) {
+      case "h1":
+        return `\n# ${inner.trim()}\n\n`;
+      case "h2":
+        return `\n## ${inner.trim()}\n\n`;
+      case "h3":
+        return `\n### ${inner.trim()}\n\n`;
+      case "h4":
+        return `\n#### ${inner.trim()}\n\n`;
+      case "strong":
+      case "b":
+        return `**${inner}**`;
+      case "em":
+      case "i":
+        return `*${inner}*`;
+      case "a": {
+        const href = node.getAttribute("href");
+        return href ? `[${inner}](${href})` : inner;
+      }
+      case "li":
+        return `- ${inner.trim()}\n`;
+      case "ul":
+      case "ol":
+        return `\n${inner}\n`;
+      case "blockquote":
+        return (
+          "\n" +
+          inner
+            .trim()
+            .split("\n")
+            .map((l) => `> ${l}`)
+            .join("\n") +
+          "\n\n"
+        );
+      case "p":
+        return `${inner.trim()}\n\n`;
+      default:
+        return inner;
+    }
+  }
+
+  function extractMessageParts(el) {
+    if (!el) return { content: "", thinking: "" };
+    const clone = el.cloneNode(true);
+    let thinking = "";
+
+    const thinkEls = clone.querySelectorAll(
+      'details, [class*="think" i], [class*="reason" i], [data-testid*="reason" i]'
+    );
+    thinkEls.forEach((t) => {
+      const txt = (t.innerText || "").trim();
+      if (txt) thinking += (thinking ? "\n\n" : "") + txt;
+      t.remove();
+    });
+
+    const content = nodeToMarkdown(clone)
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    return { content, thinking };
+  }
+
+  async function runPromptJob(job) {
+    const promptId = job.promptId;
+    activePromptId = promptId;
+    cancelRequested = false;
+
+    const sendError = (errorMsg) => {
+      activePromptId = null;
+      chrome.runtime.sendMessage({
+        type: "LUAI_PROMPT_COMPLETE",
+        payload: { promptId, content: "", thinking: "", error: errorMsg },
+      });
+    };
+
+    if (!detectSignedIn()) {
+      sendError("Please sign in to arena.ai inside your browser tab first.");
+      return;
+    }
+
+    if (job.requireAgentMode) {
+      const okAgent = await ensureAgentMode();
+      if (!okAgent) {
+        sendError(
+          "Experimental bridge is Agent Mode Only — switch your open arena.ai tab to Agent Mode and try again."
+        );
+        return;
+      }
+    }
+
+    const inputEl = findComposerInput();
+    if (!inputEl) {
+      sendError("Could not locate the message input box on arena.ai.");
+      return;
+    }
+
+    const beforeNodes = new Set(getMessageContainers());
+    const beforeLast = Array.from(beforeNodes).pop();
+    const beforeLastText = beforeLast ? (beforeLast.innerText || "").trim() : "";
+
+    await pasteImagesIfPresent(inputEl, job.images);
+    setInputValue(inputEl, job.text || "");
+    await new Promise((r) => setTimeout(r, 120));
+
+    const sendBtn = findSendButton(inputEl);
+    if (sendBtn) {
+      sendBtn.click();
+    } else {
+      inputEl.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }
+
+    // Watch response appear & stream cleanly back to Luai Desktop
+    const startedAt = Date.now();
+    let lastSig = "";
+    let stableSince = 0;
+    let sawGeneration = false;
+    let latestParts = { content: "", thinking: "" };
+
+    while (Date.now() - startedAt < 240_000) {
+      if (cancelRequested || activePromptId !== promptId) {
+        const stop = findStopButton();
+        if (stop) stop.click();
+        return;
+      }
+
+      await new Promise((r) => setTimeout(r, 280));
+
+      const currentNodes = getMessageContainers();
+      let targetNode = currentNodes.find((n) => !beforeNodes.has(n));
+      if (!targetNode && currentNodes.length > 0) {
+        const tail = currentNodes[currentNodes.length - 1];
+        if ((tail.innerText || "").trim() !== beforeLastText) {
+          targetNode = tail;
+        }
+      }
+
+      const generating = Boolean(findStopButton());
+      if (generating) sawGeneration = true;
+
+      if (targetNode) {
+        const parts = extractMessageParts(targetNode);
+        const sig = `${parts.thinking}|||${parts.content}`;
+        if (sig !== lastSig && (parts.content || parts.thinking)) {
+          lastSig = sig;
+          latestParts = parts;
+          stableSince = Date.now();
+          sawGeneration = true;
+
+          chrome.runtime.sendMessage({
+            type: "LUAI_STREAM_UPDATE",
+            payload: {
+              promptId,
+              content: parts.content,
+              thinking: parts.thinking,
+              statusText: generating ? "Arena Agent working in background tab…" : null,
+            },
+          });
+        } else if (sawGeneration && !generating) {
+          if (stableSince === 0) stableSince = Date.now();
+          if (Date.now() - stableSince >= 1450) {
+            activePromptId = null;
+            chrome.runtime.sendMessage({
+              type: "LUAI_PROMPT_COMPLETE",
+              payload: {
+                promptId,
+                content: latestParts.content,
+                thinking: latestParts.thinking,
+                error: null,
+              },
+            });
+            return;
+          }
+        }
+      } else if (!generating && Date.now() - startedAt > 25_000) {
+        sendError("Timed out waiting for Arena Agent response on the background tab.");
+        return;
+      }
+    }
+
+    activePromptId = null;
+    chrome.runtime.sendMessage({
+      type: "LUAI_PROMPT_COMPLETE",
+      payload: {
+        promptId,
+        content: latestParts.content,
+        thinking: latestParts.thinking,
+        error: latestParts.content ? null : "Arena response timed out after 4 minutes.",
+      },
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "LUAI_QUERY_STATUS") {
+      sendResponse({
+        arenaTabOpen: true,
+        agentModeReady: detectAgentMode(),
+        signedInHint: detectSignedIn(),
+        busy: Boolean(activePromptId),
+      });
+      return false;
+    }
+
+    if (msg?.type === "LUAI_CANCEL_PROMPT") {
+      if (!msg.promptId || msg.promptId === activePromptId) {
+        cancelRequested = true;
+        activePromptId = null;
+        const stop = findStopButton();
+        if (stop) stop.click();
+      }
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    if (msg?.type === "LUAI_SEND_PROMPT" && msg.prompt) {
+      if (activePromptId) {
+        sendResponse({ ok: false, error: "Busy" });
+        return false;
+      }
+      void runPromptJob(msg.prompt);
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    return false;
+  });
+})();

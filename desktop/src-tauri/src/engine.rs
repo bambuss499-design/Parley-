@@ -14,6 +14,10 @@ use tokio::task::AbortHandle;
 
 use crate::hardware::compute_launch_plan;
 use crate::models::{AppSettings, EngineStatus, HardwareProfile, LaunchPlan};
+use crate::web::{execute_web_tool, openai_web_tool_definitions};
+use crate::workspace::{
+    display_clean_path, execute_workspace_tool, openai_tool_definitions, ToolExecutionRecord,
+};
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -34,6 +38,13 @@ pub struct ChatDoneEvent {
     pub tokens_per_sec: Option<f32>,
     pub token_count: Option<u32>,
     pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatToolEvent {
+    pub stream_id: String,
+    pub record: ToolExecutionRecord,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -463,6 +474,9 @@ impl EngineManager {
         top_k: i32,
         repeat_penalty: f32,
         max_tokens: u32,
+        workspace_root: Option<PathBuf>,
+        workspace_read_only: bool,
+        internet_enabled: bool,
     ) -> Result<(), String> {
         self.cancel_stream().await;
 
@@ -474,11 +488,39 @@ impl EngineManager {
             return Err("Model is still loading".into());
         }
 
+        // Assemble capability-aware system prompt
+        let mut full_system = system_prompt.trim().to_string();
+        let mut tool_defs: Vec<Value> = Vec::new();
+
+        if let Some(ref root) = workspace_root {
+            if let Value::Array(arr) = openai_tool_definitions(workspace_read_only) {
+                tool_defs.extend(arr);
+            }
+            let folder_note = format!(
+                "\n\n[Workspace Access — Scoped Strictly to User-Selected Folder]\nYou have {} access ONLY inside this folder: `{}`.\nUse relative paths (`.` for folder root) with list_dir, search_files, read_file{}. You cannot access any other folder on the PC.",
+                if workspace_read_only { "read-only" } else { "full read/write/edit/delete" },
+                display_clean_path(root),
+                if workspace_read_only {
+                    ""
+                } else {
+                    ", write_file, edit_file, create_dir, move_entry, and delete_entry"
+                }
+            );
+            full_system.push_str(&folder_note);
+        }
+
+        if internet_enabled {
+            tool_defs.extend(openai_web_tool_definitions());
+            full_system.push_str(
+                "\n\n[Internet Access Enabled]\nYou may call `web_search` and `fetch_webpage` whenever current facts, documentation, or live links are needed.",
+            );
+        }
+
         let mut oai_messages: Vec<Value> = Vec::new();
-        if !system_prompt.trim().is_empty() {
+        if !full_system.trim().is_empty() {
             oai_messages.push(json!({
                 "role": "system",
-                "content": system_prompt
+                "content": full_system
             }));
         }
 
@@ -512,119 +554,302 @@ impl EngineManager {
             }
         }
 
-        let payload = json!({
-            "model": status.model_name.unwrap_or_else(|| "luai-local".into()),
-            "messages": oai_messages,
-            "stream": true,
-            "temperature": temperature,
-            "top_p": top_p,
-            "top_k": top_k,
-            "repeat_penalty": repeat_penalty,
-            "max_tokens": max_tokens,
-            "timings_per_token": true,
-            "chat_template_kwargs": {
-                "enable_thinking": enable_thinking
-            }
-        });
-
+        let model_label = status.model_name.unwrap_or_else(|| "luai-local".into());
         let endpoint = format!("http://127.0.0.1:{port}/v1/chat/completions");
         let app_clone = app.clone();
         let sid_clone = stream_id.clone();
 
         let join = tokio::spawn(async move {
             let client = reqwest::Client::new();
-            let resp_res = client.post(&endpoint).json(&payload).send().await;
-
-            let resp = match resp_res {
-                Ok(r) if r.status().is_success() => r,
-                Ok(r) => {
-                    let code = r.status().as_u16();
-                    let body = r.text().await.unwrap_or_default();
-                    let _ = app_clone.emit(
-                        "chat-done",
-                        ChatDoneEvent {
-                            stream_id: sid_clone,
-                            cancelled: false,
-                            tokens_per_sec: None,
-                            token_count: None,
-                            error: Some(format!("Engine returned HTTP {code}: {body}")),
-                        },
-                    );
-                    return;
-                }
-                Err(e) => {
-                    let _ = app_clone.emit(
-                        "chat-done",
-                        ChatDoneEvent {
-                            stream_id: sid_clone,
-                            cancelled: false,
-                            tokens_per_sec: None,
-                            token_count: None,
-                            error: Some(format!("Failed contacting local server: {e}")),
-                        },
-                    );
-                    return;
-                }
-            };
-
-            let mut stream = resp.bytes_stream();
-            let mut buffer = String::new();
             let mut last_tps: Option<f32> = None;
             let mut last_tokens: Option<u32> = None;
 
-            while let Some(chunk_res) = stream.next().await {
-                let Ok(chunk) = chunk_res else {
-                    break;
+            for round in 0..10 {
+                let mut payload = json!({
+                    "model": model_label,
+                    "messages": oai_messages,
+                    "stream": true,
+                    "temperature": temperature,
+                    "top_p": top_p,
+                    "top_k": top_k,
+                    "repeat_penalty": repeat_penalty,
+                    "max_tokens": max_tokens,
+                    "timings_per_token": true,
+                    "chat_template_kwargs": {
+                        "enable_thinking": enable_thinking
+                    }
+                });
+                if !tool_defs.is_empty() {
+                    payload["tools"] = Value::Array(tool_defs.clone());
+                }
+
+                let resp_res = client.post(&endpoint).json(&payload).send().await;
+                let resp = match resp_res {
+                    Ok(r) if r.status().is_success() => r,
+                    Ok(r) => {
+                        let code = r.status().as_u16();
+                        let body = r.text().await.unwrap_or_default();
+                        let _ = app_clone.emit(
+                            "chat-done",
+                            ChatDoneEvent {
+                                stream_id: sid_clone,
+                                cancelled: false,
+                                tokens_per_sec: last_tps,
+                                token_count: last_tokens,
+                                error: Some(format!("Engine returned HTTP {code}: {body}")),
+                            },
+                        );
+                        return;
+                    }
+                    Err(e) => {
+                        let _ = app_clone.emit(
+                            "chat-done",
+                            ChatDoneEvent {
+                                stream_id: sid_clone,
+                                cancelled: false,
+                                tokens_per_sec: last_tps,
+                                token_count: last_tokens,
+                                error: Some(format!("Failed contacting local server: {e}")),
+                            },
+                        );
+                        return;
+                    }
                 };
-                buffer.push_str(&String::from_utf8_lossy(&chunk));
 
-                while let Some(nl_pos) = buffer.find('\n') {
-                    let line = buffer[..nl_pos].trim().to_string();
-                    buffer.drain(..=nl_pos);
+                #[derive(Default)]
+                struct AccumToolCall {
+                    id: String,
+                    name: String,
+                    arguments: String,
+                }
 
-                    if !line.starts_with("data:") {
-                        continue;
-                    }
-                    let data = line.trim_start_matches("data:").trim();
-                    if data.is_empty() || data == "[DONE]" {
-                        continue;
-                    }
+                let mut stream = resp.bytes_stream();
+                let mut buffer = String::new();
+                let mut round_content = String::new();
+                let mut round_thinking = String::new();
+                let mut tool_calls: Vec<AccumToolCall> = Vec::new();
 
-                    if let Ok(v) = serde_json::from_str::<Value>(data) {
-                        if let Some(timings) = v.get("timings") {
-                            if let Some(tps) = timings.get("predicted_per_second").and_then(|x| x.as_f64()) {
-                                last_tps = Some(tps as f32);
-                            }
-                            if let Some(n) = timings.get("predicted_n").and_then(|x| x.as_u64()) {
-                                last_tokens = Some(n as u32);
-                            }
+                while let Some(chunk_res) = stream.next().await {
+                    let Ok(chunk) = chunk_res else {
+                        break;
+                    };
+                    buffer.push_str(&String::from_utf8_lossy(&chunk));
+
+                    while let Some(nl_pos) = buffer.find('\n') {
+                        let line = buffer[..nl_pos].trim().to_string();
+                        buffer.drain(..=nl_pos);
+
+                        if !line.starts_with("data:") {
+                            continue;
+                        }
+                        let data = line.trim_start_matches("data:").trim();
+                        if data.is_empty() || data == "[DONE]" {
+                            continue;
                         }
 
-                        if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
-                            let delta = choice.get("delta").unwrap_or(&Value::Null);
-                            let content_delta = delta
-                                .get("content")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let thinking_delta = delta
-                                .get("reasoning_content")
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("")
-                                .to_string();
+                        if let Ok(v) = serde_json::from_str::<Value>(data) {
+                            if let Some(timings) = v.get("timings") {
+                                if let Some(tps) = timings.get("predicted_per_second").and_then(|x| x.as_f64()) {
+                                    last_tps = Some(tps as f32);
+                                }
+                                if let Some(n) = timings.get("predicted_n").and_then(|x| x.as_u64()) {
+                                    last_tokens = Some(n as u32);
+                                }
+                            }
 
-                            if !content_delta.is_empty() || !thinking_delta.is_empty() {
-                                let _ = app_clone.emit(
-                                    "chat-delta",
-                                    ChatDeltaEvent {
-                                        stream_id: sid_clone.clone(),
-                                        content_delta,
-                                        thinking_delta,
-                                    },
-                                );
+                            if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                                let delta = choice.get("delta").unwrap_or(&Value::Null);
+                                let content_delta = delta
+                                    .get("content")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let thinking_delta = delta
+                                    .get("reasoning_content")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+
+                                if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
+                                    for tc in tcs {
+                                        let idx = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                                        while tool_calls.len() <= idx {
+                                            tool_calls.push(AccumToolCall::default());
+                                        }
+                                        if let Some(id) = tc.get("id").and_then(|s| s.as_str()) {
+                                            if !id.is_empty() {
+                                                tool_calls[idx].id = id.to_string();
+                                            }
+                                        }
+                                        if let Some(func) = tc.get("function") {
+                                            if let Some(n) = func.get("name").and_then(|s| s.as_str()) {
+                                                tool_calls[idx].name.push_str(n);
+                                            }
+                                            if let Some(a) = func.get("arguments").and_then(|s| s.as_str()) {
+                                                tool_calls[idx].arguments.push_str(a);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if !content_delta.is_empty() {
+                                    round_content.push_str(&content_delta);
+                                }
+                                if !thinking_delta.is_empty() {
+                                    round_thinking.push_str(&thinking_delta);
+                                }
+
+                                if !content_delta.is_empty() || !thinking_delta.is_empty() {
+                                    let _ = app_clone.emit(
+                                        "chat-delta",
+                                        ChatDeltaEvent {
+                                            stream_id: sid_clone.clone(),
+                                            content_delta,
+                                            thinking_delta,
+                                        },
+                                    );
+                                }
                             }
                         }
                     }
+                }
+
+                // Fallback extraction if model emitted raw <tool_call>{...}</tool_call> text
+                if tool_calls.is_empty() && !tool_defs.is_empty() && round_content.contains("<tool_call>") {
+                    let mut scan = round_content.as_str();
+                    let mut idx = 0usize;
+                    while let Some(s) = scan.find("<tool_call>") {
+                        let rest = &scan[s + "<tool_call>".len()..];
+                        let Some(e) = rest.find("</tool_call>") else {
+                            break;
+                        };
+                        let json_blob = rest[..e].trim();
+                        if let Ok(parsed) = serde_json::from_str::<Value>(json_blob) {
+                            if let Some(name) = parsed.get("name").and_then(|v| v.as_str()) {
+                                let args_str = parsed
+                                    .get("arguments")
+                                    .map(|v| if v.is_string() { v.as_str().unwrap_or("{}").to_string() } else { v.to_string() })
+                                    .unwrap_or_else(|| "{}".into());
+                                tool_calls.push(AccumToolCall {
+                                    id: format!("call_{round}_{idx}"),
+                                    name: name.to_string(),
+                                    arguments: args_str,
+                                });
+                                idx += 1;
+                            }
+                        }
+                        scan = &rest[e + "</tool_call>".len()..];
+                    }
+                }
+
+                if tool_calls.is_empty() {
+                    break;
+                }
+
+                // Record assistant tool_calls turn in OpenAI history
+                let mut oai_tcs = Vec::new();
+                for (i, tc) in tool_calls.iter_mut().enumerate() {
+                    if tc.id.is_empty() {
+                        tc.id = format!("call_{round}_{i}");
+                    }
+                    oai_tcs.push(json!({
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {
+                            "name": tc.name,
+                            "arguments": tc.arguments
+                        }
+                    }));
+                }
+
+                oai_messages.push(json!({
+                    "role": "assistant",
+                    "content": if round_content.is_empty() { Value::Null } else { json!(round_content) },
+                    "tool_calls": oai_tcs
+                }));
+
+                // Execute each tool call strictly within scope & feed back results
+                let mut mutated_workspace = false;
+                for tc in &tool_calls {
+                    let args_val: Value =
+                        serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+
+                    let record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
+                        if internet_enabled {
+                            execute_web_tool(&tc.id, &tc.name, &args_val).await
+                        } else {
+                            ToolExecutionRecord {
+                                id: tc.id.clone(),
+                                tool_name: tc.name.clone(),
+                                target_path: String::new(),
+                                summary: "Internet Access is disabled".into(),
+                                ok: false,
+                                output_preview: "Enable Internet Access in Luai to search or fetch live web pages.".into(),
+                            }
+                        }
+                    } else if let Some(ref root) = workspace_root {
+                        let rec = execute_workspace_tool(
+                            root,
+                            workspace_read_only,
+                            &tc.id,
+                            &tc.name,
+                            &args_val,
+                        );
+                        if rec.ok
+                            && matches!(
+                                tc.name.as_str(),
+                                "write_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
+                            )
+                        {
+                            mutated_workspace = true;
+                        }
+                        rec
+                    } else {
+                        ToolExecutionRecord {
+                            id: tc.id.clone(),
+                            tool_name: tc.name.clone(),
+                            target_path: String::new(),
+                            summary: "No workspace folder granted".into(),
+                            ok: false,
+                            output_preview: "Ask the user to pick a folder via 'Grant Folder Access' first.".into(),
+                        }
+                    };
+
+                    let tool_result_text = if record.ok {
+                        record.output_preview.clone()
+                    } else {
+                        format!("ERROR: {}", record.output_preview)
+                    };
+
+                    let _ = app_clone.emit(
+                        "chat-tool",
+                        ChatToolEvent {
+                            stream_id: sid_clone.clone(),
+                            record,
+                        },
+                    );
+
+                    oai_messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": tool_result_text
+                    }));
+                }
+
+                if mutated_workspace {
+                    let _ = app_clone.emit("workspace-changed", true);
+                }
+
+                // Add newline separator before next assistant stream round if prior content appeared
+                if !round_content.trim().is_empty() {
+                    let _ = app_clone.emit(
+                        "chat-delta",
+                        ChatDeltaEvent {
+                            stream_id: sid_clone.clone(),
+                            content_delta: "\n\n".into(),
+                            thinking_delta: String::new(),
+                        },
+                    );
                 }
             }
 

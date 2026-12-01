@@ -1,4 +1,10 @@
-export type NavTab = 'chat' | 'models' | 'personalities' | 'settings';
+export type NavTab =
+  | 'chat'
+  | 'models'
+  | 'workspace'
+  | 'personalities'
+  | 'experimental'
+  | 'settings';
 
 export type ThemeId =
   | 'midnight-prism'
@@ -121,6 +127,10 @@ export interface HardwareProfile {
 
 export interface AppSettings {
   modelDir: string;
+  workspaceDir: string | null;
+  workspaceMode: 'full' | 'read_only';
+  internetEnabled: boolean;
+  experimentalEnabled: boolean;
   themeId: ThemeId;
   glassBlur: number;
   bokehIntensity: number;
@@ -153,10 +163,28 @@ export interface EngineStatus {
   message: string;
 }
 
+export interface WorkspaceEntry {
+  name: string;
+  relPath: string;
+  isDir: boolean;
+  sizeBytes: number;
+  modifiedMs: number;
+}
+
+export interface ToolExecutionRecord {
+  id: string;
+  toolName: string;
+  targetPath: string;
+  summary: string;
+  ok: boolean;
+  outputPreview: string;
+}
+
 export interface Conversation {
   id: string;
   title: string;
   personalityId: string;
+  kind: 'local' | 'arena_agent';
   createdAt: number;
   updatedAt: number;
   lastPreview: string;
@@ -169,6 +197,7 @@ export interface ChatMessage {
   content: string;
   thinking: string;
   images: string[];
+  toolEvents?: ToolExecutionRecord[];
   tokensPerSec: number | null;
   tokenCount: number | null;
   createdAt: number;
@@ -190,6 +219,40 @@ export interface ChatDeltaEvent {
   streamId: string;
   contentDelta: string;
   thinkingDelta: string;
+}
+
+export interface ChatToolEvent {
+  streamId: string;
+  record: ToolExecutionRecord;
+}
+
+export interface BridgeStatus {
+  bridgePort: number;
+  running: boolean;
+  extensionConnected: boolean;
+  arenaTabOpen: boolean;
+  agentModeReady: boolean;
+  signedInHint: boolean;
+  tabUrl: string | null;
+  tabTitle: string | null;
+  lastHeartbeatMs: number;
+  busy: boolean;
+  activePromptId: string | null;
+  note: string;
+}
+
+export interface BridgeStreamEvent {
+  promptId: string;
+  content: string;
+  thinking: string;
+  statusText: string | null;
+}
+
+export interface BridgeCompleteEvent {
+  promptId: string;
+  content: string;
+  thinking: string;
+  error: string | null;
 }
 
 export interface ChatDoneEvent {

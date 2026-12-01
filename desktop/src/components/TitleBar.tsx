@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   Cpu,
+  FlaskConical,
+  FolderLock,
+  Globe,
   HardDrive,
   Maximize2,
   Minimize2,
@@ -11,7 +14,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { EngineStatus, HardwareProfile, NavTab, ThemeId } from '../types';
+import type {
+  BridgeStatus,
+  EngineStatus,
+  HardwareProfile,
+  NavTab,
+  ThemeId,
+} from '../types';
 import { AERO_THEMES } from '../types';
 
 interface TitleBarProps {
@@ -19,6 +28,9 @@ interface TitleBarProps {
   onToggleSidebar: () => void;
   engineStatus: EngineStatus;
   hardware: HardwareProfile | null;
+  workspaceDir: string | null;
+  internetEnabled: boolean;
+  bridgeStatus: BridgeStatus;
   themeId: ThemeId;
   onCycleTheme: () => void;
   onNavigate: (tab: NavTab) => void;
@@ -29,6 +41,9 @@ export function TitleBar({
   onToggleSidebar,
   engineStatus,
   hardware,
+  workspaceDir,
+  internetEnabled,
+  bridgeStatus,
   themeId,
   onCycleTheme,
   onNavigate,
@@ -167,6 +182,57 @@ export function TitleBar({
             <span className="opacity-40">·</span>
             <HardDrive className="w-3 h-3" style={{ color: 'var(--accent-secondary)' }} />
             <span>{Math.round(hardware.totalRamMb / 1024)}G RAM</span>
+          </button>
+        )}
+
+        <button
+          onClick={() => onNavigate('workspace')}
+          title={
+            workspaceDir
+              ? `Strictly scoped to: ${workspaceDir}`
+              : 'No folder access granted yet — click to pick 1 folder'
+          }
+          className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border transition hover:brightness-110 cursor-pointer"
+          style={{
+            borderColor: 'var(--glass-border)',
+            background: 'var(--glass-bg-soft)',
+            color: workspaceDir ? 'var(--accent-secondary)' : 'var(--text-muted)',
+          }}
+        >
+          <FolderLock className="w-3 h-3" />
+          <span className="max-w-[110px] truncate">
+            {workspaceDir
+              ? workspaceDir.split(/[/\\]/).filter(Boolean).pop() || 'Folder'
+              : 'No Folder'}
+          </span>
+        </button>
+
+        <span
+          title={internetEnabled ? 'Live Internet tools enabled' : 'Offline only'}
+          className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border pointer-events-none"
+          style={{
+            borderColor: 'var(--glass-border)',
+            background: 'var(--glass-bg-soft)',
+            color: internetEnabled ? 'var(--accent-primary)' : 'var(--text-muted)',
+          }}
+        >
+          <Globe className="w-3 h-3" />
+          <span>{internetEnabled ? 'Web' : 'Offline'}</span>
+        </span>
+
+        {bridgeStatus.extensionConnected && (
+          <button
+            onClick={() => onNavigate('experimental')}
+            title={bridgeStatus.note}
+            className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border cursor-pointer"
+            style={{
+              borderColor: 'rgba(251, 191, 36, 0.45)',
+              background: 'rgba(251, 191, 36, 0.12)',
+              color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+            }}
+          >
+            <FlaskConical className="w-3 h-3" />
+            <span>{bridgeStatus.agentModeReady ? 'Arena Agent' : 'Arena Tab'}</span>
           </button>
         )}
       </div>

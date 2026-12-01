@@ -5,6 +5,7 @@ use std::sync::Mutex;
 use crate::models::{
     built_in_personalities, AppSettings, ChatMessage, Conversation, PersonalityPreset,
 };
+use crate::workspace::ToolExecutionRecord;
 
 pub struct Database {
     conn: Mutex<Connection>,
@@ -46,6 +47,7 @@ impl Database {
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
                 personality_id TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'local',
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 last_preview TEXT NOT NULL DEFAULT ''
@@ -58,6 +60,7 @@ impl Database {
                 content TEXT NOT NULL,
                 thinking TEXT NOT NULL DEFAULT '',
                 images_json TEXT NOT NULL DEFAULT '[]',
+                tool_events_json TEXT NOT NULL DEFAULT '[]',
                 tokens_per_sec REAL,
                 token_count INTEGER,
                 created_at INTEGER NOT NULL,
@@ -68,6 +71,16 @@ impl Database {
             ",
         )
         .map_err(|e| e.to_string())?;
+
+        // Backwards-compatible column migrations for existing databases
+        let _ = conn.execute(
+            "ALTER TABLE conversations ADD COLUMN kind TEXT NOT NULL DEFAULT 'local'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '[]'",
+            [],
+        );
 
         let db = Self {
             conn: Mutex::new(conn),
@@ -158,6 +171,20 @@ impl Database {
 
         Ok(AppSettings {
             model_dir,
+            workspace_dir: self
+                .get_kv(&conn, "workspace_dir")
+                .filter(|s| !s.trim().is_empty()),
+            workspace_mode: self
+                .get_kv(&conn, "workspace_mode")
+                .unwrap_or_else(|| "full".into()),
+            internet_enabled: self
+                .get_kv(&conn, "internet_enabled")
+                .map(|s| s == "true")
+                .unwrap_or(true),
+            experimental_enabled: self
+                .get_kv(&conn, "experimental_enabled")
+                .map(|s| s == "true")
+                .unwrap_or(false),
             theme_id,
             glass_blur: self
                 .get_kv(&conn, "glass_blur")
@@ -227,6 +254,22 @@ impl Database {
     pub fn save_settings(&self, s: &AppSettings) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         self.set_kv(&conn, "model_dir", &s.model_dir)?;
+        self.set_kv(
+            &conn,
+            "workspace_dir",
+            s.workspace_dir.as_deref().unwrap_or(""),
+        )?;
+        self.set_kv(&conn, "workspace_mode", &s.workspace_mode)?;
+        self.set_kv(
+            &conn,
+            "internet_enabled",
+            if s.internet_enabled { "true" } else { "false" },
+        )?;
+        self.set_kv(
+            &conn,
+            "experimental_enabled",
+            if s.experimental_enabled { "true" } else { "false" },
+        )?;
         self.set_kv(&conn, "theme_id", &s.theme_id)?;
         self.set_kv(&conn, "glass_blur", &s.glass_blur.to_string())?;
         self.set_kv(&conn, "bokeh_intensity", &s.bokeh_intensity.to_string())?;
@@ -346,7 +389,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, title, personality_id, created_at, updated_at, last_preview
+                "SELECT id, title, personality_id, kind, created_at, updated_at, last_preview
                  FROM conversations ORDER BY updated_at DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -356,9 +399,10 @@ impl Database {
                     id: r.get(0)?,
                     title: r.get(1)?,
                     personality_id: r.get(2)?,
-                    created_at: r.get(3)?,
-                    updated_at: r.get(4)?,
-                    last_preview: r.get(5)?,
+                    kind: r.get(3)?,
+                    created_at: r.get(4)?,
+                    updated_at: r.get(5)?,
+                    last_preview: r.get(6)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -372,12 +416,13 @@ impl Database {
     pub fn create_conversation(&self, c: &Conversation) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO conversations (id, title, personality_id, created_at, updated_at, last_preview)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO conversations (id, title, personality_id, kind, created_at, updated_at, last_preview)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 c.id,
                 c.title,
                 c.personality_id,
+                c.kind,
                 c.created_at,
                 c.updated_at,
                 c.last_preview
@@ -432,7 +477,7 @@ impl Database {
         let mut stmt = conn
             .prepare(
                 "SELECT id, conversation_id, role, content, thinking, images_json,
-                        tokens_per_sec, token_count, created_at
+                        tool_events_json, tokens_per_sec, token_count, created_at
                  FROM messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -440,8 +485,11 @@ impl Database {
             .query_map(params![conversation_id], |r| {
                 let imgs_raw: String = r.get(5)?;
                 let images: Vec<String> = serde_json::from_str(&imgs_raw).unwrap_or_default();
-                let tps: Option<f64> = r.get(6)?;
-                let tc: Option<i64> = r.get(7)?;
+                let tools_raw: String = r.get(6)?;
+                let tool_events: Vec<ToolExecutionRecord> =
+                    serde_json::from_str(&tools_raw).unwrap_or_default();
+                let tps: Option<f64> = r.get(7)?;
+                let tc: Option<i64> = r.get(8)?;
                 Ok(ChatMessage {
                     id: r.get(0)?,
                     conversation_id: r.get(1)?,
@@ -449,9 +497,10 @@ impl Database {
                     content: r.get(3)?,
                     thinking: r.get(4)?,
                     images,
+                    tool_events,
                     tokens_per_sec: tps.map(|v| v as f32),
                     token_count: tc.map(|v| v as u32),
-                    created_at: r.get(8)?,
+                    created_at: r.get(9)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -466,15 +515,17 @@ impl Database {
     pub fn upsert_message(&self, m: &ChatMessage) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let imgs_json = serde_json::to_string(&m.images).unwrap_or_else(|_| "[]".into());
+        let tools_json = serde_json::to_string(&m.tool_events).unwrap_or_else(|_| "[]".into());
         conn.execute(
             "INSERT INTO messages (
                 id, conversation_id, role, content, thinking, images_json,
-                tokens_per_sec, token_count, created_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                tool_events_json, tokens_per_sec, token_count, created_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
             ON CONFLICT(id) DO UPDATE SET
                 content = excluded.content,
                 thinking = excluded.thinking,
                 images_json = excluded.images_json,
+                tool_events_json = excluded.tool_events_json,
                 tokens_per_sec = excluded.tokens_per_sec,
                 token_count = excluded.token_count",
             params![
@@ -484,6 +535,7 @@ impl Database {
                 m.content,
                 m.thinking,
                 imgs_json,
+                tools_json,
                 m.tokens_per_sec.map(|v| v as f64),
                 m.token_count.map(|v| v as i64),
                 m.created_at
