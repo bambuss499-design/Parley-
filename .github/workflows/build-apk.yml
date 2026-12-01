@@ -20,21 +20,24 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools cmake;3.31.6
 
-      - name: Install Android NDK, CMake & SDK Platform 36
+      - name: Install Android NDK & SDK Platform 36
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "cmake;${{ env.CMAKE_VERSION }}" "ndk;${{ env.NDK_VERSION }}"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;${{ env.NDK_VERSION }}"
 
       - name: Clone llama.cpp v1.1.0
         run: |
@@ -42,7 +45,7 @@ jobs:
           git clone --depth 1 --branch v1.1.0 https://github.com/ggml-org/llama.cpp.git third_party/llama.cpp
 
       - name: Cache Gradle packages
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
@@ -55,10 +58,24 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run JVM unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-test.log
 
       - name: Build installable arm64-v8a Release APK
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Annotate build failure tail
+        if: failure()
+        run: |
+          for f in gradle-test.log gradle-build.log; do
+            if [ -f "$f" ]; then
+              TAIL=$(tail -n 60 "$f" | tr '\n' ' ')
+              echo "::error title=$f::$TAIL"
+            fi
+          done
 
       - name: Prepare APK deliverable
         run: |
@@ -67,7 +84,7 @@ jobs:
           ls -lh dist/Luai-v1.0.0-arm64.apk
 
       - name: Upload APK workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Luai-v1.0.0-arm64-apk
           path: dist/Luai-v1.0.0-arm64.apk
