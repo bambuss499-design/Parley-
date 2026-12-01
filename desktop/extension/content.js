@@ -207,6 +207,14 @@
     }
   }
 
+  function isUserContainer(el) {
+    if (!el) return false;
+    return Boolean(
+      el.matches('[data-message-author-role="user"], [data-role="user"], [data-testid*="user" i]') ||
+      el.closest('[data-message-author-role="user"], [data-role="user"]')
+    );
+  }
+
   function getMessageContainers() {
     const selectors = [
       '[data-message-author-role="assistant"]',
@@ -219,7 +227,11 @@
     ];
     for (const sel of selectors) {
       const found = Array.from(document.querySelectorAll(sel)).filter(
-        (el) => isVisible(el) && (el.innerText || "").trim().length > 0 && !el.closest("nav, header, form")
+        (el) =>
+          isVisible(el) &&
+          !isUserContainer(el) &&
+          (el.innerText || "").trim().length > 0 &&
+          !el.closest("nav, header, form")
       );
       if (found.length > 0) {
         return found;
@@ -393,10 +405,15 @@
       await new Promise((r) => setTimeout(r, 280));
 
       const currentNodes = getMessageContainers();
-      let targetNode = currentNodes.find((n) => !beforeNodes.has(n));
+      const sentNorm = (job.text || "").trim();
+      const freshNodes = currentNodes.filter(
+        (n) => !beforeNodes.has(n) && (n.innerText || "").trim() !== sentNorm
+      );
+      let targetNode = freshNodes.length > 0 ? freshNodes[freshNodes.length - 1] : null;
       if (!targetNode && currentNodes.length > 0) {
         const tail = currentNodes[currentNodes.length - 1];
-        if ((tail.innerText || "").trim() !== beforeLastText) {
+        const tailTxt = (tail.innerText || "").trim();
+        if (tailTxt !== beforeLastText && tailTxt !== sentNorm) {
           targetNode = tail;
         }
       }

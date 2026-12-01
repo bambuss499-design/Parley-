@@ -1,16 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Luai Arena Agent Bridge (Experimental)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Connects your open signed-in arena.ai Agent Mode tab to Luai Desktop so you can chat through Luai's GUI.",
   "permissions": [
     "tabs",
+    "scripting",
     "storage",
     "alarms"
   ],
   "host_permissions": [
     "https://arena.ai/*",
     "https://*.arena.ai/*",
+    "https://lmarena.ai/*",
+    "https://*.lmarena.ai/*",
     "http://127.0.0.1:47821/*",
     "http://localhost:47821/*"
   ],
@@ -21,7 +24,9 @@
     {
       "matches": [
         "https://arena.ai/*",
-        "https://*.arena.ai/*"
+        "https://*.arena.ai/*",
+        "https://lmarena.ai/*",
+        "https://*.lmarena.ai/*"
       ],
       "js": [
         "content.js"
@@ -33,12 +38,16 @@
     "default_popup": "popup.html",
     "default_title": "Luai Arena Agent Bridge",
     "default_icon": {
+      "16": "icon16.png",
       "32": "icon32.png",
+      "48": "icon48.png",
       "128": "icon128.png"
     }
   },
   "icons": {
+    "16": "icon16.png",
     "32": "icon32.png",
+    "48": "icon48.png",
     "128": "icon128.png"
   },
   "browser_specific_settings": {

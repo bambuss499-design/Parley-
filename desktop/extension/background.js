@@ -6,7 +6,12 @@ let inFlightPromptId = null;
 
 async function findArenaTab() {
   const tabs = await chrome.tabs.query({
-    url: ["https://arena.ai/*", "https://*.arena.ai/*"],
+    url: [
+      "https://arena.ai/*",
+      "https://*.arena.ai/*",
+      "https://lmarena.ai/*",
+      "https://*.lmarena.ai/*",
+    ],
   });
   if (!tabs || tabs.length === 0) return null;
   const active = tabs.find((t) => t.active);
@@ -20,7 +25,18 @@ async function queryTabStatus(tab) {
     });
     return resp || null;
   } catch {
-    return null;
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["content.js"],
+      });
+      const resp = await chrome.tabs.sendMessage(tab.id, {
+        type: "LUAI_QUERY_STATUS",
+      });
+      return resp || null;
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -105,12 +121,12 @@ function ensurePolling() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 0.5 });
+  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 1 });
   ensurePolling();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 0.5 });
+  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 1 });
   ensurePolling();
 });
 
