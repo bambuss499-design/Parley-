@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Luai Arena Agent Bridge (Experimental)",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Connects your open signed-in arena.ai Agent Mode tab to Luai Desktop so you can chat through Luai's GUI.",
   "permissions": [
     "tabs",

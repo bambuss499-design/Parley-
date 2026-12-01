@@ -5,6 +5,78 @@
   let keepalivePort = null;
   let activePromptId = null;
   let cancelRequested = false;
+  let lastTaskSuccessClickAt = 0;
+
+  function findTaskSuccessContainer() {
+    const all = Array.from(document.querySelectorAll("div, section, form, aside, [role='dialog']"));
+    let best = null;
+    let bestLen = Infinity;
+    for (const el of all) {
+      if (!isVisible(el)) continue;
+      const txt = (el.innerText || "").trim();
+      if (
+        txt.length > 12 &&
+        txt.length < 600 &&
+        /was\s+this\s+task\s+successful\??/i.test(txt) &&
+        /\byes\b/i.test(txt) &&
+        /\bno\b/i.test(txt)
+      ) {
+        if (txt.length < bestLen) {
+          best = el;
+          bestLen = txt.length;
+        }
+      }
+    }
+    return best;
+  }
+
+  function autoClickTaskSuccessYes(force = false) {
+    const now = Date.now();
+    if (!force && now - lastTaskSuccessClickAt < 1100) return false;
+    const card = findTaskSuccessContainer();
+    if (!card) return false;
+
+    const candidates = Array.from(
+      card.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], a, li, div, span')
+    ).filter((el) => {
+      if (!isVisible(el)) return false;
+      const raw = (el.innerText || el.textContent || "").replace(/[^\w\s]/g, "").trim();
+      return /^yes$/i.test(raw);
+    });
+
+    if (candidates.length === 0) return false;
+
+    const preferred =
+      candidates.find((el) =>
+        el.matches('button, [role="button"], [role="option"], [role="menuitem"], a')
+      ) ||
+      candidates.sort(
+        (a, b) => (a.innerText || "").length - (b.innerText || "").length
+      )[0];
+
+    if (!preferred) return false;
+    lastTaskSuccessClickAt = now;
+    preferred.click();
+    return true;
+  }
+
+  function setupTaskSuccessObserver() {
+    const tryAutoClick = () => {
+      if (!activePromptId) {
+        autoClickTaskSuccessYes(false);
+      }
+    };
+    const obs = new MutationObserver(() => {
+      if (!activePromptId && findTaskSuccessContainer()) {
+        setTimeout(tryAutoClick, 250);
+      }
+    });
+    const root = document.body || document.documentElement;
+    if (root) {
+      obs.observe(root, { childList: true, subtree: true });
+    }
+    setInterval(tryAutoClick, 900);
+  }
 
   function connectKeepalive() {
     try {
@@ -70,6 +142,7 @@
       isVisible(d) && /(sign in|log in|continue with google)/i.test(d.innerText || "")
     );
     if (hasLoginModal) return false;
+    if (findTaskSuccessContainer()) return true;
     const composer = findComposerInput();
     if (!composer && /(sign in|log in)\b/i.test(bodyText)) {
       return false;
@@ -125,12 +198,25 @@
       return textareas[0];
     }
     const editables = Array.from(
-      document.querySelectorAll('[contenteditable="true"], [role="textbox"][contenteditable="true"]')
+      document.querySelectorAll(
+        '[contenteditable="true"], [contenteditable=""], [role="textbox"]:not([aria-disabled="true"])'
+      )
     ).filter(isVisible);
     if (editables.length > 0) {
       return editables[editables.length - 1];
     }
     return null;
+  }
+
+  async function waitForComposerInput(timeoutMs = 4500) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const el = findComposerInput();
+      if (el) return el;
+      autoClickTaskSuccessYes(false);
+      await new Promise((r) => setTimeout(r, 180));
+    }
+    return findComposerInput();
   }
 
   function findSendButton(inputEl) {
@@ -323,6 +409,19 @@
       t.remove();
     });
 
+    // Strip any embedded "Was this task successful?" feedback card from assistant text
+    clone.querySelectorAll("div, section, form").forEach((d) => {
+      const txt = (d.textContent || "").trim();
+      if (
+        txt.length < 400 &&
+        /was\s+this\s+task\s+successful\??/i.test(txt) &&
+        /\byes\b/i.test(txt) &&
+        /\bno\b/i.test(txt)
+      ) {
+        d.remove();
+      }
+    });
+
     const content = nodeToMarkdown(clone)
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -358,7 +457,11 @@
       }
     }
 
-    const inputEl = findComposerInput();
+    if (autoClickTaskSuccessYes(true)) {
+      await new Promise((r) => setTimeout(r, 350));
+    }
+
+    const inputEl = await waitForComposerInput(4500);
     if (!inputEl) {
       sendError("Could not locate the message input box on arena.ai.");
       return;
@@ -441,7 +544,8 @@
           });
         } else if (sawGeneration && !generating) {
           if (stableSince === 0) stableSince = Date.now();
-          if (Date.now() - stableSince >= 1450) {
+          const feedbackAppeared = Boolean(findTaskSuccessContainer());
+          if (feedbackAppeared || Date.now() - stableSince >= 1450) {
             activePromptId = null;
             chrome.runtime.sendMessage({
               type: "LUAI_PROMPT_COMPLETE",
@@ -452,6 +556,7 @@
                 error: null,
               },
             });
+            setTimeout(() => autoClickTaskSuccessYes(true), 200);
             return;
           }
         }
@@ -471,10 +576,16 @@
         error: latestParts.content ? null : "Arena response timed out after 4 minutes.",
       },
     });
+    setTimeout(() => autoClickTaskSuccessYes(true), 200);
   }
+
+  setupTaskSuccessObserver();
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "LUAI_QUERY_STATUS") {
+      if (!activePromptId) {
+        autoClickTaskSuccessYes(false);
+      }
       sendResponse({
         arenaTabOpen: true,
         agentModeReady: detectAgentMode(),
