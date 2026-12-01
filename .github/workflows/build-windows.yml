@@ -89,14 +89,13 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "tauri-build.log") {
-            $lines = Get-Content "tauri-build.log"
-            $errs = $lines | Where-Object { $_ -match "^error(\[.*\])?:|FAILED|panicked|fatal error" }
-            if (-not $errs -or $errs.Count -eq 0) {
-              $errs = $lines | Select-Object -Last 35
+            $matches = Select-String -Path "tauri-build.log" -Pattern "^error(\[.*\])?:|FAILED|panicked|fatal error" -Context 0,8
+            if (-not $matches -or $matches.Count -eq 0) {
+              $snippet = Get-Content "tauri-build.log" | Select-Object -Last 40
             } else {
-              $errs = $errs | Select-Object -First 30
+              $snippet = $matches | Select-Object -First 8 | ForEach-Object { @($_.Line) + $_.Context.PostContext }
             }
-            $msg = ($errs -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
+            $msg = ($snippet -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
             Write-Output "::error title=tauri-build.log::$msg"
           }
 

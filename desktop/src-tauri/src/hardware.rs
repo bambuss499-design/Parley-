@@ -112,7 +112,8 @@ pub fn detect_hardware(engine_dir: Option<&PathBuf>) -> HardwareProfile {
         .unwrap_or_else(|| "x86_64 CPU".to_string());
 
     let logical_cores = sys.cpus().len().max(2);
-    let physical_cores = System::physical_core_count()
+    let physical_cores = sys
+        .physical_core_count()
         .unwrap_or((logical_cores / 2).max(2));
 
     let total_ram_mb = sys.total_memory() / (1024 * 1024);
