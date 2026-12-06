@@ -290,3 +290,4 @@ The workspace integration test now uses a unique temporary directory rather than
 Native tool batches now require valid JSON-object arguments for every call before executing any of that round's actions. Malformed arguments no longer silently default to an empty object; provider compatibility and native tests remain unverified.
 The multiline command opener now tolerates trailing spaces while still requiring `<<<` as the final token; a parser test covers it.
 Text-command settings now explicitly warn that the switch does not disable native tools, undo is unavailable, and filesystem checks can race other processes; users are advised to keep an independent backup.
+The watchdog now treats unprefixed Markdown blockquote continuations as quoted until a blank line, with exhaustive split-boundary coverage. This intentionally blocks commands immediately following a quote without a separating blank line.

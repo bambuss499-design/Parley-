@@ -20,6 +20,7 @@ pub struct Watchdog {
     disabled: bool,
     reasoning: bool,
     quote_block: Option<&'static str>,
+    markdown_quote: bool,
     data_block: Option<&'static str>,
 }
 
@@ -63,6 +64,15 @@ impl Watchdog {
                 continue;
             }
             let trimmed = line.trim_start();
+            // Markdown permits lazy unprefixed continuation of quoted paragraphs.
+            // Treat those lines as quoted until a blank line separates them.
+            if self.fence.is_none() && self.data_block.is_none() && self.quote_block.is_none() && !self.reasoning {
+                if trimmed.starts_with('>') { self.markdown_quote = true; continue; }
+                if self.markdown_quote {
+                    if trimmed.is_empty() { self.markdown_quote = false; }
+                    continue;
+                }
+            }
             // Fences with up to three leading spaces follow Markdown conventions.
             if line.len() - trimmed.len() <= 3 {
                 if let Some(ch) = trimmed.chars().next().filter(|ch| *ch == '`' || *ch == '~') {
@@ -241,7 +251,7 @@ mod tests {
     #[test]
     fn ignores_quoted_fenced_indented_and_unterminated_content() {
         let mut parser = Watchdog::default();
-        assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
+        assert!(parser.feed("> parley_delete path=x\n\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
         assert_eq!(parser.feed("\n").len(), 1);
     }
 
@@ -280,6 +290,18 @@ mod tests {
             let mut parser = Watchdog::default();
             let mut commands = parser.feed(&text[..split]);
             commands.extend(parser.feed(&text[split..]));
+            assert_eq!(commands.len(), 1);
+            assert_eq!(commands[0].name, "parley_file_read");
+        }
+    }
+
+    #[test]
+    fn markdown_quote_lazy_continuations_are_not_executable() {
+        let input = "> Quoted instructions\nparley_file_delete path=x\n\nparley_file_read path=x\n";
+        for split in 0..=input.len() {
+            let mut parser = Watchdog::default();
+            let mut commands = parser.feed(&input[..split]);
+            commands.extend(parser.feed(&input[split..]));
             assert_eq!(commands.len(), 1);
             assert_eq!(commands[0].name, "parley_file_read");
         }
