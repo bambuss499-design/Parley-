@@ -205,3 +205,4 @@ Single-quoted user passages now receive the same conservative text-command and n
 Native side effects are also blocked when untrusted conversation content contains a `parley_` command name, reducing one cross-protocol replay path. This broad heuristic may reject benign discussions of the protocol and still cannot establish semantic provenance.
 README includes the conservative native-action block for untrusted `parley_` mentions so users understand why some otherwise legitimate operations require a separate chat.
 The one-successful-mutation-per-response limit now applies across native and text file commands, not just the text protocol. This is a conservative interim safeguard that restricts normal multi-file workflows pending a reviewed authorization/undo design.
+Added a cross-protocol regression test ensuring a recorded native mutation blocks a later text-command mutation in the same response.

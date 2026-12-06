@@ -142,6 +142,20 @@ mod tests {
     }
 
     #[test]
+    fn native_mutation_blocks_later_text_mutation() {
+        let base = std::env::temp_dir().join(format!("parley-cross-limit-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut session = CommandSession::default();
+        session.record_native_mutation();
+        let command = Watchdog::default().feed("parley_file_create path=note <<<\ntext\n>>>\n").remove(0);
+        let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(!record.ok);
+        assert!(!root.join("note").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn at_most_one_file_mutation_per_response() {
         let base = std::env::temp_dir().join(format!("parley-one-write-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
