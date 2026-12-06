@@ -11,5 +11,14 @@ object CryptoNative {
     @JvmStatic external fun confirmation(handle: Long): ByteArray?
     @JvmStatic external fun verify(handle: Long, proof: ByteArray): Boolean
     @JvmStatic external fun fingerprint(handle: Long): String?
+    // Persist only after the user compares and approves both fingerprints.
+    @JvmStatic external fun exportSecret(handle: Long): ByteArray?
+    @JvmStatic external fun restore(room: ByteArray, secret: ByteArray, desktop: Boolean): Long
+    @JvmStatic external fun beginReconnect(handle: Long): ByteArray?
+    @JvmStatic external fun answerReconnect(handle: Long, challenge: ByteArray): ByteArray?
+    @JvmStatic external fun finishInitiator(handle: Long, response: ByteArray): ByteArray?
+    @JvmStatic external fun finishResponder(handle: Long, proof: ByteArray): Boolean
+    @JvmStatic external fun encrypt(handle: Long, plaintext: ByteArray): ByteArray?
+    @JvmStatic external fun decrypt(handle: Long, frame: ByteArray): ByteArray?
     @JvmStatic external fun destroy(handle: Long)
 }

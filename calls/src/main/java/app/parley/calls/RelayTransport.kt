@@ -51,6 +51,7 @@ class RelayTransport(private val events: Events) {
                 events.frame(bytes.toByteArray())
             }
             override fun onMessage(webSocket: WebSocket, text: String) { webSocket.close(1003, "Binary frames only") }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "Closed") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket) }
             private fun lost(webSocket: WebSocket) {
