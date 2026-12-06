@@ -63,53 +63,17 @@ pub fn resolve_in_workspace(
         return Err("Invalid null byte in path".into());
     }
 
-    let candidate_rel = if trimmed.is_empty() || trimmed == "." || trimmed == "/" || trimmed == "\\" {
+    let candidate_rel = if trimmed.is_empty() || trimmed == "." {
         if !allow_root {
             return Err("Refusing destructive operation on the workspace root folder itself".into());
         }
         PathBuf::new()
     } else {
-        let p = Path::new(trimmed);
-        if p.is_absolute() {
-            // Check if user/model passed an absolute path inside canonical_root; normalize relative to root
-            let clean_root = PathBuf::from(display_clean_path(canonical_root));
-            let clean_p = PathBuf::from(display_clean_path(p));
-            let root_comps: Vec<String> = clean_root
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
-                .collect();
-            let p_comps: Vec<std::ffi::OsString> = clean_p
-                .components()
-                .map(|c| c.as_os_str().to_os_string())
-                .collect();
-            let p_lower: Vec<String> = p_comps
-                .iter()
-                .map(|c| c.to_string_lossy().to_lowercase())
-                .collect();
-
-            if p_lower.len() >= root_comps.len() && p_lower[..root_comps.len()] == root_comps[..] {
-                if p_comps.len() == root_comps.len() {
-                    if !allow_root {
-                        return Err("Refusing destructive operation on the workspace root folder itself".into());
-                    }
-                    PathBuf::new()
-                } else {
-                    let mut rel = PathBuf::new();
-                    for seg in &p_comps[root_comps.len()..] {
-                        rel.push(seg);
-                    }
-                    rel
-                }
-            } else {
-                return Err(format!(
-                    "Access denied: '{}' is outside your chosen workspace folder '{}'",
-                    trimmed,
-                    display_clean_path(canonical_root)
-                ));
-            }
-        } else {
-            p.to_path_buf()
+        let path = Path::new(trimmed);
+        if path.is_absolute() || path.components().any(|c| matches!(c, Component::Prefix(_) | Component::RootDir)) {
+            return Err("Use a relative path inside the chosen workspace folder.".into());
         }
+        path.to_path_buf()
     };
 
     // Normalize lexical components safely without letting '..' escape above root
@@ -779,6 +743,7 @@ mod tests {
         assert!(resolve_in_workspace(&canon, "../outside.txt", false).is_err());
         assert!(resolve_in_workspace(&canon, "sub/../../outside.txt", false).is_err());
         assert!(resolve_in_workspace(&canon, "/etc/passwd", false).is_err());
+        assert!(resolve_in_workspace(&canon, &canon.join("sub/inside.txt").to_string_lossy(), false).is_err());
         assert!(resolve_in_workspace(&canon, ".", false).is_err());
         assert!(resolve_in_workspace(&canon, ".", true).is_ok());
 

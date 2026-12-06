@@ -63,3 +63,5 @@ A standalone incremental command syntax recognizer was added with tests for chun
 Corrected the command parser iterator before CI: a multiline marker must be the final argument. This parser remains disabled and must not be connected to file execution until provenance and safety checks are complete.
 
 Desktop chat now removes the temporary empty assistant row if a stream cannot start (for example when the Arena key is missing), so the error does not leave a blank reply. Rust CI and live account verification are still pending.
+
+The workspace resolver now rejects absolute paths even when they point inside the selected root, requiring relative paths as requested. This is a deliberate compatibility tightening; callers must use relative paths. The existing canonical/symlink checks and read-only enforcement remain. A Rust test was added; Windows CI must verify it. The Android app ID remains unchanged because replacing it without an export/import path would strand existing app-private data.
