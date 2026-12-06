@@ -774,6 +774,13 @@ mod tests {
         assert!(resolve_in_workspace(&canon, ".", false).is_err());
         assert!(resolve_in_workspace(&canon, ".", true).is_ok());
 
+        assert!(create_file_in_workspace(&canon, "missing/new.txt", "content").is_err());
+        assert!(!canon.join("missing").exists());
+        create_file_in_workspace(&canon, "sub/new.txt", "first").unwrap();
+        assert!(create_file_in_workspace(&canon, "sub/new.txt", "second").is_err());
+        assert_eq!(fs::read_to_string(canon.join("sub/new.txt")).unwrap(), "first");
+        assert!(!fs::read_dir(canon.join("sub")).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".parley-create-")));
+
         let wrote = write_file_in_workspace(&canon, "sub/hello.txt", "line1\nline2\n").unwrap();
         assert!(wrote.contains("sub/hello.txt"));
 
