@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Parley"
 include(":app")
+
+include(":calls")
