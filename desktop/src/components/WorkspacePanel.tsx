@@ -119,7 +119,7 @@ export function WorkspacePanel({
   const handleOpenSnapshots = async () => {
     try {
       await api.wsOpenSnapshots();
-      onToast('info', 'AI file actions and manual file creation, editing and deletion require snapshots. Manual folder changes do not. Back up files before restoring.');
+      onToast('info', 'AI file changes and manual file creation, editing and deletion require snapshots. Manual folder changes do not. Back up files before restoring.');
     } catch (e) {
       onToast('error', String(e));
     }
