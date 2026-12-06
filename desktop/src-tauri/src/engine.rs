@@ -1202,12 +1202,7 @@ impl EngineManager {
                                 summary: "Workspace access changed".into(), ok: false, output_preview: error,
                             },
                         }};
-                        if rec.ok
-                            && matches!(
-                                tc.name.as_str(),
-                                "write_file" | "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
-                            )
-                        {
+                        if rec.ok && is_mutation {
                             mutated_workspace = true;
                             command_session.record_native_mutation();
                         }
