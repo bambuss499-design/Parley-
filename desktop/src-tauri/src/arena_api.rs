@@ -129,6 +129,9 @@ pub(crate) async fn stream_chat(
                 if data.is_empty() { continue; }
                 let event: serde_json::Value = serde_json::from_str(data).map_err(|_| "Arena sent invalid stream data.".to_string())?;
                 if event.get("error").is_some() { return Err("Arena could not complete the request. Check your model and account, then retry.".into()); }
+                if crate::engine::incomplete_finish_reason(event["choices"][0]["finish_reason"].as_str()) {
+                    return Err("Arena response was truncated or filtered. No commands in this round were run; retry with a shorter request.".into());
+                }
                 let delta = &event["choices"][0]["delta"];
                 let text = delta["content"].as_str().unwrap_or("");
                 let reasoning = delta["reasoning_content"].as_str().unwrap_or("");

@@ -56,6 +56,10 @@ pub struct PromptTurn {
 }
 
 // Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
+pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
+    matches!(reason, Some("length" | "content_filter"))
+}
+
 pub(crate) fn valid_stream_line(line: &[u8]) -> bool {
     line.len() <= 1024 * 1024 && std::str::from_utf8(line).is_ok()
 }
@@ -70,6 +74,15 @@ fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
 #[cfg(test)]
 mod streaming_tests {
     use super::take_stream_line;
+
+    #[test]
+    fn truncated_or_filtered_rounds_are_not_complete() {
+        assert!(super::incomplete_finish_reason(Some("length")));
+        assert!(super::incomplete_finish_reason(Some("content_filter")));
+        assert!(!super::incomplete_finish_reason(Some("stop")));
+        assert!(!super::incomplete_finish_reason(Some("tool_calls")));
+        assert!(!super::incomplete_finish_reason(None));
+    }
 
     #[test]
     fn event_validation_rejects_invalid_utf8_and_oversized_lines() {
@@ -971,6 +984,10 @@ impl EngineManager {
                             }
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                                if incomplete_finish_reason(choice.get("finish_reason").and_then(Value::as_str)) {
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model response was truncated or filtered. No actions in this round were run; retry with a shorter request.".into()) });
+                                    return;
+                                }
                                 let delta = choice.get("delta").unwrap_or(&Value::Null);
                                 let content_delta = delta
                                     .get("content")

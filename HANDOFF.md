@@ -273,3 +273,4 @@ The last limited CI status query returned no in-progress or failed runs among it
 Create-file snapshot preflight now rejects an existing destination before saving a redundant backup; actual creation remains non-replacing. A regression test verifies the original remains unchanged and no snapshot record is created.
 Workspace tool previews now detect truncation by character count rather than UTF-8 byte count, avoiding a false ellipsis for short non-ASCII output.
 Added a Unicode preview regression test covering non-ASCII output below and above the 600-character cutoff.
+Local and Arena streams now reject `length` and `content_filter` finish reasons before executing any actions from that round, even if the stream subsequently ends normally. Added predicate tests; live-provider behavior and other finish-reason conventions remain unverified.
