@@ -372,6 +372,11 @@ async fn send_chat_stream(
         .await
 }
 
+fn workspace_snapshot_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|path| path.join("command-snapshots"))
+        .map_err(|_| "Snapshot storage is unavailable; no changes were made.".into())
+}
+
 fn require_workspace_root(state: &State<'_, AppState>) -> Result<(PathBuf, bool), String> {
     let settings = state
         .db
@@ -448,7 +453,7 @@ fn ws_save_editor_file(app: AppHandle, state: State<'_, AppState>, workspace_dir
     if validate_chosen_root(Path::new(&workspace_dir))? != root { return Err("The workspace changed. Reopen the file before saving.".into()); }
     if workspace::read_editor_file(&root, &rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
     if content == expected { return Ok("No changes to save.".into()); }
-    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    let snapshots = workspace_snapshot_dir(&app)?;
     command_snapshots::before_mutation(&root, &snapshots, "edit_file", &serde_json::json!({"path": rel_path}))?;
     workspace::save_editor_file(&root, &rel_path, &expected, &content)
 }
@@ -457,7 +462,7 @@ fn ws_save_editor_file(app: AppHandle, state: State<'_, AppState>, workspace_dir
 fn ws_create_file(app: AppHandle, state: State<'_, AppState>, rel_path: String, content: String) -> Result<String, String> {
     let (root, ro) = require_workspace_root(&state)?;
     if ro { return Err("Workspace is in Read-Only mode".into()); }
-    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    let snapshots = workspace_snapshot_dir(&app)?;
     command_snapshots::before_mutation(&root, &snapshots, "create_file", &serde_json::json!({"path": rel_path}))?;
     workspace::create_file_in_workspace(&root, &rel_path, &content)
 }
@@ -473,7 +478,7 @@ fn ws_write_file(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
-    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    let snapshots = workspace_snapshot_dir(&app)?;
     command_snapshots::before_mutation(&root, &snapshots, "write_file", &serde_json::json!({"path": rel_path}))?;
     write_file_in_workspace(&root, &rel_path, &content)
 }
@@ -490,7 +495,7 @@ fn ws_edit_file(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
-    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    let snapshots = workspace_snapshot_dir(&app)?;
     command_snapshots::before_mutation(&root, &snapshots, "edit_file", &serde_json::json!({"path": rel_path}))?;
     edit_file_in_workspace(&root, &rel_path, &old_text, &new_text)
 }
@@ -515,7 +520,7 @@ fn ws_move_entry(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
-    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    let snapshots = workspace_snapshot_dir(&app)?;
     command_snapshots::before_mutation(&root, &snapshots, "move_entry", &serde_json::json!({"from_path": from_path, "to_path": to_path}))?;
     move_entry_in_workspace(&root, &from_path, &to_path)
 }
@@ -528,7 +533,7 @@ fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String)
     }
     let (target, _) = workspace::resolve_in_workspace(&root, &rel_path, false)?;
     if target.is_file() {
-        let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+        let snapshots = workspace_snapshot_dir(&app)?;
         command_snapshots::before_mutation(&root, &snapshots, "delete_entry", &serde_json::json!({"path": rel_path}))?;
     }
     delete_entry_in_workspace(&root, &rel_path)
@@ -536,7 +541,7 @@ fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String)
 
 #[tauri::command]
 fn ws_open_snapshots(app: AppHandle) -> Result<(), String> {
-    let path = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable.")?.join("command-snapshots");
+    let path = workspace_snapshot_dir(&app)?;
     if !path.is_dir() { return Err("No saved snapshots were found yet.".into()); }
     open_folder_in_os(&path)
 }
