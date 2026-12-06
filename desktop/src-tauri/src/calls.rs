@@ -24,6 +24,7 @@ fn event(app: &AppHandle, id: &str, state: &'static str, message: &'static str, 
     let _ = app.emit("calls-pairing", PairEvent { invitation_id: id.to_owned(), state, message, fingerprint });
 }
 fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
+fn reject(status: StatusCode) -> ErrorResponse { let mut response = ErrorResponse::new(None); *response.status_mut() = status; response }
 
 #[cfg(target_os = "windows")]
 fn credential() -> Result<keyring::Entry, String> {
@@ -122,8 +123,8 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
             let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
                 let valid = request.uri().path() == expected && request.uri().query().is_none();
                 let device = request.headers().get("X-Parley-Device").and_then(|value| value.to_str().ok()).filter(|value| value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
-                if !valid || device.is_none() { return Err(ErrorResponse::builder().status(StatusCode::FORBIDDEN).body(None).expect("valid response")); }
-                if let Ok(mut target) = slot.lock() { *target = device.map(str::to_owned); } else { return Err(ErrorResponse::builder().status(StatusCode::INTERNAL_SERVER_ERROR).body(None).expect("valid response")); }
+                if !valid || device.is_none() { return Err(reject(StatusCode::FORBIDDEN)); }
+                if let Ok(mut target) = slot.lock() { *target = device.map(str::to_owned); } else { return Err(reject(StatusCode::INTERNAL_SERVER_ERROR)); }
                 Ok(response)
             };
             let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
@@ -163,7 +164,7 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                     };
                     match saved {
                         Ok(()) => {
-                            event(&app, &id, "paired", "Paired. Recent chats are available read-only while connected; reconnect is not available yet.", None);
+                            event(&app, &id, "paired", "Paired. Recent chats are read-only; the listener remains available while Parley is running.", None);
                             let key = connection.paired_key().clone();
                             serve_read_only(connection, db.clone(), &mut cancelled).await;
                             run_paired_listener(listener, key, path.clone(), device, db.clone(), &mut cancelled).await;
@@ -193,7 +194,7 @@ async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String
         let expected_path = path.clone(); let expected_device = device.clone();
         let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
             if request.uri().path() != expected_path || request.uri().query().is_some() || request.headers().get("X-Parley-Device").and_then(|h| h.to_str().ok()) != Some(expected_device.as_str()) {
-                return Err(ErrorResponse::builder().status(StatusCode::FORBIDDEN).body(None).expect("valid response"));
+                return Err(reject(StatusCode::FORBIDDEN));
             }
             Ok(response)
         };
