@@ -561,3 +561,25 @@ impl Database {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod command_settings_tests {
+    use super::Database;
+
+    #[test]
+    fn text_commands_default_off_and_persist() {
+        let directory = std::env::temp_dir().join(format!("parley-settings-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let db = Database::open(&directory.join("test.db"), "models").unwrap();
+        let mut settings = db.load_settings("models").unwrap();
+        assert!(!settings.command_protocol_enabled);
+        settings.command_protocol_enabled = true;
+        db.save_settings(&settings).unwrap();
+        assert!(db.load_settings("models").unwrap().command_protocol_enabled);
+        settings.command_protocol_enabled = false;
+        db.save_settings(&settings).unwrap();
+        assert!(!db.load_settings("models").unwrap().command_protocol_enabled);
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
