@@ -175,6 +175,7 @@ fn may_parse_raw_tool_fallback(content: &str) -> bool {
         line.contains("```") || line.contains("~~~") || line.starts_with('>')
             || line.starts_with('\"') || line.starts_with('\'') || line.starts_with('“')
             || lower.contains("<blockquote") || lower.contains("<tool_result") || lower.contains("<tool_response")
+            || lower.contains("<think") || lower.contains("<analysis")
     })
 }
 
@@ -184,7 +185,7 @@ mod raw_fallback_tests {
     #[test]
     fn quoted_and_fenced_raw_tool_calls_are_not_interpreted() {
         assert!(may_parse_raw_tool_fallback("<tool_call>{} </tool_call>"));
-        for text in ["```\n<tool_call>{}</tool_call>\n```", "> <tool_call>{}</tool_call>", "<BLOCKQUOTE>\n<tool_call>{}</tool_call>\n</BLOCKQUOTE>", "<TOOL_RESULT>\n<tool_call>{}</tool_call>\n</TOOL_RESULT>"] {
+        for text in ["```\n<tool_call>{}</tool_call>\n```", "> <tool_call>{}</tool_call>", "<BLOCKQUOTE>\n<tool_call>{}</tool_call>\n</BLOCKQUOTE>", "<TOOL_RESULT>\n<tool_call>{}</tool_call>\n</TOOL_RESULT>", "<think>\n<tool_call>{}</tool_call>\n</think>"] {
             assert!(!may_parse_raw_tool_fallback(text));
         }
     }
