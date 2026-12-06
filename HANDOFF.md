@@ -208,3 +208,5 @@ The one-successful-mutation-per-response limit now applies across native and tex
 Added a cross-protocol regression test ensuring a recorded native mutation blocks a later text-command mutation in the same response.
 Native mutation bookkeeping now reuses the same classification as its untrusted-data and per-response checks, reducing the chance of mismatched action lists.
 README now calls out the shared one-mutation-per-response cap for local native and text commands.
+
+Current local verification: desktop frontend build and extension checks pass (Vite large-chunk warning); Rust grammar parses but no native compilation has run locally. Native mutations now require preflight snapshots and share the single-mutation limit with text commands, while recognized untrusted content blocks native side effects. These restrictions are intentionally conservative and still need Windows CI and real-model validation. Manual folder deletion remains unsnapshotted and undo is not implemented. Two older queued CI runs were canceled to clear the way for newer revisions; no current success has been confirmed.
