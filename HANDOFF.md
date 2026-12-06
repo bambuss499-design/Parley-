@@ -69,3 +69,5 @@ The workspace resolver now rejects absolute paths even when they point inside th
 The command parser now accepts JSON-quoted argument values (including spaces and escaped characters) and rejects malformed quotes; it remains disabled until provenance and execution safety are addressed. CI must run the new parser tests.
 
 The command recognizer now has a typed translation for the requested workspace operations. Translation has no side effects and is not wired to the engine; it validates arguments and maps into the existing workspace tools. It does not yet implement snapshots, exactly-once dispatch, hidden result rounds or safe provenance, so no command execution is enabled. CI must verify the Rust mapping tests.
+
+Added an isolated workspace integration test for translated file commands: read-only blocks writes, full access allows an in-sandbox write, and traversal is rejected. It does not enable command execution in the app and has not yet run in CI.

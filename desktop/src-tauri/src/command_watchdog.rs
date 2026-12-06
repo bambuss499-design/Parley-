@@ -201,6 +201,26 @@ mod mapping_tests {
     use super::*;
 
     #[test]
+    fn mapped_calls_respect_workspace_read_only() {
+        let path = std::env::temp_dir().join(format!("parley-command-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&path).unwrap();
+        let root = crate::workspace::validate_chosen_root(&path).unwrap();
+        let mut parser = Watchdog::default();
+        let create = parser.feed("parley_file_create path=note.txt <<<\nhello\n>>>\n").remove(0);
+        let (tool, args) = workspace_call(&create).unwrap();
+        let blocked = crate::workspace::execute_workspace_tool(&root, true, "blocked", tool, &args);
+        assert!(!blocked.ok);
+        assert!(!root.join("note.txt").exists());
+        let written = crate::workspace::execute_workspace_tool(&root, false, "allowed", tool, &args);
+        assert!(written.ok);
+        assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "hello\n");
+        let escape = parser.feed("parley_file_read path=../outside.txt\n").remove(0);
+        let (tool, args) = workspace_call(&escape).unwrap();
+        assert!(!crate::workspace::execute_workspace_tool(&root, true, "escape", tool, &args).ok);
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
     fn maps_workspace_commands_and_rejects_extra_arguments() {
         let mut parser = Watchdog::default();
         let commands = parser.feed("parley_file_create path=\"hello world.txt\" <<<\nhello\n>>>\nparley_file_list path=. recursive=true\n");
