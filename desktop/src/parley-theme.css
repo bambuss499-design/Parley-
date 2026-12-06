@@ -58,3 +58,11 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .activity-record summary { cursor: pointer; font-weight: 600; }
 .activity-record p, .activity-record pre { color: var(--fg-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
 @media (max-width: 950px) { .activity-panel { position: absolute; z-index: 40; right: 0; top: 44px; bottom: 0; max-width: 90vw; } }
+/* Transitional overrides for legacy utility classes on the existing screens. */
+.uppercase { text-transform: none; letter-spacing: normal; }
+.shadow, .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none; }
+.group:focus-within [class*="group-hover:opacity-100"] { opacity: 1; }
+.text-cyan-300, .text-cyan-400, .text-teal-300, .text-teal-400 { color: var(--accent); }
+.text-emerald-300, .text-emerald-400 { color: var(--ok); }
+.text-rose-300, .text-rose-400 { color: var(--bad); }
+.bg-slate-900 { background: var(--surface); color: var(--fg); }
