@@ -68,8 +68,8 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     ensure_unpaired()?;
     let ip: Ipv4Addr = lan_address.trim().parse().map_err(|_| "Enter this computer's private IPv4 address.")?;
     if !(ip.is_private() || ip.is_link_local()) { return Err("Use a private LAN IPv4 address, not a public or loopback address.".into()); }
-    let listener = TcpListener::bind(SocketAddrV4::new(ip, 47822)).await.map_err(|_| "Could not listen on that address. Check the address, firewall, and whether the port is already in use.")?;
     state.calls.stop();
+    let listener = TcpListener::bind(SocketAddrV4::new(ip, 47822)).await.map_err(|_| "Could not listen on that address. Check the address, firewall, and whether the port is already in use.")?;
     let mut invite = Invitation::new();
     let room = invite.room();
     let room_hex = hex(&room);
@@ -130,7 +130,11 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
             match connection {
                 Ok(connection) => {
                     let secret = connection.paired_key().secret_for_secure_storage();
-                    match save_key(&room, &secret, &device) {
+                    let saved = match manager.inner.lock() {
+                        Ok(inner) if inner.active_id.as_deref() == Some(&id) => save_key(&room, &secret, &device),
+                        _ => Err("Pairing was cancelled.".into()),
+                    };
+                    match saved {
                         Ok(()) => event(&app, &id, "paired", "Pairing keys saved. Chat sync and reconnect are not available yet.", None),
                         Err(_) => event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None),
                     }
