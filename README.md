@@ -6,6 +6,12 @@ Parley is a work-in-progress chat app for Windows and Android. This branch build
 
 The desktop app uses Tauri, Rust and React with a bundled `llama-server` built for Vulkan. It supports local GGUF models, optional vision projectors, a model-folder picker, chat history, personalities, offline Windows speech, Markdown export, image attachments, optional web tools and access to one user-selected folder. Folder access has read-only and full-access modes. The hardware profile is designed for low-VRAM hybrid GPU and system-memory use; actual performance depends on the model and machine.
 
+### Experimental text commands
+
+Text commands are off by default. In Settings, enable **Text commands** and choose a workspace folder to let local or Arena API chats request file actions in that folder. Read-only mode blocks changes; full access can modify files. Arena API requests can send selected file contents to Arena. The app records an activity entry and sends a bounded result back to the model privately. It saves pre-change snapshots in app data, but an undo interface is not yet available. This feature has not yet been verified with a live model and should not be used with valuable data without a separate backup. Commands are conservatively blocked after reading untrusted file or web data, and chats containing images cannot authorize them.
+
+The text-command switch does not disable the existing local model's native tool calls. Configure workspace permissions separately.
+
 ### Experimental browser bridge
 
 Parley Bridge uses your signed-in Arena tab in Agent Mode. It types prompts into that tab and streams the response into Parley. The bridge is experimental and requires an open, signed-in tab; it is not an API connection. Export the extension from the Experimental screen, enable developer mode in your browser's extensions page, choose **Load unpacked**, and select the extracted folder. The Manifest V3 extension targets Chrome-compatible browsers including Edge, Brave and Opera. Keep the tab in Agent Mode. The desktop bridge listens on `127.0.0.1:47821`.
