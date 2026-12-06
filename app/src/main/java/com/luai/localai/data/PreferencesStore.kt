@@ -15,7 +15,7 @@ import com.luai.localai.model.ThemeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.luaiDataStore: DataStore<Preferences> by preferencesDataStore(name = "luai_prefs")
+private val Context.parleyDataStore: DataStore<Preferences> by preferencesDataStore(name = "parley_prefs")
 
 data class UserSettings(
     val theme: ThemeStyle = ThemeStyle.SYSTEM,
@@ -31,7 +31,7 @@ data class UserSettings(
 )
 
 class PreferencesStore(context: Context) {
-    private val dataStore = context.applicationContext.luaiDataStore
+    private val dataStore = context.applicationContext.parleyDataStore
 
     val settingsFlow: Flow<UserSettings> = dataStore.data.map { prefs ->
         UserSettings(

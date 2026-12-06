@@ -1,6 +1,7 @@
 package com.luai.localai
 
 import android.app.Application
+import com.luai.localai.data.LegacyDataMigration
 import com.luai.localai.data.LuaiDatabase
 import com.luai.localai.data.ModelDownloader
 import com.luai.localai.data.PreferencesStore
@@ -18,6 +19,7 @@ class LuaiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        LegacyDataMigration.migrate(this)
         database = LuaiDatabase(this)
         preferences = PreferencesStore(this)
         engine = LocalAiEngine(this)

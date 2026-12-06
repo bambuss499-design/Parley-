@@ -324,7 +324,7 @@ class LuaiDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     companion object {
-        private const val DB_NAME = "luai_local.db"
+        private const val DB_NAME = "parley.db"
         private const val DB_VERSION = 1
     }
 }
