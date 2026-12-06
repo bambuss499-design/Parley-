@@ -75,6 +75,19 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn mutation_cannot_escape_workspace() {
+        let base = std::env::temp_dir().join(format!("parley-escape-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(base.join("outside"), "keep").unwrap();
+        let command = Watchdog::default().feed("parley_file_delete path=../outside\n").remove(0);
+        let record = CommandSession::default().dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(!record.ok);
+        assert_eq!(std::fs::read_to_string(base.join("outside")).unwrap(), "keep");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn move_rejects_existing_destination_and_preserves_both_files() {
         let base = std::env::temp_dir().join(format!("parley-move-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
