@@ -184,3 +184,4 @@ Added an IPC action to open the existing app-data snapshot folder without creati
 The workspace panel can now open the saved snapshot directory for manual inspection and warns that some snapshots may correspond to failed operations. This is not an undo feature; users must compare and back up current files before any manual recovery.
 Snapshot inspection remains available even after a workspace grant is revoked; the button opens only an existing app-data folder and does not restore anything automatically.
 README documents manual snapshot inspection and warns that snapshots do not by themselves prove a successful operation or safely restore a file.
+Snapshot-inspection buttons share one error-handling path; manual recovery remains intentionally outside the app.

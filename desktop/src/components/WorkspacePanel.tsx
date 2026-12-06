@@ -97,6 +97,15 @@ export function WorkspacePanel({
     };
   }, [refreshDir, relPath]);
 
+  const handleOpenSnapshots = async () => {
+    try {
+      await api.wsOpenSnapshots();
+      onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.');
+    } catch (e) {
+      onToast('error', String(e));
+    }
+  };
+
   const handlePickFolder = async () => {
     if (!canLeaveEditor()) return;
     try {
@@ -299,7 +308,7 @@ export function WorkspacePanel({
           </button>
 
           <button
-            onClick={() => void api.wsOpenSnapshots().then(() => onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.')).catch((e) => onToast('error', String(e)))}
+            onClick={() => void handleOpenSnapshots()}
             className="w-full py-2 px-4 rounded-xl text-xs border cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
@@ -395,7 +404,7 @@ export function WorkspacePanel({
           </button>
 
           <button
-            onClick={() => void api.wsOpenSnapshots().then(() => onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.')).catch((e) => onToast('error', String(e)))}
+            onClick={() => void handleOpenSnapshots()}
             className="px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
