@@ -122,3 +122,4 @@ The shared protocol reference and README now describe the expanded pasted-docume
 Added mapping tests for missing fields, missing/unexpected bodies, invalid booleans and negative limits; native Rust CI is still required.
 Added a CRLF split-boundary test covering fenced text and multiline commands; body newlines are normalized to LF by the parser.
 Move snapshot preflight now treats destination inspection errors other than not-found as failures instead of assuming the destination is absent. This is not a replacement for race-free filesystem operations.
+Added a snapshot test for an absent create target, checking manifest state without modifying the target. Snapshot manifests still do not capture a verified post-state, so cannot yet support safe conflict-aware undo.

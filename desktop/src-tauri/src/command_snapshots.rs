@@ -100,6 +100,21 @@ mod tests {
     }
 
     #[test]
+    fn records_absent_target_before_create() {
+        let base = std::env::temp_dir().join(format!("parley-create-snapshot-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap();
+        before_mutation(&root, &snapshots, "create_file", &json!({"path":"new.txt"})).unwrap();
+        let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        let metadata: Value = serde_json::from_slice(&fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(metadata["previous_kind"], "absent");
+        assert!(!entry.join("original").exists());
+        assert!(!root.join("new.txt").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn captures_before_edit_and_rejects_nested_storage() {
         let base = std::env::temp_dir().join(format!("parley-snapshot-test-{}", uuid::Uuid::new_v4()));
         let workspace = base.join("workspace");
