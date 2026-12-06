@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -80,6 +82,33 @@ private fun CallsApp() {
     val preferences = remember { context.getSharedPreferences("calls_settings", 0) }
     var page by remember { mutableStateOf(Page.Pair) }
     var code by remember { mutableStateOf("") }
+    var room by remember { mutableStateOf("") }
+    var lan by remember { mutableStateOf("") }
+    var fingerprint by remember { mutableStateOf("") }
+    var pairNotice by remember { mutableStateOf("") }
+    var pairing by remember { mutableStateOf(false) }
+    var paired by remember { mutableStateOf(false) }
+    var unpairDialog by remember { mutableStateOf(false) }
+    val secureStore = remember { SecureStore(context) }
+    val deviceId = remember {
+        preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
+    }
+    val client = remember { PairClient(context, object : PairClient.Events {
+        override fun status(message: String) { pairNotice = message; if (message.contains("failed", true) || message.contains("cancelled", true) || message.contains("ended", true)) pairing = false }
+        override fun compareFingerprint(value: String) { fingerprint = value }
+        override fun paired() { paired = true; pairing = false; fingerprint = ""; code = ""; pairNotice = "Paired. Chat sync and reconnect are not available yet." }
+    }) }
+    LaunchedEffect(Unit) {
+        paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
+    }
+    DisposableEffect(client) { onDispose { client.cancel() } }
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        if (result.contents != null) {
+            val parsed = parsePairInvite(result.contents)
+            if (parsed == null) pairNotice = "This is not a valid ParleyCalls LAN invitation."
+            else { code = parsed.code; room = parsed.room; lan = parsed.lan; pairNotice = "Invitation scanned. Verify the details, then tap Pair." }
+        }
+    }
     var relay by remember { mutableStateOf(preferences.getString("relay_url", "") ?: "") }
     var notice by remember { mutableStateOf("") }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -98,10 +127,28 @@ private fun CallsApp() {
             when (page) {
                 Page.Pair -> {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
-                    Text("Enter the eight-character code shown by Parley. Pairing is not available in this build yet.")
-                    OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {}, enabled = false, shape = RoundedCornerShape(12.dp)) { Text("Pair") }
-                    Text("No computer is paired. No chat or voice traffic is sent.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Experimental pairing. Chat sync and reconnect are not available yet. Compare the confirmation string before approving.")
+                    if (paired) Text("A computer is paired. Unpair it in Settings before pairing another.")
+                    OutlinedButton(onClick = { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }, enabled = !paired && !pairing) { Text("Scan QR code") }
+                    OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, enabled = !paired && !pairing, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = room, onValueChange = { room = it.lowercase().filter { c -> c in "0123456789abcdef" }.take(64) }, label = { Text("Room ID") }, enabled = !paired && !pairing, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = lan, onValueChange = { lan = it }, label = { Text("Computer LAN address") }, enabled = !paired && !pairing, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            try { client.begin(code, room, deviceId, lan, relay); pairing = true; fingerprint = "" }
+                            catch (error: Exception) { pairNotice = error.message ?: "Could not start pairing." }
+                        }, enabled = !paired && !pairing && code.length == 8 && room.length == 64 && (lan.isNotBlank() || relay.isNotBlank()), shape = RoundedCornerShape(12.dp)) { Text("Pair") }
+                        if (pairing) OutlinedButton(onClick = { client.cancel(); pairing = false; fingerprint = ""; pairNotice = "Pairing cancelled." }) { Text("Cancel") }
+                    }
+                    if (fingerprint.isNotEmpty()) {
+                        Text("Compare this string on your computer:")
+                        Text(fingerprint, fontFamily = Mono, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { client.approve(); fingerprint = ""; pairNotice = "Waiting for computer approval…" }) { Text("They match") }
+                            OutlinedButton(onClick = { client.reject(); fingerprint = ""; pairing = false }) { Text("They do not match") }
+                        }
+                    }
+                    if (pairNotice.isNotEmpty()) Text(pairNotice, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Page.Chats -> {
                     Text("Chats", style = MaterialTheme.typography.headlineMedium)
@@ -128,8 +175,11 @@ private fun CallsApp() {
                     Text("Test speech on this device. This does not start a call or send a transcript.")
                     OutlinedButton(onClick = { page = Page.Call }) { Text("Check voice") }
                     Text("Paired computer", style = MaterialTheme.typography.titleMedium)
-                    Text("Not paired")
-                    OutlinedButton(onClick = {}, enabled = false) { Text("Unpair") }
+                    Text(if (paired) "Paired. Chat sync is not available yet." else "Not paired")
+                    OutlinedButton(onClick = { unpairDialog = true }, enabled = paired) { Text("Unpair") }
+                    if (unpairDialog) AlertDialog(onDismissRequest = { unpairDialog = false }, title = { Text("Unpair computer?") }, text = { Text("Remove the stored key from this phone. Also unpair on your computer.") }, confirmButton = {
+                        TextButton(onClick = { client.cancel(); runCatching { secureStore.clear() }.onSuccess { paired = false; pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
+                    }, dismissButton = { TextButton(onClick = { unpairDialog = false }) { Text("Cancel") } })
                 }
             }
         }
