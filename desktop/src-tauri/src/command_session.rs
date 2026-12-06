@@ -46,6 +46,27 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn write_requires_a_snapshot_and_read_only_never_creates_one() {
+        let base = std::env::temp_dir().join(format!("parley-session-test-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut parser = Watchdog::default();
+        let create = parser.feed("parley_file_create path=note.txt <<<\nhello\n>>>\n").remove(0);
+        let mut first = CommandSession::default();
+        assert!(!first.dispatch(&create, Some(&root), true, Some(&snapshots)).ok);
+        assert!(!snapshots.exists());
+        let mut second = CommandSession::default();
+        assert!(!second.dispatch(&create, Some(&root), false, None).ok);
+        assert!(!root.join("note.txt").exists());
+        let mut third = CommandSession::default();
+        assert!(third.dispatch(&create, Some(&root), false, Some(&snapshots)).ok);
+        assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "hello\n");
+        assert_eq!(std::fs::read_dir(&snapshots).unwrap().count(), 1);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn blocks_replayed_and_duplicate_commands() {
         let base = std::env::temp_dir().join(format!("parley-session-test-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
