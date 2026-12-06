@@ -55,7 +55,6 @@ pub struct PromptTurn {
     pub images: Vec<String>,
 }
 
-// Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
 pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("length" | "content_filter"))
 }
@@ -76,6 +75,7 @@ pub(crate) fn valid_stream_line(line: &[u8]) -> bool {
     line.len() <= 1024 * 1024 && std::str::from_utf8(line).is_ok()
 }
 
+// Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
 fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
     let end = buffer.iter().position(|byte| *byte == b'\n')?;
     let line = String::from_utf8_lossy(&buffer[..end]).trim().to_string();
