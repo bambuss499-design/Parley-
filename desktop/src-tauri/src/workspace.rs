@@ -341,9 +341,9 @@ pub fn create_file_in_workspace(root: &Path, rel_path: &str, content: &str) -> R
     let (target, clean_rel) = resolve_in_workspace(&canonical_root, rel_path, false)?;
     let parent = target.parent().ok_or("Invalid file path.")?;
     let temporary = parent.join(format!(".parley-create-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
+        .map_err(|e| format!("Could not prepare '{clean_rel}': {e}"))?;
     let result = (|| -> Result<(), String> {
-        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary)
-            .map_err(|e| format!("Could not prepare '{clean_rel}': {e}"))?;
         file.write_all(content.as_bytes()).map_err(|e| format!("Could not write '{clean_rel}': {e}"))?;
         file.sync_all().map_err(|e| format!("Could not save '{clean_rel}': {e}"))?;
         drop(file);

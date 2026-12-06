@@ -104,3 +104,4 @@ Pasted tool transcript tags now make user input ineligible for text-command auth
 Corrected the transcript-tag iterator to pass a string slice to the Rust pattern API; grammar-only parsing cannot catch such type errors.
 A split-at-every-boundary test now covers attributed tool and reasoning tags as well as earlier fenced-code cases; native tests are pending CI.
 The attributed-tag matcher now explicitly uses a string slice for `match_indices`, avoiding ambiguous owned-string pattern coercion.
+The non-replacing file creator no longer attempts to delete a temporary name if exclusive creation failed (for example on a collision).
