@@ -44,7 +44,16 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
     if source.is_file() {
         let original = directory.join("original");
-        if let Err(e) = fs::copy(&source, &original).and_then(|_| fs::OpenOptions::new().write(true).open(&original)?.sync_all()) {
+        let copy_result = (|| -> Result<(), String> {
+            use std::io::Read;
+            let input = fs::File::open(&source).map_err(|e| e.to_string())?;
+            let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&original).map_err(|e| e.to_string())?;
+            let bytes = std::io::copy(&mut input.take(MAX_SNAPSHOT_BYTES + 1), &mut output).map_err(|e| e.to_string())?;
+            if bytes > MAX_SNAPSHOT_BYTES { return Err("The file grew beyond the snapshot size limit.".into()); }
+            output.sync_all().map_err(|e| e.to_string())?;
+            Ok(())
+        })();
+        if let Err(e) = copy_result {
             let _ = fs::remove_dir_all(&directory);
             return Err(format!("Could not save a snapshot: {e}"));
         }

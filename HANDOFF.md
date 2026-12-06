@@ -98,3 +98,4 @@ Reasoning delimiters are also treated case-insensitively. An unverified nightly 
 Tool transcript tags with attributes are now excluded as well; provenance checks remain heuristic and text-command mode stays opt-in.
 README now distinguishes the experimental desktop text-command layer from the unimplemented away/Calls work and warns about concurrent filesystem changes. Path canonicalization alone does not prevent races from another local process.
 Reasoning tags with attributes are ignored too. An isolated experimental local compiler attempt could not run Cargo's rustc subprocess (OS error 2) after two attempts; it was abandoned. Native CI remains necessary.
+Snapshot copying now bounds bytes actually read as well as the initial metadata size, and creates a writable backup independently of the source's read-only attributes. Filesystem race concerns otherwise remain.
