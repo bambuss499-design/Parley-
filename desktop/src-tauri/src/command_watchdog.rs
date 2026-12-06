@@ -273,6 +273,16 @@ mod tests {
     }
 
     #[test]
+    fn oversized_multiline_body_fails_closed() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("parley_file_create path=x <<<\n").is_empty());
+        let line = format!("{}\n", "x".repeat(4096));
+        for _ in 0..(MAX_BODY / 4096 + 2) { assert!(parser.feed(&line).is_empty()); }
+        assert!(parser.exceeded_limits());
+        assert!(parser.feed(">>>\nparley_file_delete path=x\n").is_empty());
+    }
+
+    #[test]
     fn rejects_oversized_or_invalid_commands() {
         let mut parser = Watchdog::default();
         assert!(parser.feed("parley_read path=x path=y\n").is_empty());
