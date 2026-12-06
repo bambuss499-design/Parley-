@@ -115,7 +115,7 @@ impl<S: Socket> PendingConnection<S> {
     }
     pub async fn reject(mut self) {
         if let Ok(frame) = self.session.encrypt(&[0]) { let _ = send(&mut self.socket, frame).await; }
-        let _ = self.socket.close(None).await;
+        let _ = self.socket.close().await;
     }
 }
 
@@ -132,7 +132,7 @@ impl<S: Socket> SecureConnection<S> {
         let frame = receive(&mut self.socket, Duration::from_secs(300)).await?;
         self.session.decrypt(&frame)
     }
-    pub async fn close(mut self) { let _ = self.socket.close(None).await; }
+    pub async fn close(mut self) { let _ = self.socket.close().await; }
 }
 
 #[cfg(test)]
