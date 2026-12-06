@@ -57,6 +57,11 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     fs::create_dir_all(snapshot_base).map_err(|_| "Could not create the snapshot folder.".to_string())?;
     let base = fs::canonicalize(snapshot_base).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
     if base.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o700)).map_err(|_| "Could not secure snapshot storage.")?;
+    }
     let field = if tool == "move_entry" { "from_path" } else { "path" };
     let relative = args.get(field).and_then(Value::as_str).ok_or("Missing workspace path.")?;
     let (source, clean) = resolve_in_workspace(&root, relative, false)?;
@@ -91,6 +96,14 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let copy_limit = check_snapshot_capacity(&base, size)?.min(MAX_SNAPSHOT_BYTES);
     let directory = base.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).is_err() {
+            let _ = fs::remove_dir_all(&directory);
+            return Err("Could not secure the snapshot directory.".into());
+        }
+    }
     if source.is_file() {
         let original = directory.join("original");
         let copy_result = (|| -> Result<(), String> {

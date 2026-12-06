@@ -246,3 +246,4 @@ Snapshot-backed mutations now reject recognizable symbolic-link components, incl
 Manual deletion now applies the same recognizable symbolic-link path rejection, including for directories, before deleting. This remains a preflight check rather than a race-free OS sandbox.
 Added Unix regression coverage for both file and directory links pointing within the selected workspace; neither may be used by snapshot-backed deletion.
 Manual directory creation also rejects recognizable symbolic-link components. It is not yet snapshotted and may still create missing parent directories.
+On Unix, snapshot storage and each snapshot directory are now restricted to owner access (0700) before saving contents. Windows relies on the app-data directory ACL; its permissions need Windows verification and snapshots are not encrypted.
