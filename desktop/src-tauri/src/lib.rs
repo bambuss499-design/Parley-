@@ -546,7 +546,8 @@ fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String)
 #[tauri::command]
 fn ws_open_snapshots(app: AppHandle) -> Result<(), String> {
     let path = workspace_snapshot_dir(&app)?;
-    if !path.is_dir() { return Err("No saved snapshots were found yet.".into()); }
+    let metadata = std::fs::symlink_metadata(&path).map_err(|_| "No saved snapshots were found yet.")?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() { return Err("Snapshot storage is not a normal directory; inspect it manually.".into()); }
     open_folder_in_os(&path)
 }
 

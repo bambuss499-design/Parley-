@@ -257,3 +257,4 @@ Recognizable fenced/quoted/transcript material in prior assistant history now bl
 Renamed the shared chat-content observation method to reflect its use for both user and assistant history; behavior is unchanged.
 The shared protocol prompt and README now reflect that recognizable quoted documents anywhere in prior conversation history can block side effects, not only user-pasted documents.
 Added a session test for fenced material in prior chat history, which is conservatively treated as untrusted regardless of whether it contains a literal command.
+Opening snapshots for manual inspection now also rejects a symbolic-link storage root instead of following it. This is still a preflight check and is not race-free.
