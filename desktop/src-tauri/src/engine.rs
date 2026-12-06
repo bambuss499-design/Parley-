@@ -519,7 +519,10 @@ impl EngineManager {
         }
         let key = crate::arena_api::api_key()?;
         let mut session = crate::command_session::CommandSession::default();
-        for turn in &history { session.observe_untrusted(&turn.content); }
+        for turn in &history {
+            session.observe_untrusted(&turn.content);
+            if !turn.images.is_empty() { session.observe_untrusted_image(); }
+        }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
         if workspace_root.is_some() { prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT); }
@@ -609,7 +612,10 @@ impl EngineManager {
         }
 
         let mut command_session = crate::command_session::CommandSession::default();
-        for turn in &history { command_session.observe_untrusted(&turn.content); }
+        for turn in &history {
+            command_session.observe_untrusted(&turn.content);
+            if !turn.images.is_empty() { command_session.observe_untrusted_image(); }
+        }
         let snapshot_base = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
 
         let mut oai_messages: Vec<Value> = Vec::new();
