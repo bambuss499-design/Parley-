@@ -207,6 +207,19 @@ mod tests {
         fs::remove_dir_all(base).unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_storage_rejects_symlinked_backup() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-capacity-link-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(base.join("snapshots/saved")).unwrap();
+        fs::write(base.join("outside"), "keep").unwrap();
+        symlink(base.join("outside"), base.join("snapshots/saved/original")).unwrap();
+        assert!(check_snapshot_capacity(&base.join("snapshots"), 0).is_err());
+        assert_eq!(fs::read_to_string(base.join("outside")).unwrap(), "keep");
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn snapshot_capacity_rejects_large_or_unexpected_storage() {
         let base = std::env::temp_dir().join(format!("parley-capacity-{}", uuid::Uuid::new_v4()));
