@@ -42,6 +42,7 @@ pub fn generate_room() -> [u8; 32] {
 
 pub struct Pairing { state: Spake2<Ed25519Group>, role: Role, room: [u8; 32], deadline: Instant }
 pub struct PendingPair { key: Zeroizing<[u8; 32]>, role: Role, room: [u8; 32], deadline: Instant }
+#[derive(Clone)]
 pub struct PairedKey { key: Zeroizing<[u8; 32]>, role: Role, room: [u8; 32] }
 
 impl Pairing {
@@ -103,6 +104,30 @@ impl PairedKey {
         let digest = hash.finalize();
         digest[..6].iter().map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().chunks(2).map(|part| part.join("")).collect::<Vec<_>>().join(" ")
     }
+    /// Export only after the user has compared both fingerprints and approved.
+    /// Callers must put the returned key immediately into platform secure storage.
+    pub fn secret_for_secure_storage(&self) -> Zeroizing<[u8; 32]> { self.key.clone() }
+    pub fn from_secure_storage(role: Role, room: [u8; 32], secret: [u8; 32]) -> Self {
+        Self { key: Zeroizing::new(secret), role, room }
+    }
+
+    /// The phone initiates a fresh authenticated reconnect challenge.
+    pub fn begin_reconnect(&self) -> Result<(ReconnectInitiator, [u8; 32]), &'static str> {
+        if self.role != Role::Phone { return Err("Only the phone initiates reconnect"); }
+        let mut nonce = [0u8; 32]; OsRng.fill_bytes(&mut nonce);
+        Ok((ReconnectInitiator { key: self.clone(), nonce, deadline: Instant::now() + Duration::from_secs(30) }, nonce))
+    }
+    /// The desktop answers a phone challenge; caller must cap concurrent attempts.
+    pub fn answer_reconnect(&self, challenge: [u8; 32]) -> Result<(ReconnectResponder, [u8; 64]), &'static str> {
+        if self.role != Role::Desktop { return Err("Only the desktop answers reconnect"); }
+        let mut nonce = [0u8; 32]; OsRng.fill_bytes(&mut nonce);
+        let proof = reconnect_proof(self, b"desktop", &challenge, &nonce);
+        let mut response = [0u8; 64];
+        response[..32].copy_from_slice(&nonce);
+        response[32..].copy_from_slice(&proof);
+        Ok((ReconnectResponder { key: self.clone(), phone_nonce: challenge, desktop_nonce: nonce, deadline: Instant::now() + Duration::from_secs(30) }, response))
+    }
+
     /// Session IDs must be fresh, authenticated, agreed by both peers, and
     /// never accepted twice for this pairing. That policy belongs to the transport.
     pub fn session(&self, session_id: [u8; 32]) -> Result<Session, &'static str> {
@@ -113,6 +138,37 @@ impl PairedKey {
         hkdf.expand(b"ParleyCalls v1 phone to desktop", &mut *phone).map_err(|_| "Key derivation failed")?;
         let (send, recv) = if self.role == Role::Desktop { (desktop, phone) } else { (phone, desktop) };
         Ok(Session { send, recv, room: self.room, id: session_id, role: self.role, send_seq: 0, recv_seq: 0 })
+    }
+}
+
+fn reconnect_mac(key: &PairedKey, role: &[u8], phone_nonce: &[u8; 32], desktop_nonce: &[u8; 32]) -> HmacSha256 {
+    let mut mac = <HmacSha256 as Mac>::new_from_slice(&*key.key).expect("HMAC accepts any key size");
+    mac.update(b"ParleyCalls v1 reconnect"); mac.update(&key.room); mac.update(role); mac.update(phone_nonce); mac.update(desktop_nonce);
+    mac
+}
+fn reconnect_proof(key: &PairedKey, role: &[u8], phone_nonce: &[u8; 32], desktop_nonce: &[u8; 32]) -> [u8; 32] {
+    reconnect_mac(key, role, phone_nonce, desktop_nonce).finalize().into_bytes().into()
+}
+fn reconnect_id(key: &PairedKey, phone_nonce: &[u8; 32], desktop_nonce: &[u8; 32]) -> [u8; 32] {
+    let mut hash = Sha256::new(); hash.update(b"ParleyCalls v1 session id"); hash.update(&key.room); hash.update(phone_nonce); hash.update(desktop_nonce); hash.finalize().into()
+}
+pub struct ReconnectInitiator { key: PairedKey, nonce: [u8; 32], deadline: Instant }
+pub struct ReconnectResponder { key: PairedKey, phone_nonce: [u8; 32], desktop_nonce: [u8; 32], deadline: Instant }
+impl ReconnectInitiator {
+    pub fn finish(self, response: &[u8]) -> Result<([u8; 32], Session), &'static str> {
+        if Instant::now() >= self.deadline || response.len() != 64 { return Err("Reconnect expired or invalid"); }
+        let desktop_nonce: [u8; 32] = response[..32].try_into().map_err(|_| "Invalid reconnect response")?;
+        reconnect_mac(&self.key, b"desktop", &self.nonce, &desktop_nonce).verify_slice(&response[32..]).map_err(|_| "Reconnect authentication failed")?;
+        let proof = reconnect_proof(&self.key, b"phone", &self.nonce, &desktop_nonce);
+        let session = self.key.session(reconnect_id(&self.key, &self.nonce, &desktop_nonce))?;
+        Ok((proof, session))
+    }
+}
+impl ReconnectResponder {
+    pub fn finish(self, proof: &[u8]) -> Result<Session, &'static str> {
+        if Instant::now() >= self.deadline { return Err("Reconnect expired"); }
+        reconnect_mac(&self.key, b"phone", &self.phone_nonce, &self.desktop_nonce).verify_slice(proof).map_err(|_| "Reconnect authentication failed")?;
+        self.key.session(reconnect_id(&self.key, &self.phone_nonce, &self.desktop_nonce))
     }
 }
 
@@ -179,6 +235,32 @@ mod tests {
         let own_proof = a.confirmation().unwrap();
         assert!(a.verify_peer(&own_proof).is_err());
         assert!(b.verify_peer(&own_proof).is_ok());
+    }
+    #[test]
+    fn reconnect_binds_new_nonces_and_confirms_both_peers() {
+        let (a, b) = pending("ABCDEFGH", "ABCDEFGH");
+        let ac = a.confirmation().unwrap(); let bc = b.confirmation().unwrap();
+        let desktop = a.verify_peer(&bc).unwrap(); let phone = b.verify_peer(&ac).unwrap();
+        assert!(desktop.begin_reconnect().is_err());
+        let (client, challenge) = phone.begin_reconnect().unwrap();
+        let (server, reply) = desktop.answer_reconnect(challenge).unwrap();
+        let (proof, mut phone_session) = client.finish(&reply).unwrap();
+        let mut desktop_session = server.finish(&proof).unwrap();
+        let frame = phone_session.encrypt(b"hello").unwrap();
+        assert_eq!(desktop_session.decrypt(&frame).unwrap(), b"hello");
+        let (other_client, other_challenge) = phone.begin_reconnect().unwrap();
+        let (_, other_reply) = desktop.answer_reconnect(other_challenge).unwrap();
+        assert!(other_client.finish(&reply).is_err());
+        let (client, _) = phone.begin_reconnect().unwrap();
+        let mut tampered = other_reply; tampered[63] ^= 1;
+        assert!(client.finish(&tampered).is_err());
+    }
+    #[test]
+    fn pairing_expiration_is_enforced_before_confirmation() {
+        let (mut a, b) = pending("ABCDEFGH", "ABCDEFGH");
+        a.deadline = Instant::now() - Duration::from_secs(1);
+        assert!(a.confirmation().is_err());
+        assert!(a.verify_peer(&b.confirmation().unwrap()).is_err());
     }
     #[test]
     fn paired_sessions_authenticate_and_reject_replay_and_tamper() {
