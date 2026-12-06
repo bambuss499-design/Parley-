@@ -279,3 +279,4 @@ README documents that actions require a recognized complete provider round and t
 Both streams now fail closed if they receive another nonempty delta after a recognized completion reason, preventing a later chunk from acquiring action authority after a premature finish marker. Provider compatibility remains unverified.
 The post-completion-delta guard is shared by both providers and has predicate coverage for pre-finish, empty and nonempty post-finish deltas.
 The streaming test module explicitly imports the JSON macro used by the new guard assertions. Rust type-checking and test execution still depend on native CI.
+The action-completion predicate test now explicitly covers unknown provider finish reasons, which fail closed for actions until verified.

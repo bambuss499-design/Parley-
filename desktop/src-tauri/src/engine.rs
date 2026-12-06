@@ -94,6 +94,7 @@ mod streaming_tests {
         assert!(super::action_finish_reason(Some("stop")));
         assert!(super::action_finish_reason(Some("tool_calls")));
         assert!(!super::action_finish_reason(Some("length")));
+        assert!(!super::action_finish_reason(Some("provider_specific")));
         assert!(!super::action_finish_reason(None));
         assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
         assert!(!super::unexpected_post_finish_delta(true, &json!({})));
