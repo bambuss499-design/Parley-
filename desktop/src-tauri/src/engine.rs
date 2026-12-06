@@ -163,6 +163,18 @@ fn may_parse_raw_tool_fallback(content: &str) -> bool {
     })
 }
 
+#[cfg(test)]
+mod raw_fallback_tests {
+    use super::may_parse_raw_tool_fallback;
+    #[test]
+    fn quoted_and_fenced_raw_tool_calls_are_not_interpreted() {
+        assert!(may_parse_raw_tool_fallback("<tool_call>{} </tool_call>"));
+        for text in ["```\n<tool_call>{}</tool_call>\n```", "> <tool_call>{}</tool_call>", "<BLOCKQUOTE>\n<tool_call>{}</tool_call>\n</BLOCKQUOTE>", "<TOOL_RESULT>\n<tool_call>{}</tool_call>\n</TOOL_RESULT>"] {
+            assert!(!may_parse_raw_tool_fallback(text));
+        }
+    }
+}
+
 pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) fn dispatch_commands(
