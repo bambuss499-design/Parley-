@@ -226,6 +226,18 @@ mod tests {
     }
 
     #[test]
+    fn split_tool_transcripts_never_emit_commands() {
+        let input = "<tool_result>\nparley_file_delete path=x\n</tool_result>\nparley_file_read path=y\n";
+        for split in 0..=input.len() {
+            let mut parser = Watchdog::default();
+            let mut commands = parser.feed(&input[..split]);
+            commands.extend(parser.feed(&input[split..]));
+            assert_eq!(commands.len(), 1);
+            assert_eq!(commands[0].name, "parley_file_read");
+        }
+    }
+
+    #[test]
     fn multiline_quotations_are_not_executable() {
         let mut parser = Watchdog::default();
         let input = "<blockquote>\nparley_file_delete path=x\n</blockquote>\n\"\"\"\nparley_file_delete path=x\n\"\"\"\nparley_file_read path=x\n";
