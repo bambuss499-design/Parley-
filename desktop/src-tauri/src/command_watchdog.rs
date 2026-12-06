@@ -144,6 +144,19 @@ mod tests {
     }
 
     #[test]
+    fn streamed_code_fences_and_command_splits_are_isolated() {
+        let text = "Before\n```text\nparley_file_delete path=secret.txt\n```\nparley_file_read path=\"Γειά.txt\"\n";
+        for split in text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())) {
+            let mut parser = Watchdog::default();
+            let mut found = parser.feed(&text[..split]);
+            found.extend(parser.feed(&text[split..]));
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].name, "parley_file_read");
+            assert_eq!(found[0].args.get("path").map(String::as_str), Some("Γειά.txt"));
+        }
+    }
+
+    #[test]
     fn ignores_quoted_fenced_indented_and_unterminated_content() {
         let mut parser = Watchdog::default();
         assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
