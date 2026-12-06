@@ -28,6 +28,10 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
         let to = args.get("to_path").and_then(Value::as_str).ok_or("Missing destination path.")?;
         let (target, _) = resolve_in_workspace(&root, to, false)?;
         if fs::symlink_metadata(&target).is_ok() { return Err("Move destination already exists; choose another path.".into()); }
+        if !target.parent().map_or(false, Path::is_dir) { return Err("Create the destination folder before moving a file.".into()); }
+    }
+    if matches!(tool, "create_file" | "create_dir") && !source.parent().map_or(false, Path::is_dir) {
+        return Err("Create the parent folder first.".into());
     }
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
         return Err("Only existing files can be changed by this command.".into());
