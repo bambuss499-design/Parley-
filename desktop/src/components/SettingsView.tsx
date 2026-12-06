@@ -13,15 +13,19 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
+import { BEHAVIOR_GLOBAL, behaviorOverrideKey } from '../behavior';
 import { CallsPairingPanel } from './CallsPairingPanel';
 import {
   AERO_THEMES,
   type AppSettings,
+  type Conversation,
   type EngineStatus,
   type HardwareProfile,
 } from '../types';
 
 interface SettingsViewProps {
+  conversation: Conversation | null;
+  personalityPrompt: string;
   settings: AppSettings;
   hardware: HardwareProfile | null;
   engineStatus: EngineStatus;
@@ -60,6 +64,8 @@ const PROFILES: {
 ];
 
 export function SettingsView({
+  conversation,
+  personalityPrompt,
   settings,
   hardware,
   engineStatus,
@@ -69,6 +75,9 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [behavior, setBehavior] = useState(() => localStorage.getItem(BEHAVIOR_GLOBAL) ?? '');
+  const [override, setOverride] = useState<string | null>(null);
+  useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
   const [commandReference, setCommandReference] = useState('');
   const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
   const [arenaKey, setArenaKey] = useState('');
@@ -123,6 +132,17 @@ export function SettingsView({
         </div>
         {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
         {arenaModels.length > 0 && <details><summary>Available models ({arenaModels.length})</summary><ul className="text-sm mt-2 max-h-48 overflow-auto">{arenaModels.map((id) => <li key={id}>{id}</li>)}</ul></details>}
+      </section>
+      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-bold">Behavior instructions</h2>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>These instructions are not shown as chat messages. Local and Arena API chats send them with the personality prompt to the chosen model; a model can repeat them. Do not put secrets here. The experimental browser bridge does not support hidden instructions.</p>
+        <label htmlFor="behavior-global" className="block text-sm">Default for local and API chats</label>
+        <textarea id="behavior-global" maxLength={8000} value={behavior} onChange={event => { setBehavior(event.target.value); localStorage.setItem(BEHAVIOR_GLOBAL, event.target.value); }} rows={4} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />
+        {conversation && <>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={override !== null} onChange={event => { const value = event.target.checked ? behavior : null; setOverride(value); if (value === null) localStorage.removeItem(behaviorOverrideKey(conversation.id)); else localStorage.setItem(behaviorOverrideKey(conversation.id), value); }} /> Override for {conversation.title}</label>
+          {override !== null && <textarea aria-label="Current chat behavior instructions" maxLength={8000} value={override} onChange={event => { setOverride(event.target.value); localStorage.setItem(behaviorOverrideKey(conversation.id), event.target.value); }} rows={4} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />}
+        </>}
+        <details><summary>Preview for the current chat</summary><p className="text-xs" style={{color:'var(--fg-3)'}}>Additional tool instructions may be added by Parley when enabled.</p><pre className="whitespace-pre-wrap text-sm mt-2">{[personalityPrompt.trim(), (override ?? behavior).trim()].filter(Boolean).join('\n\n') || 'No additional instructions.'}</pre></details>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Text commands</h2>

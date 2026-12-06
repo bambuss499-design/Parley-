@@ -3,6 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
+import { composeSystemPrompt } from './behavior';
 import { ChatView } from './components/ChatView';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
@@ -711,14 +712,15 @@ export function App() {
     }));
 
     const persona = activePersonality;
+    const systemPrompt = composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     try {
       if (convKind === 'arena_api') {
-        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt: persona?.systemPrompt ?? '', history: promptTurns, maxTokens: settings.maxTokens });
+        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt, history: promptTurns, maxTokens: settings.maxTokens });
         return true;
       }
       await api.sendChatStream({
         streamId,
-        systemPrompt: persona?.systemPrompt ?? '',
+        systemPrompt,
         history: promptTurns,
         enableThinking: settings.enableThinking,
         temperature: persona?.temperature ?? 0.7,
@@ -1160,6 +1162,8 @@ export function App() {
 
           {activeTab === 'settings' && settings && (
             <SettingsView
+              conversation={activeConversation}
+              personalityPrompt={activePersonality?.systemPrompt ?? ''}
               settings={settings}
               hardware={hardware}
               engineStatus={engineStatus}
