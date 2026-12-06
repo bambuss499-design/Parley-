@@ -210,83 +210,83 @@ body {
 }
 
 /* Markdown & Highlight.js code blocks */
-.luai-prose {
+.parley-prose {
   color: var(--text-primary);
   line-height: 1.65;
   font-size: 0.935rem;
 }
 
-.luai-prose p {
+.parley-prose p {
   margin: 0.45rem 0;
 }
 
-.luai-prose p:first-child {
+.parley-prose p:first-child {
   margin-top: 0;
 }
 
-.luai-prose p:last-child {
+.parley-prose p:last-child {
   margin-bottom: 0;
 }
 
-.luai-prose h1,
-.luai-prose h2,
-.luai-prose h3,
-.luai-prose h4 {
+.parley-prose h1,
+.parley-prose h2,
+.parley-prose h3,
+.parley-prose h4 {
   font-weight: 700;
   margin: 0.95rem 0 0.45rem;
   line-height: 1.3;
 }
 
-.luai-prose h1 { font-size: 1.32rem; }
-.luai-prose h2 { font-size: 1.15rem; }
-.luai-prose h3 { font-size: 1.02rem; }
+.parley-prose h1 { font-size: 1.32rem; }
+.parley-prose h2 { font-size: 1.15rem; }
+.parley-prose h3 { font-size: 1.02rem; }
 
-.luai-prose ul,
-.luai-prose ol {
+.parley-prose ul,
+.parley-prose ol {
   margin: 0.45rem 0 0.6rem;
   padding-left: 1.4rem;
 }
 
-.luai-prose ul { list-style: disc; }
-.luai-prose ol { list-style: decimal; }
+.parley-prose ul { list-style: disc; }
+.parley-prose ol { list-style: decimal; }
 
-.luai-prose li {
+.parley-prose li {
   margin: 0.22rem 0;
 }
 
-.luai-prose blockquote {
+.parley-prose blockquote {
   border-left: 3px solid var(--accent-primary);
   padding-left: 0.85rem;
   margin: 0.65rem 0;
   color: var(--text-secondary);
 }
 
-.luai-prose a {
+.parley-prose a {
   color: var(--accent-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.luai-prose table {
+.parley-prose table {
   width: 100%;
   border-collapse: collapse;
   margin: 0.7rem 0;
   font-size: 0.87rem;
 }
 
-.luai-prose th,
-.luai-prose td {
+.parley-prose th,
+.parley-prose td {
   border: 1px solid var(--glass-border);
   padding: 0.45rem 0.65rem;
   text-align: left;
 }
 
-.luai-prose th {
+.parley-prose th {
   background: var(--glass-bg-soft);
   font-weight: 600;
 }
 
-.luai-prose :not(pre) > code {
+.parley-prose :not(pre) > code {
   background: var(--glass-bg-soft);
   border: 1px solid var(--glass-border);
   padding: 0.1rem 0.38rem;
@@ -295,7 +295,7 @@ body {
   font-size: 0.84em;
 }
 
-.luai-prose pre {
+.parley-prose pre {
   margin: 0.7rem 0;
   background: transparent;
 }

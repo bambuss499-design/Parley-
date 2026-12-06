@@ -370,7 +370,7 @@ pub async fn download_model_task(
 ) -> Result<PathBuf, String> {
     let cancel_flag = mgr.register(&model_id);
     let client = reqwest::Client::builder()
-        .user_agent("LuaiDesktop/1.0")
+        .user_agent("ParleyDesktop/1.0")
         .build()
         .map_err(|e| e.to_string())?;
 

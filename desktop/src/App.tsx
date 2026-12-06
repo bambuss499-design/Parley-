@@ -527,7 +527,7 @@ export function App() {
       if (kind === 'arena_agent' && !bridgeStatus.agentModeReady) {
         pushToast(
           'info',
-          'Arena Agent chat ready! Open arena.ai in Agent Mode with the Luai extension installed.'
+          'Arena Agent chat ready! Open arena.ai in Agent Mode with the Parley Bridge extension installed.'
         );
       }
     } catch (e) {

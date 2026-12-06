@@ -318,7 +318,7 @@ pub async fn web_search(query: &str, max_results: usize) -> Result<String, Strin
 
         if let Ok(wresp) = client
             .get(wiki_url)
-            .header(USER_AGENT, "LuaiDesktop/1.0")
+            .header(USER_AGENT, "ParleyDesktop/1.0")
             .send()
             .await
         {

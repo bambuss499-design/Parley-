@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capabilities granted to Luai Desktop main window.",
+  "description": "Capabilities granted to Parley main window.",
   "windows": ["main"],
   "permissions": [
     "core:default",

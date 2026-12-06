@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Luai"
+rootProject.name = "Parley"
 include(":app")

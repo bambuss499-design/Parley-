@@ -781,7 +781,7 @@ pub fn run() {
             get_windows_tts_voices,
         ])
         .build(tauri::generate_context!())
-        .expect("failed building Luai Desktop")
+        .expect("failed building Parley")
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {
                 let state = app_handle.state::<AppState>();

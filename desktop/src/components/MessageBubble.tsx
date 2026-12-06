@@ -385,7 +385,7 @@ export function MessageBubble({
           className="message-text"
         >
           {message.content ? (
-            <div className="luai-prose">
+            <div className="parley-prose">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{

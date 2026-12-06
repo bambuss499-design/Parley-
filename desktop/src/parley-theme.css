@@ -37,7 +37,7 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .message-avatar { width: 28px; height: 28px; flex: none; border-radius: 6px; background: var(--sunk); color: var(--fg-2); display: grid; place-items: center; font-weight: 600; }
 .message-heading { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .message-heading time { color: var(--fg-2); }
-.message-text, .message-text .luai-prose { max-width: 68ch; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.message-text, .message-text .parley-prose { max-width: 68ch; font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
 .message-text :not(pre) > code { font-family: 'Geist Mono', monospace; }
 .composer-card { background: var(--surface); box-shadow: 0 3px 12px #00000014; }
 .composer-send { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 0; cursor: pointer; }
