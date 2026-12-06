@@ -108,6 +108,7 @@ export function WorkspacePanel({
       await onUpdateSettings({ ...settings, workspaceDir: clean });
       setRelPath('.');
       setSelectedFile(null);
+      setEditing(false);
       setSearchOutput(null);
       onToast('success', `Folder access granted strictly inside: ${clean}`);
     } catch (e) {
@@ -123,6 +124,7 @@ export function WorkspacePanel({
       setEntries([]);
       setRelPath('.');
       setSelectedFile(null);
+      setEditing(false);
       setSearchOutput(null);
       onToast('info', 'Folder access revoked — Parley has zero access to PC files.');
     } catch (e) {
@@ -231,6 +233,7 @@ export function WorkspacePanel({
   };
 
   const goParent = () => {
+    if (!canLeaveEditor()) return;
     if (relPath === '.' || !relPath.includes('/')) {
       setRelPath('.');
     } else {
