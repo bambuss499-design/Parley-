@@ -161,20 +161,24 @@ mod tests {
 #[derive(Default)]
 pub struct UntrustedCommands {
     headers: Vec<(String, BTreeMap<String, String>)>,
+    saturated: bool,
 }
 
 impl UntrustedCommands {
     pub fn observe(&mut self, text: &str) {
         for line in text.lines() {
-            let candidate = line.trim().trim_start_matches('>').trim_start().trim_matches('`').trim_matches('"');
+            let candidate = line.trim().trim_start_matches('>').trim_start().trim_matches('`');
+            let candidate = if candidate.starts_with('"') && candidate.ends_with('"') && candidate.len() >= 2 {
+                &candidate[1..candidate.len() - 1]
+            } else { candidate };
             if let Some(command) = parse_line(candidate) {
-                if self.headers.len() >= 4096 { break; }
+                if self.headers.len() >= 4096 { self.saturated = true; break; }
                 self.headers.push((command.name, command.args));
             }
         }
     }
     pub fn contains(&self, command: &Command) -> bool {
-        self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
+        self.saturated || self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
     }
 }
 
@@ -190,6 +194,9 @@ mod provenance_tests {
         assert!(sources.contains(&commands[0]));
         assert!(sources.contains(&commands[1]));
         assert!(!sources.contains(&commands[2]));
+        sources.observe("parley_file_read path=\"with space.txt\"\n");
+        let quoted = parser.feed("parley_file_read path=\"with space.txt\"\n");
+        assert!(sources.contains(&quoted[0]));
     }
 }
 
