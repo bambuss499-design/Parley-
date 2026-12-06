@@ -87,7 +87,7 @@ fn parse_line(line: &str) -> Option<Command> {
     if !name.starts_with("parley_") || name.len() <= 7 || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_' || b.is_ascii_digit()) { return None; }
     let mut args = BTreeMap::new();
     let mut body = None;
-    for word in words {
+    while let Some(word) = words.next() {
         if word == "<<<" {
             if words.next().is_some() { return None; }
             body = Some(String::new());
