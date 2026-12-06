@@ -85,7 +85,7 @@ export function CallsPairingPanel() {
   return (
     <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
       <h2 className="text-lg font-bold">ParleyCalls</h2>
-      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental LAN pairing. Recent chats can be viewed read-only while connected. Reconnect requires starting the listener again after restarting Parley. A configured relay is a fallback; compare the confirmation string on both devices. Keep your pairing code private and compare the confirmation string on both devices.</p>
+      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental pairing. The phone can view recent text and send to the chat currently open on this computer. Reconnect requires starting the listener again after restarting Parley. A configured relay is a fallback; compare the confirmation string on both devices. Keep your pairing code private and compare the confirmation string on both devices.</p>
       <label className="block text-sm" htmlFor="calls-address">This computer’s private IPv4 address</label>
       <input id="calls-address" value={address} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} placeholder="192.168.1.10" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
       <label className="block text-sm" htmlFor="calls-relay">Relay URL (optional)</label>

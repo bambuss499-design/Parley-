@@ -1,5 +1,5 @@
 //! Opt-in companion pairing, encrypted read-only chat sync, and reconnect.
-use std::{net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
+use std::{collections::HashMap, net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::StreamExt;
 use parley_calls_crypto::{Invitation, PairedKey, Role};
@@ -10,7 +10,7 @@ use tokio_tungstenite::{accept_hdr_async_with_config, connect_async_with_config,
 use zeroize::Zeroizing;
 
 #[derive(Default)]
-pub struct CallsManager { inner: Mutex<Inner> }
+pub struct CallsManager { inner: Mutex<Inner>, submissions: Mutex<HashMap<String, oneshot::Sender<String>>> }
 #[derive(Default)]
 struct Inner { active_id: Option<String>, cancel: Option<watch::Sender<bool>>, approval: Option<oneshot::Sender<bool>> }
 
@@ -232,10 +232,10 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                     };
                     match saved {
                         Ok(()) => {
-                            event(&app, &id, "paired", "Paired. Recent chats are read-only; the listener remains available while Parley is running.", None);
+                            event(&app, &id, "paired", "Paired. Open a chat on the computer to send from the phone.", None);
                             let key = connection.paired_key().clone();
-                            serve_read_only(connection, db.clone(), &mut cancelled).await;
-                            run_paired_listener(listener, key, path.clone(), device, relay.clone(), desktop_device.clone(), db.clone(), &mut cancelled).await;
+                            serve_companion(connection, db.clone(), app.clone(), manager.clone(), &mut cancelled).await;
+                            run_paired_listener(listener, key, path.clone(), device, relay.clone(), desktop_device.clone(), db.clone(), app.clone(), manager.clone(), &mut cancelled).await;
                         }
                         Err(_) => {
                             event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None);
@@ -252,7 +252,7 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     Ok(view)
 }
 
-async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String, device: String, relay: Option<String>, desktop_device: String, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>) {
+async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String, device: String, relay: Option<String>, desktop_device: String, db: Arc<crate::db::Database>, app: AppHandle, manager: Arc<CallsManager>, cancelled: &mut watch::Receiver<bool>) {
     let mut failures = 0u8;
     loop {
         let peer = tokio::select! { _ = cancelled.changed() => break, result = next_peer(&listener, &path, relay.as_deref(), &desktop_device, Some(&device)) => result };
@@ -267,14 +267,14 @@ async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String
             } => result,
         };
         match connection {
-            Ok(connection) => { failures = 0; serve_read_only(connection, db.clone(), cancelled).await; }
+            Ok(connection) => { failures = 0; serve_companion(connection, db.clone(), app.clone(), manager.clone(), cancelled).await; }
             Err(_) => { failures += 1; if failures >= 20 { break; } }
         }
     }
 }
 
 #[tauri::command]
-pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<(), String> {
+pub async fn calls_resume_connection(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<(), String> {
     let (key, room, device) = load_key()?;
     let relay = relay_endpoint(relay_url, &room)?;
     let desktop_device = uuid::Uuid::new_v4().simple().to_string();
@@ -286,16 +286,16 @@ pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_addr
     let (cancel, mut cancelled) = watch::channel(false);
     { let mut inner = manager.inner.lock().map_err(|_| "Could not start the companion connection.")?; inner.active_id = Some(id.clone()); inner.cancel = Some(cancel); }
     tauri::async_runtime::spawn(async move {
-        run_paired_listener(listener, key, format!("/v1/rooms/{room}"), device, relay, desktop_device, db, &mut cancelled).await;
+        run_paired_listener(listener, key, format!("/v1/rooms/{room}"), device, relay, desktop_device, db, app, manager.clone(), &mut cancelled).await;
         manager.complete_if_current(&id);
     });
     Ok(())
 }
 
-// A paired phone may request bounded, text-only snapshots. Mutations, model
-// prompts, tool results, reasoning and attachments are deliberately omitted.
-async fn serve_read_only<S: parley_calls_transport::Socket>(
-    mut connection: parley_calls_transport::SecureConnection<S>, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>,
+// Requests arrive only after authenticated pairing. No raw tool results,
+// reasoning or attachments are sent to the phone.
+async fn serve_companion<S: parley_calls_transport::Socket>(
+    mut connection: parley_calls_transport::SecureConnection<S>, db: Arc<crate::db::Database>, app: AppHandle, manager: Arc<CallsManager>, cancelled: &mut watch::Receiver<bool>,
 ) {
     loop {
         let request = tokio::select! { _ = cancelled.changed() => break, result = connection.receive() => result };
@@ -328,6 +328,30 @@ async fn serve_read_only<S: parley_calls_transport::Socket>(
                     None => serde_json::json!({"type":"error", "message":"Could not load that chat on the computer."}),
                 }
             }
+            Some("send_message") => {
+                let id = value.as_ref().and_then(|v| v.get("id")).and_then(|v| v.as_str()).filter(|id| !id.is_empty() && id.len() <= 128);
+                let text = value.as_ref().and_then(|v| v.get("text")).and_then(|v| v.as_str()).filter(|text| !text.trim().is_empty() && text.len() <= 8192);
+                match (id, text) {
+                    (Some(id), Some(text)) => {
+                        let request_id = uuid::Uuid::new_v4().to_string();
+                        let (sender, receiver) = oneshot::channel();
+                        let inserted = manager.submissions.lock().map(|mut pending| { pending.insert(request_id.clone(), sender); }).is_ok();
+                        if !inserted || app.emit("calls-message-request", serde_json::json!({"requestId":request_id,"conversationId":id,"text":text})).is_err() {
+                            if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
+                            serde_json::json!({"type":"send_result","ok":false,"message":"The desktop is unavailable."})
+                        } else {
+                            let outcome = timeout(Duration::from_secs(30), receiver).await;
+                            if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
+                            match outcome {
+                                Ok(Ok(message)) if message.is_empty() => serde_json::json!({"type":"send_result","ok":true,"message":"Message accepted. Refresh to see the answer."}),
+                                Ok(Ok(message)) => serde_json::json!({"type":"send_result","ok":false,"message":message}),
+                                _ => serde_json::json!({"type":"send_result","ok":false,"message":"Desktop response timed out. Refresh the chat before retrying; the message may have been saved."}),
+                            }
+                        }
+                    }
+                    _ => serde_json::json!({"type":"send_result","ok":false,"message":"Enter a message of at most 8192 UTF-8 bytes."}),
+                }
+            }
             _ => serde_json::json!({"type":"error", "message":"Unsupported request."}),
         };
         let mut encoded = match serde_json::to_vec(&response) { Ok(value) => value, Err(_) => break };
@@ -336,6 +360,13 @@ async fn serve_read_only<S: parley_calls_transport::Socket>(
         if sent.is_err() { break; }
     }
     connection.close().await;
+}
+
+#[tauri::command]
+pub fn calls_message_result(state: State<'_, crate::AppState>, request_id: String, error: Option<String>) -> Result<(), String> {
+    let sender = state.calls.submissions.lock().map_err(|_| "Companion request is unavailable.")?.remove(&request_id).ok_or("Companion request expired.")?;
+    let message = error.unwrap_or_default().chars().take(300).collect();
+    sender.send(message).map_err(|_| "Companion request expired.".into())
 }
 
 #[tauri::command]

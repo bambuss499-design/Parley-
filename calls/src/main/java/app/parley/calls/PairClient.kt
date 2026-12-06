@@ -168,6 +168,10 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         code = ""; stage = Stage.PAIRED
         main.post { events.paired() }
     }
+    @Synchronized fun sendMessage(id: String, text: String): Boolean {
+        if (id.isEmpty() || id.length > 128 || text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 8192) return false
+        return sendRequest(org.json.JSONObject().put("type", "send_message").put("id", id).put("text", text))
+    }
     @Synchronized fun requestChats(): Boolean = sendRequest(org.json.JSONObject().put("type", "list_chats"))
     @Synchronized fun requestChat(id: String): Boolean {
         if (id.isEmpty() || id.length > 128) return false

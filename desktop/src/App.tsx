@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
 import { ChatView } from './components/ChatView';
 import { ExperimentalView } from './components/ExperimentalView';
@@ -101,6 +103,8 @@ export function App() {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const remoteBusy = useRef(false);
+  const remoteHandler = useRef<(request: { conversationId: string; text: string }) => Promise<string>>(async () => 'Desktop is still starting.');
   const modelDirRef = useRef<string | null>(null);
   useEffect(() => {
     modelDirRef.current = settings?.modelDir ?? null;
@@ -510,6 +514,7 @@ export function App() {
   };
 
   const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
+    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
     const conv: Conversation = {
@@ -539,6 +544,7 @@ export function App() {
   };
 
   const handleSelectConversation = async (id: string) => {
+    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
     setActiveConvId(id);
     setActiveTab('chat');
     try {
@@ -646,7 +652,7 @@ export function App() {
     historyMsgs: ChatMessage[],
     convKind: 'local' | 'arena_agent' | 'arena_api'
   ) => {
-    if (!settings) return;
+    if (!settings) return false;
     const assistantMsg: ChatMessage = {
       id: uid('msg'),
       conversationId: convId,
@@ -688,8 +694,9 @@ export function App() {
         setStreamingMsgId(null);
         setMessages((prev) => prev.filter((message) => message.id !== assistantMsg.id));
         pushToast('error', String(e));
+        return false;
       }
-      return;
+      return true;
     }
 
     const promptTurns: PromptTurn[] = historyMsgs.map((m) => ({
@@ -702,7 +709,7 @@ export function App() {
     try {
       if (convKind === 'arena_api') {
         await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt: persona?.systemPrompt ?? '', history: promptTurns, maxTokens: settings.maxTokens });
-        return;
+        return true;
       }
       await api.sendChatStream({
         streamId,
@@ -715,16 +722,47 @@ export function App() {
         repeatPenalty: persona?.repeatPenalty ?? 1.1,
         maxTokens: settings.maxTokens,
       });
+      return true;
     } catch (e) {
       activeStreamRef.current = null;
       setStreamingMsgId(null);
       setMessages((prev) => prev.filter((message) => message.id !== assistantMsg.id));
       pushToast('error', String(e));
+      return false;
     }
   };
 
+  remoteHandler.current = async ({ conversationId, text }) => {
+    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
+    if (!settings || !activeConversation || activeConvId !== conversationId) return 'Open this chat on the computer before sending.';
+    if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return 'Load a local model on the computer first.';
+    remoteBusy.current = true;
+    try {
+      const history = await api.listMessages(conversationId);
+      const message: ChatMessage = { id: uid('msg'), conversationId, role: 'user', content: text, thinking: '', images: [], toolEvents: [], tokensPerSec: null, tokenCount: null, createdAt: Date.now() };
+      await api.saveMessage(message);
+      const next = [...history, message];
+      setMessages(next);
+      const started = await launchGeneration(conversationId, next, activeConversation.kind);
+      return started ? '' : 'Message saved, but the response could not start. Check the computer and refresh before retrying.';
+    } catch {
+      return 'The computer could not save this message. Refresh the chat before retrying.';
+    } finally { remoteBusy.current = false; }
+  };
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<{ requestId: string; conversationId: string; text: string }>('calls-message-request', event => {
+      void (async () => {
+        const error = await remoteHandler.current(event.payload);
+        await invoke('calls_message_result', { requestId: event.payload.requestId, error: error || null }).catch(() => {});
+      })();
+    }).then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(() => pushToast('error', 'Companion message listener is unavailable. Restart Parley.'));
+    return () => { disposed = true; unlisten?.(); };
+  }, [pushToast]);
+
   const handleSend = async (overrideText?: string) => {
-    if (streamingMsgId) return;
+    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
     const text = (overrideText ?? composerInput).trim();
     const imgs = [...composerImages];
     if (!text && imgs.length === 0) return;

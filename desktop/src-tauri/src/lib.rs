@@ -811,6 +811,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            calls::calls_message_result,
             calls::calls_start_pairing,
             calls::calls_resume_connection,
             calls::calls_approve_pairing,

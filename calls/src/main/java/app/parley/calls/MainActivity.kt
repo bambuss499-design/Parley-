@@ -94,6 +94,8 @@ private fun CallsApp() {
     var chats by remember { mutableStateOf<List<ChatSummary>>(emptyList()) }
     var chatLines by remember { mutableStateOf<List<ChatLine>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<ChatSummary?>(null) }
+    var chatDraft by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
     var partialChats by remember { mutableStateOf(false) }
     var partialMessages by remember { mutableStateOf(false) }
     var unpairDialog by remember { mutableStateOf(false) }
@@ -102,9 +104,9 @@ private fun CallsApp() {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
     }
     val client = remember { PairClient(context, object : PairClient.Events {
-        override fun status(message: String) { pairNotice = message; if (message.contains("ended", true) && !message.contains("Trying the relay")) { pairing = false; connected = false } }
+        override fun status(message: String) { pairNotice = message; if (message.contains("ended", true) && !message.contains("Trying the relay")) { pairing = false; connected = false; sending = false } }
         override fun compareFingerprint(value: String) { fingerprint = value }
-        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; fingerprint = "" }
+        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; fingerprint = "" }
         override fun received(json: String) {
             runCatching {
                 val data = org.json.JSONObject(json)
@@ -121,17 +123,31 @@ private fun CallsApp() {
                             partialMessages = data.optBoolean("partial")
                         }
                     }
+                    "send_result" -> {
+                        sending = false
+                        pairNotice = data.optString("message", "Check the chat before retrying.")
+                        if (data.optBoolean("ok")) chatDraft = ""
+                        selectedChat?.let { client.requestChat(it.id) }
+                    }
                     "error" -> pairNotice = data.optString("message", "Could not load chats.")
                 }
             }.onFailure { pairNotice = "The computer sent an invalid response." }
         }
-        override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; preferences.edit().putString("lan_url", lan).apply(); pairNotice = "Connected. Recent chats are read-only." }
+        override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; preferences.edit().putString("lan_url", lan).apply(); pairNotice = "Connected. Open the same chat on your computer to send a message." }
     }) }
     LaunchedEffect(Unit) {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
     }
     DisposableEffect(client) { onDispose { client.cancel() } }
     LaunchedEffect(connected) { if (connected && !client.requestChats()) pairNotice = "Could not request chats." }
+    LaunchedEffect(page, selectedChat?.id, connected, sending) {
+        if (page == Page.Chat && connected && !sending) {
+            while (true) {
+                kotlinx.coroutines.delay(5_000)
+                selectedChat?.let { client.requestChat(it.id) }
+            }
+        }
+    }
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         if (result.contents != null) {
             val parsed = parsePairInvite(result.contents)
@@ -157,7 +173,7 @@ private fun CallsApp() {
             when (page) {
                 Page.Pair -> {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
-                    Text("Experimental pairing. Recent chats are read-only. Compare the confirmation string before approving.")
+                    Text("Experimental pairing. Compare the confirmation string before approving.")
                     if (paired) Text("A computer is paired. Unpair it in Settings before pairing another.")
                     OutlinedButton(onClick = { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }, enabled = !paired && !pairing) { Text("Scan QR code") }
                     OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, enabled = !paired && !pairing, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
@@ -182,7 +198,7 @@ private fun CallsApp() {
                 }
                 Page.Chats -> {
                     Text("Chats", style = MaterialTheme.typography.headlineMedium)
-                    Text("Recent text-only snapshots from your computer. Messages and attachments cannot be sent yet.")
+                    Text("Recent text-only snapshots from your computer. Open the same chat on the computer before sending. Attachments are not supported.")
                     if (!connected) Text(if (paired) "Session disconnected. Start the companion listener on your computer, then reconnect." else "Pair your computer to see chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!paired) Button(onClick = { page = Page.Pair }) { Text("Pair a computer") }
                     if (connected) OutlinedButton(onClick = { if (!client.requestChats()) pairNotice = "Could not request chats." }) { Text("Refresh") }
@@ -195,7 +211,7 @@ private fun CallsApp() {
                 }
                 Page.Chat -> {
                     Text(selectedChat?.title ?: "Chat", style = MaterialTheme.typography.headlineMedium)
-                    Text("Read-only snapshot. Attachments and long messages may be omitted or shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Open this chat on your computer before sending. Attachments and long messages may be omitted or shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (partialMessages) Text("Showing only the most recent 40 messages.")
                     chatLines.forEach { line ->
                         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp)) {
@@ -204,7 +220,17 @@ private fun CallsApp() {
                             if (line.partial || line.attachments) Text(if (line.partial && line.attachments) "Text shortened; attachments omitted." else if (line.partial) "Text shortened." else "Attachments omitted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    OutlinedButton(onClick = { page = Page.Chats }) { Text("Back to chats") }
+                    OutlinedTextField(value = chatDraft, onValueChange = { chatDraft = it }, label = { Text("Message") }, enabled = connected && !sending, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val target = selectedChat
+                            if (target != null && client.sendMessage(target.id, chatDraft.trim())) { sending = true; pairNotice = "Sending to your computer…" }
+                            else pairNotice = "Could not send. Check the connection and keep the message below 8192 UTF-8 bytes."
+                        }, enabled = connected && !sending && chatDraft.isNotBlank()) { Text("Send") }
+                        OutlinedButton(onClick = { selectedChat?.let { client.requestChat(it.id) } }, enabled = connected && !sending) { Text("Refresh") }
+                    }
+                    if (pairNotice.isNotEmpty()) Text(pairNotice, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { page = Page.Chats }, enabled = !sending) { Text("Back to chats") }
                 }
                 Page.Call -> VoiceCheck(onEnd = { page = Page.Settings })
                 Page.Settings -> {
@@ -225,7 +251,7 @@ private fun CallsApp() {
                     Text("Test speech on this device. This does not start a call or send a transcript.")
                     OutlinedButton(onClick = { page = Page.Call }) { Text("Check voice") }
                     Text("Paired computer", style = MaterialTheme.typography.titleMedium)
-                    Text(if (paired) "Paired. Recent chats are read-only while connected." else "Not paired")
+                    Text(if (paired) "Paired. Text chats are available while connected." else "Not paired")
                     OutlinedButton(onClick = { unpairDialog = true }, enabled = paired) { Text("Unpair") }
                     if (unpairDialog) AlertDialog(onDismissRequest = { unpairDialog = false }, title = { Text("Unpair computer?") }, text = { Text("Remove the stored key from this phone. Also unpair on your computer.") }, confirmButton = {
                         TextButton(onClick = { client.cancel(); runCatching { secureStore.clear() }.onSuccess { paired = false; connected = false; chats = emptyList(); chatLines = emptyList(); pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
