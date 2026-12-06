@@ -270,3 +270,4 @@ Both text-command providers now terminate with an actionable error if another ba
 Both workspace drawer close buttons now have accessible names; interactive draft-close behavior still needs runtime verification.
 
 The last limited CI status query returned no in-progress or failed runs among its newest results; it did not establish any successful native build for these revisions. The latest Windows hard-link/reparse checks are uncompiled and must be verified by CI plus Windows filesystem tests. Frontend production build and extension checks still pass; no release has been published. Next: get a current native CI result and fix it before attempting conflict-aware undo or release assembly.
+Create-file snapshot preflight now rejects an existing destination before saving a redundant backup; actual creation remains non-replacing. A regression test verifies the original remains unchanged and no snapshot record is created.

@@ -124,6 +124,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let (source, clean) = resolve_in_workspace(&root, relative, false)?;
     reject_link_components(&root, &clean)?;
     match fs::symlink_metadata(&source) {
+        Ok(_) if tool == "create_file" => return Err("The destination already exists; choose another path.".into()),
         Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => return Err("Special files and unresolved links cannot be changed.".into()),
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err("Could not inspect the target; no changes were made.".into()),
         _ => {},
@@ -303,6 +304,19 @@ mod tests {
         drop(file);
         assert!(before_mutation(&root, &base.join("snapshots"), "edit_file", &json!({"path":"large"})).is_err());
         assert_eq!(fs::metadata(root.join("large")).unwrap().len(), MAX_SNAPSHOT_BYTES + 1);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn create_preflight_rejects_existing_file_without_snapshot() {
+        let base = std::env::temp_dir().join(format!("parley-existing-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "keep").unwrap();
+        assert!(before_mutation(&root, &snapshots, "create_file", &json!({"path":"note"})).is_err());
+        assert_eq!(fs::read_dir(&snapshots).unwrap().count(), 0);
+        assert_eq!(fs::read_to_string(root.join("note")).unwrap(), "keep");
         fs::remove_dir_all(base).unwrap();
     }
 
