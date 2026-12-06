@@ -50,6 +50,7 @@ export function WorkspacePanel({
   const [editDraft, setEditDraft] = useState('');
   const [editOriginal, setEditOriginal] = useState('');
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const currentSelection = useRef({ file: selectedFile, workspace: settings.workspaceDir });
   currentSelection.current = { file: selectedFile, workspace: settings.workspaceDir };
 
@@ -158,18 +159,25 @@ export function WorkspacePanel({
   };
 
   const handleSaveEdit = async () => {
-    if (!selectedFile || isReadOnly || !settings.workspaceDir) return;
+    if (!selectedFile || isReadOnly || !settings.workspaceDir || saving) return;
+    const workspace = settings.workspaceDir;
+    setSaving(true);
     try {
-      const workspace = settings.workspaceDir;
       await api.wsSaveEditorFile(workspace, selectedFile, editOriginal, editDraft);
-      const reloaded = await api.wsReadFile(selectedFile, 1, 350);
       if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
-      setFileContent(reloaded);
       setEditing(false);
-      void refreshDir(relPath);
       onToast('success', `Saved ${selectedFile}`);
+      try {
+        const reloaded = await api.wsReadFile(selectedFile, 1, 350);
+        if (currentSelection.current.file === selectedFile && currentSelection.current.workspace === workspace) setFileContent(reloaded);
+      } catch (e) {
+        onToast('error', `Saved, but could not refresh the preview: ${String(e)}`);
+      }
+      void refreshDir(relPath);
     } catch (e) {
       onToast('error', String(e));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -587,10 +595,11 @@ export function WorkspacePanel({
                   {editing && (
                     <button
                       onClick={() => void handleSaveEdit()}
+                      disabled={saving}
                       className="px-2.5 py-1 rounded-lg text-[11px] aero-btn-primary flex items-center gap-1 cursor-pointer"
                     >
                       <Save className="w-3 h-3" />
-                      <span>Save</span>
+                      <span>{saving ? 'Saving…' : 'Save'}</span>
                     </button>
                   )}
                 </div>
