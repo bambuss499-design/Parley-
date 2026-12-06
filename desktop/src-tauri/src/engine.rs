@@ -55,6 +55,33 @@ pub struct PromptTurn {
     pub images: Vec<String>,
 }
 
+// Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
+fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
+    let end = buffer.iter().position(|byte| *byte == b'\n')?;
+    let line = String::from_utf8_lossy(&buffer[..end]).trim().to_string();
+    buffer.drain(..=end);
+    Some(line)
+}
+
+#[cfg(test)]
+mod streaming_tests {
+    use super::take_stream_line;
+
+    #[test]
+    fn sse_line_survives_split_utf8_and_multiple_lines() {
+        let input = "data: {\"content\":\"Γειά 🌍\"}\r\ndata: [DONE]\n".as_bytes();
+        for split in 0..=input.len() {
+            let mut buffer = input[..split].to_vec();
+            let mut lines = Vec::new();
+            while let Some(line) = take_stream_line(&mut buffer) { lines.push(line); }
+            buffer.extend_from_slice(&input[split..]);
+            while let Some(line) = take_stream_line(&mut buffer) { lines.push(line); }
+            assert_eq!(lines, vec!["data: {\"content\":\"Γειά 🌍\"}", "data: [DONE]"]);
+            assert!(buffer.is_empty());
+        }
+    }
+}
+
 pub struct EngineManager {
     child: Mutex<Option<Child>>,
     status: Mutex<EngineStatus>,
@@ -647,9 +674,7 @@ impl EngineManager {
                     };
                     buffer.extend_from_slice(&chunk);
 
-                    while let Some(nl_pos) = buffer.iter().position(|byte| *byte == b'\n') {
-                        let line = String::from_utf8_lossy(&buffer[..nl_pos]).trim().to_string();
-                        buffer.drain(..=nl_pos);
+                    while let Some(line) = take_stream_line(&mut buffer) {
 
                         if !line.starts_with("data:") {
                             continue;
