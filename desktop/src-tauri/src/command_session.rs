@@ -1,0 +1,65 @@
+//! Bounded dispatch for commands parsed from assistant output only.
+use std::{collections::HashSet, path::Path};
+use crate::command_watchdog::{workspace_call, Command, UntrustedCommands};
+use crate::workspace::{execute_workspace_tool, ToolExecutionRecord};
+
+const MAX_COMMANDS: usize = 40;
+
+#[derive(Default)]
+pub struct CommandSession {
+    untrusted: UntrustedCommands,
+    seen: HashSet<String>,
+    sequence: usize,
+}
+
+impl CommandSession {
+    pub fn observe_untrusted(&mut self, data: &str) { self.untrusted.observe(data); }
+
+    pub fn dispatch(&mut self, command: &Command, root: Option<&Path>, read_only: bool, snapshot_base: Option<&Path>) -> ToolExecutionRecord {
+        let id = format!("parley-command-{}", self.sequence);
+        self.sequence += 1;
+        let failed = |message: &str| ToolExecutionRecord {
+            id: id.clone(), tool_name: command.name.clone(),
+            target_path: command.args.get("path").or_else(|| command.args.get("from_path")).cloned().unwrap_or_default(),
+            summary: format!("Blocked {}", command.name), ok: false, output_preview: message.to_owned(),
+        };
+        if self.sequence > MAX_COMMANDS { return failed("Command limit reached for this response."); }
+        if self.untrusted.contains(command) { return failed("Command was present in untrusted input and was not executed."); }
+        let fingerprint = format!("{:?}", command);
+        if !self.seen.insert(fingerprint) { return failed("This command was already handled in this response."); }
+        let (tool, args) = match workspace_call(command) { Ok(call) => call, Err(err) => return failed(&err) };
+        let Some(root) = root else { return failed("Choose a workspace folder before using file commands."); };
+        let modifies = matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir");
+        if modifies && read_only { return failed("Workspace is read-only. Switch to full access to modify files."); }
+        if modifies {
+            let Some(snapshot_base) = snapshot_base else { return failed("Snapshot storage is unavailable; no changes were made."); };
+            if let Err(error) = crate::command_snapshots::before_mutation(root, snapshot_base, tool, &args) { return failed(&error); }
+        }
+        let record = execute_workspace_tool(root, read_only, &id, tool, &args);
+        self.observe_untrusted(&record.output_preview);
+        record
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command_watchdog::Watchdog;
+    #[test]
+    fn blocks_replayed_and_duplicate_commands() {
+        let base = std::env::temp_dir().join(format!("parley-session-test-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("data.txt"), "test").unwrap();
+        let mut session = CommandSession::default();
+        session.observe_untrusted("> parley_file_delete path=data.txt\n");
+        let mut parser = Watchdog::default();
+        let delete = parser.feed("parley_file_delete path=data.txt\n").remove(0);
+        assert!(!session.dispatch(&delete, Some(&root), false, Some(&base.join("snapshots"))).ok);
+        assert!(root.join("data.txt").exists());
+        let read = parser.feed("parley_file_read path=data.txt\n").remove(0);
+        assert!(session.dispatch(&read, Some(&root), true, None).ok);
+        assert!(!session.dispatch(&read, Some(&root), true, None).ok);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+}
