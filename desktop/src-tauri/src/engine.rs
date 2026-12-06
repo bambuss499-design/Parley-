@@ -143,6 +143,10 @@ mod command_access_tests {
         assert!(validate_current_command_access(true, Some(&two), "full", &root).is_err());
         assert!(validate_current_command_access(true, Some(&one), "unknown", &root).unwrap());
         assert!(!validate_current_command_access(true, Some(&one), "full", &root).unwrap());
+        assert!(validate_current_workspace_access(None, "full", &root).is_err());
+        assert!(validate_current_workspace_access(Some(&two), "full", &root).is_err());
+        assert!(validate_current_workspace_access(Some(&one), "unexpected", &root).unwrap());
+        assert!(!validate_current_workspace_access(Some(&one), "full", &root).unwrap());
         std::fs::remove_dir_all(base).unwrap();
     }
 }
