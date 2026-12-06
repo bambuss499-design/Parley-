@@ -36,12 +36,25 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.13113456
         run: |
-          cargo install cargo-ndk --version 3.5.4 --locked
-          cargo ndk -t arm64-v8a -o "$GITHUB_WORKSPACE/calls/src/main/jniLibs" build --release --manifest-path calls-crypto/Cargo.toml
+          set -o pipefail
+          cargo install cargo-ndk --version 3.5.7 --locked 2>&1 | tee calls-native.log
+          cargo ndk -t arm64-v8a -o "$GITHUB_WORKSPACE/calls/src/main/jniLibs" build --release --manifest-path calls-crypto/Cargo.toml 2>&1 | tee -a calls-native.log
       - name: Test and build companion
         run: |
           chmod +x gradlew
           ./gradlew :calls:testDebugUnitTest :calls:compileDebugAndroidTestKotlin :calls:assembleRelease --no-daemon --console=plain
+      - name: Annotate native build errors
+        if: failure()
+        run: |
+          python3 - <<'PYTHON'
+          import pathlib, re
+          path = pathlib.Path('calls-native.log')
+          if path.exists():
+              lines = path.read_text(errors='replace').splitlines()
+              selected = [line for line in lines if re.search(r'error|failed|failure', line, re.I)]
+              message = '\n'.join((selected or lines[-30:])[-30:]).replace('%','%25').replace('\r','').replace('\n','%0A')
+              print('::error title=Companion native build::' + message)
+          PYTHON
       - uses: actions/upload-artifact@v6
         with:
           name: ParleyCalls-debug-signed
