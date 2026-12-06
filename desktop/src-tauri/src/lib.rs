@@ -506,6 +506,8 @@ fn ws_create_dir(state: State<'_, AppState>, rel_path: String) -> Result<String,
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
+    let (_, clean) = workspace::resolve_in_workspace(&root, &rel_path, false)?;
+    command_snapshots::reject_link_components(&root, &clean)?;
     create_dir_in_workspace(&root, &rel_path)
 }
 

@@ -245,3 +245,4 @@ Latest local checks: frontend production build and extension validation pass, wi
 Snapshot-backed mutations now reject recognizable symbolic-link components, including links that point back inside the workspace, to avoid changing a link target when the apparent path names the link. Windows reparse-point coverage and concurrent replacement races still need native testing; manual recursive folder deletion remains outside snapshot preflight.
 Manual deletion now applies the same recognizable symbolic-link path rejection, including for directories, before deleting. This remains a preflight check rather than a race-free OS sandbox.
 Added Unix regression coverage for both file and directory links pointing within the selected workspace; neither may be used by snapshot-backed deletion.
+Manual directory creation also rejects recognizable symbolic-link components. It is not yet snapshotted and may still create missing parent directories.
