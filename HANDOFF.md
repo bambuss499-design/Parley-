@@ -158,3 +158,4 @@ README now explains bounded browsing/search, manual editor replacement and snaps
 Added a model-facing directory listing test to ensure the incomplete-listing notice appears before entries.
 
 Most recent local checks after bounded browsing/search: frontend production build and extension check passed; Rust grammar parsing passed but did not compile or run Rust tests. Current CI remains unverified and recent rapid pushes cancel older branch jobs. Do not infer native success from local frontend checks. Next, let a current Windows/Android run finish, repair native failures, then test snapshot recovery and streaming on real Windows.
+The top-level workspace panel now remains mounted while another view is active, preserving unsaved editor drafts across tab navigation rather than silently discarding them. App shutdown and externally changed grants still need explicit draft handling.

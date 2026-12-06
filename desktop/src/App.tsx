@@ -982,16 +982,18 @@ export function App() {
             />
           )}
 
-          {activeTab === 'workspace' && settings && (
-            <WorkspacePanel
-              settings={settings}
-              onUpdateSettings={handleUpdateSettings}
-              onInsertReference={(txt) => {
-                setComposerInput((prev) => `${prev}${txt}`);
-                setActiveTab('chat');
-              }}
-              onToast={pushToast}
-            />
+          {settings && (
+            <div className="flex-1 min-w-0 min-h-0" style={{ display: activeTab === 'workspace' ? 'flex' : 'none' }}>
+              <WorkspacePanel
+                settings={settings}
+                onUpdateSettings={handleUpdateSettings}
+                onInsertReference={(txt) => {
+                  setComposerInput((prev) => `${prev}${txt}`);
+                  setActiveTab('chat');
+                }}
+                onToast={pushToast}
+              />
+            </div>
           )}
 
           {activeTab === 'experimental' && (
