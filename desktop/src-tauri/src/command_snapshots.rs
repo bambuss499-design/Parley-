@@ -68,7 +68,8 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
         }
     }
     let previous_kind = if source.is_file() { "file" } else if source.is_dir() { "directory" } else { "absent" };
-    let manifest = json!({"tool":tool,"workspace_root":root.to_string_lossy(),"path":clean,"destination":args.get("to_path"),"had_file":source.is_file(),"previous_kind":previous_kind});
+    let created_at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis().min(u64::MAX as u128) as u64;
+    let manifest = json!({"schema_version":1,"state":"prepared","created_at_ms":created_at_ms,"tool":tool,"workspace_root":root.to_string_lossy(),"path":clean,"destination":args.get("to_path"),"had_file":source.is_file(),"previous_kind":previous_kind});
     let metadata_path = directory.join("manifest.json");
     if let Err(e) = fs::write(&metadata_path, manifest.to_string()).and_then(|_| fs::OpenOptions::new().write(true).open(&metadata_path)?.sync_all()) {
         let _ = fs::remove_dir_all(&directory);
@@ -163,6 +164,8 @@ mod tests {
         assert_eq!(metadata["path"], "a.txt");
         assert_eq!(metadata["tool"], "edit_file");
         assert_eq!(metadata["previous_kind"], "file");
+        assert_eq!(metadata["schema_version"], 1);
+        assert_eq!(metadata["state"], "prepared");
         fs::remove_dir_all(base).unwrap();
     }
 }

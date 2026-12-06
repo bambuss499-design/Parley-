@@ -214,3 +214,4 @@ Raw native tool fallback is now also disabled when textual reasoning tags are pr
 The watchdog now also ignores textual `analysis` and `reasoning` blocks, including attributed and case-insensitive opening tags, rather than only `think` blocks.
 The native raw-tool fallback guard also rejects textual `reasoning` tags, matching the watchdog exclusion.
 User-pasted reasoning/transcript tags now block command authorization just like other recognizable pasted documents, with a regression case.
+New snapshot manifests include a version, creation timestamp and explicit `prepared` state. This state only indicates a preflight backup, not whether the operation later succeeded; old manifests remain readable as files for manual inspection.
