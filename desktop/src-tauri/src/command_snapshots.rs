@@ -109,8 +109,12 @@ mod tests {
     fn snapshot_capacity_rejects_large_or_unexpected_storage() {
         let base = std::env::temp_dir().join(format!("parley-capacity-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&base).unwrap();
-        assert!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES).is_ok());
+        assert_eq!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES).unwrap(), MAX_SNAPSHOT_TOTAL_BYTES);
         assert!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES + 1).is_err());
+        fs::create_dir(base.join("saved")).unwrap();
+        fs::write(base.join("saved/original"), "abcd").unwrap();
+        assert_eq!(check_snapshot_capacity(&base, 0).unwrap(), MAX_SNAPSHOT_TOTAL_BYTES - 4);
+        assert!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES - 3).is_err());
         fs::write(base.join("unexpected"), "data").unwrap();
         assert!(check_snapshot_capacity(&base, 0).is_err());
         fs::remove_dir_all(base).unwrap();
