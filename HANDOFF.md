@@ -197,3 +197,4 @@ Native overwrites now retain their actual `write_file` operation name in snapsho
 Added a native-tool test that recursive directory deletion is blocked rather than performed without a recursive snapshot.
 Native workspace mutations now also fail closed after successful file/web results or recognizable pasted/image-bearing conversation data. This intentionally prevents read-then-write in one response and requires a separate text-only confirmation; it is still heuristic, not complete provenance isolation.
 Native web requests are also blocked after untrusted file/web/image/pasted content in the same response to reduce instruction-driven exfiltration; this prevents ordinary search-then-fetch chains until a separate confirmation. The guard is conservative and not a proof of provenance.
+Added a shared-session test for tool-result, image and pasted-document untrusted flags used by native action guards; full cross-provider behavioral testing remains pending.

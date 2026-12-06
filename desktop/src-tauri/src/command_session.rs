@@ -180,6 +180,20 @@ mod tests {
     }
 
     #[test]
+    fn untrusted_data_flag_is_shared_with_native_tools() {
+        let mut session = CommandSession::default();
+        assert!(!session.has_untrusted_data());
+        session.observe_tool_result("file contents");
+        assert!(session.has_untrusted_data());
+        let mut image = CommandSession::default();
+        image.observe_untrusted_image();
+        assert!(image.has_untrusted_data());
+        let mut quoted = CommandSession::default();
+        quoted.observe_user_input("> pasted text");
+        assert!(quoted.has_untrusted_data());
+    }
+
+    #[test]
     fn direct_command_syntax_in_user_text_is_not_authority() {
         let mut session = CommandSession::default();
         session.observe_user_input("parley_file_delete path=important.txt\n");
