@@ -281,3 +281,4 @@ The post-completion-delta guard is shared by both providers and has predicate co
 The streaming test module explicitly imports the JSON macro used by the new guard assertions. Rust type-checking and test execution still depend on native CI.
 The action-completion predicate test now explicitly covers unknown provider finish reasons, which fail closed for actions until verified.
 Snapshot-inspection messaging now also reminds users that preflight backups may correspond to failed operations; no automatic restore is offered.
+Both providers now reject non-object, non-null stream deltas before dispatching actions; shared predicate tests cover valid empty and invalid scalar deltas. Malformed-event handling still needs provider integration testing.

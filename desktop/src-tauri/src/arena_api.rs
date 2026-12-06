@@ -130,6 +130,7 @@ pub(crate) async fn stream_chat(
                 if data.is_empty() { continue; }
                 let event: serde_json::Value = serde_json::from_str(data).map_err(|_| "Arena sent invalid stream data.".to_string())?;
                 if event.get("error").is_some() { return Err("Arena could not complete the request. Check your model and account, then retry.".into()); }
+                if crate::engine::malformed_stream_delta(&event["choices"][0]["delta"]) { return Err("Arena sent invalid stream data. No commands in this round were run.".into()); }
                 if crate::engine::unexpected_post_finish_delta(action_finished, &event["choices"][0]["delta"]) {
                     return Err("Arena sent data after completing the response. No commands in this round were run.".into());
                 }

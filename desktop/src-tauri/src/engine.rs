@@ -60,6 +60,10 @@ pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("length" | "content_filter"))
 }
 
+pub(crate) fn malformed_stream_delta(delta: &Value) -> bool {
+    !delta.is_null() && !delta.is_object()
+}
+
 pub(crate) fn unexpected_post_finish_delta(finished: bool, delta: &Value) -> bool {
     finished && delta.as_object().map_or(false, |fields| !fields.is_empty())
 }
@@ -82,7 +86,7 @@ fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
 #[cfg(test)]
 mod streaming_tests {
     use super::take_stream_line;
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     #[test]
     fn truncated_or_filtered_rounds_are_not_complete() {
@@ -96,6 +100,9 @@ mod streaming_tests {
         assert!(!super::action_finish_reason(Some("length")));
         assert!(!super::action_finish_reason(Some("provider_specific")));
         assert!(!super::action_finish_reason(None));
+        assert!(!super::malformed_stream_delta(&json!({})));
+        assert!(!super::malformed_stream_delta(&Value::Null));
+        assert!(super::malformed_stream_delta(&json!("invalid")));
         assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
         assert!(!super::unexpected_post_finish_delta(true, &json!({})));
         assert!(super::unexpected_post_finish_delta(true, &json!({"content":"x"})));
@@ -1002,6 +1009,10 @@ impl EngineManager {
                             }
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                                if malformed_stream_delta(&choice["delta"]) {
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid stream data. No actions in this round were run.".into()) });
+                                    return;
+                                }
                                 if unexpected_post_finish_delta(action_finished, &choice["delta"]) {
                                     let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent data after completing the response. No actions in this round were run.".into()) });
                                     return;
