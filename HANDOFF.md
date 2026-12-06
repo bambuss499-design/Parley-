@@ -164,3 +164,4 @@ CI concurrency now leaves an in-progress build running and replaces only superse
 Preview, editor and search reads now reject non-regular files before opening them, avoiding straightforward blocking on special files; concurrent replacement races remain possible.
 Added a portable regression test that preview and editor reads reject directories. Platform-specific special-file and race testing remains outstanding.
 Manual workspace deletion now asks for explicit confirmation and warns that directory deletion is recursive and cannot currently be undone in the UI. It does not yet snapshot manual deletes.
+Local native workspace tools now revalidate the current folder grant and read-only status at dispatch rather than retaining a revoked or switched grant from stream start. This does not disable native tools, add snapshots to them, or prove trusted provenance.

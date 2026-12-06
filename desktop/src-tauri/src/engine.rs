@@ -92,8 +92,18 @@ fn current_command_access(app: &AppHandle, original_root: &Path) -> Result<bool,
     validate_current_command_access(settings.command_protocol_enabled, settings.workspace_dir.as_deref(), &settings.workspace_mode, original_root)
 }
 
+fn current_native_workspace_access(app: &AppHandle, original_root: &Path) -> Result<bool, String> {
+    let state = app.try_state::<crate::AppState>().ok_or("Settings are unavailable.")?;
+    let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
+    validate_current_workspace_access(settings.workspace_dir.as_deref(), &settings.workspace_mode, original_root)
+}
+
 fn validate_current_command_access(enabled: bool, current: Option<&str>, mode: &str, original_root: &Path) -> Result<bool, String> {
     if !enabled { return Err("Text commands are disabled in settings.".into()); }
+    validate_current_workspace_access(current, mode, original_root)
+}
+
+fn validate_current_workspace_access(current: Option<&str>, mode: &str, original_root: &Path) -> Result<bool, String> {
     let current = current.ok_or("The workspace permission was removed.")?;
     let current_root = crate::workspace::validate_chosen_root(Path::new(current))?;
     if current_root != original_root { return Err("The workspace changed while the response was streaming. Retry in the new folder.".into()); }
@@ -1060,13 +1070,19 @@ impl EngineManager {
                             }
                         }
                     } else if let Some(ref root) = workspace_root {
-                        let rec = execute_workspace_tool(
-                            root,
-                            workspace_read_only,
-                            &tc.id,
-                            &tc.name,
-                            &args_val,
-                        );
+                        let rec = match current_native_workspace_access(&app_clone, root) {
+                            Ok(current_read_only) => execute_workspace_tool(
+                                root,
+                                workspace_read_only || current_read_only,
+                                &tc.id,
+                                &tc.name,
+                                &args_val,
+                            ),
+                            Err(error) => ToolExecutionRecord {
+                                id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(),
+                                summary: "Workspace access changed".into(), ok: false, output_preview: error,
+                            },
+                        };
                         if rec.ok
                             && matches!(
                                 tc.name.as_str(),
