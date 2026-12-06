@@ -207,3 +207,4 @@ README includes the conservative native-action block for untrusted `parley_` men
 The one-successful-mutation-per-response limit now applies across native and text file commands, not just the text protocol. This is a conservative interim safeguard that restricts normal multi-file workflows pending a reviewed authorization/undo design.
 Added a cross-protocol regression test ensuring a recorded native mutation blocks a later text-command mutation in the same response.
 Native mutation bookkeeping now reuses the same classification as its untrusted-data and per-response checks, reducing the chance of mismatched action lists.
+README now calls out the shared one-mutation-per-response cap for local native and text commands.
