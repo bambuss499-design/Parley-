@@ -240,3 +240,5 @@ Manual workspace IPC actions now share one snapshot-storage path resolver, inclu
 Added a snapshot test for move destination metadata and original-file preservation without performing a move. The manifest is preflight-only and cannot establish the later post-state.
 README now documents the shared forty-action response budget as well as the one-successful-mutation limit and capped follow-up rounds.
 Added direct preflight coverage for refusing an existing move destination while leaving both files unchanged.
+
+Latest local checks: frontend production build and extension validation pass, with the existing Vite chunk warning. All Rust source parses with the grammar checker, but is not type-checked or test-executed locally. Approximate snapshot quota is 2 GiB/1,000 entries and never deletes old snapshots; concurrent quota races are still possible. Current Windows/Android CI was pending at the last check. Next jobs: obtain native CI results, test snapshot/editor behavior on Windows, and implement safe post-state-aware undo; no release is ready.
