@@ -237,7 +237,7 @@ pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_addr
 
 // A paired phone may request bounded, text-only snapshots. Mutations, model
 // prompts, tool results, reasoning and attachments are deliberately omitted.
-async fn serve_read_only<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+async fn serve_read_only<S: parley_calls_transport::Socket>(
     mut connection: parley_calls_transport::SecureConnection<S>, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>,
 ) {
     loop {
