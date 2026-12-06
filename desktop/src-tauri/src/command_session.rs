@@ -57,6 +57,14 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn shell_commands_are_never_dispatched() {
+        let command = Watchdog::default().feed("parley_shell command=whoami\n").remove(0);
+        let record = CommandSession::default().dispatch(&command, None, false, None);
+        assert!(!record.ok);
+        assert!(record.output_preview.contains("Unknown command"));
+    }
+
+    #[test]
     fn edit_saves_original_before_modification() {
         let base = std::env::temp_dir().join(format!("parley-edit-test-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
