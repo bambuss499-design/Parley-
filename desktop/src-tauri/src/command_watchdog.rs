@@ -102,6 +102,16 @@ impl Watchdog {
                 if !trimmed[3..].contains("'''") { self.quote_block = Some("'''"); }
                 continue;
             }
+            // Standalone/opening typographic quotes may enclose a pasted
+            // multi-line passage; fail closed until its closing delimiter.
+            if trimmed.starts_with('"') && !trimmed.starts_with("\"\"\"") {
+                if trimmed.len() == 1 || !trimmed[1..].contains('"') { self.quote_block = Some("\""); }
+                continue;
+            }
+            if trimmed.starts_with('“') {
+                if !trimmed.contains('”') { self.quote_block = Some("”"); }
+                continue;
+            }
             if line.contains("<think>") || line.contains("</think>") {
                 let open = line.rfind("<think>");
                 let close = line.rfind("</think>");
@@ -222,6 +232,8 @@ mod tests {
         let commands = parser.feed(input);
         assert_eq!(commands.len(), 1);
         assert_eq!(commands[0].name, "parley_file_read");
+        assert!(parser.feed("\"quoted passage\nparley_file_delete path=x\nend quote\"\n").is_empty());
+        assert!(parser.feed("“quoted passage\nparley_file_delete path=x\nend quote”\n").is_empty());
     }
 
     #[test]
