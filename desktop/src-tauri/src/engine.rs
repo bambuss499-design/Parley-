@@ -1136,6 +1136,10 @@ impl EngineManager {
                 if tool_calls.is_empty() {
                     break;
                 }
+                if round == 9 {
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The tool follow-up limit was reached. Continue in a new message.".into()) });
+                    return;
+                }
 
                 // Record assistant tool_calls turn in OpenAI history
                 let mut oai_tcs = Vec::new();

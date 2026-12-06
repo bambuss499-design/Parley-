@@ -224,3 +224,4 @@ Latest checks after snapshot inspection, close protection and native guard chang
 Manual editor saves now avoid replacing or snapshotting a file when its content is unchanged, after verifying the file still matches the loaded version.
 The local native-tool system prompt now describes the actual one-mutation cap, blocked directory mutations and conservative untrusted-result restrictions, rather than promising unrestricted multi-step web/file access.
 Native actions now share the text-command session's forty-action response budget, with a cross-protocol limit test. The ten-round provider cap still applies; native tool batches can contain up to forty parsed calls but calls beyond the shared budget are blocked.
+Native tool calls on the final provider round are now blocked with an actionable limit error, matching the text protocol and avoiding unreported side effects without a follow-up.
