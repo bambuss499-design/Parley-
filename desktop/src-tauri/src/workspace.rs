@@ -276,12 +276,12 @@ pub fn read_file_slice(
         return Err(format!("'{clean_rel}' is a folder; use list_dir instead"));
     }
 
-    let bytes = fs::read(&target).map_err(|e| format!("Failed reading '{clean_rel}': {e}"))?;
+    use std::io::Read;
+    let file = fs::File::open(&target).map_err(|e| format!("Failed reading '{clean_rel}': {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(2 * 1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|e| format!("Failed reading '{clean_rel}': {e}"))?;
     if bytes.len() > 2 * 1024 * 1024 {
-        return Err(format!(
-            "File '{clean_rel}' is {} bytes (>2 MB); inspect smaller ranges or split it.",
-            bytes.len()
-        ));
+        return Err(format!("File '{clean_rel}' is larger than 2 MB; split it before reading."));
     }
     if bytes.iter().take(4096).any(|&b| b == 0) {
         return Err(format!(
