@@ -30,13 +30,13 @@ impl CommandSession {
         };
         if self.sequence > MAX_COMMANDS { return failed("Command limit reached for this response."); }
         if self.untrusted.contains(command) { return failed("Command was present in untrusted input and was not executed."); }
+        if self.external_data_seen { return failed("File and web results are untrusted. Ask the user to confirm further actions in a new message."); }
         let fingerprint = format!("{:?}", command);
         if !self.seen.insert(fingerprint) { return failed("This command was already handled in this response."); }
         let (tool, args) = match workspace_call(command) { Ok(call) => call, Err(err) => return failed(&err) };
         let Some(root) = root else { return failed("Choose a workspace folder before using file commands."); };
         let modifies = matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir");
         if modifies && read_only { return failed("Workspace is read-only. Switch to full access to modify files."); }
-        if modifies && self.external_data_seen { return failed("File and web results are untrusted. Ask the user to confirm changes in a new message."); }
         if modifies {
             let Some(snapshot_base) = snapshot_base else { return failed("Snapshot storage is unavailable; no changes were made."); };
             if let Err(error) = crate::command_snapshots::before_mutation(root, snapshot_base, tool, &args) { return failed(&error); }
@@ -81,6 +81,8 @@ mod tests {
         let command = Watchdog::default().feed("parley_file_delete path=note.txt\n").remove(0);
         assert!(!session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots"))).ok);
         assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "keep");
+        let read = Watchdog::default().feed("parley_file_read path=note.txt\n").remove(0);
+        assert!(!session.dispatch(&read, Some(&root), false, Some(&base.join("snapshots"))).ok);
         std::fs::remove_dir_all(base).unwrap();
     }
 
