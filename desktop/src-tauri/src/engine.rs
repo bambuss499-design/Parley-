@@ -822,6 +822,13 @@ impl EngineManager {
                             }
                         }
                     }
+                    if buffer.len() > 1024 * 1024 {
+                        let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                            stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
+                            token_count: last_tokens, error: Some("The local model sent an oversized stream event.".into()),
+                        });
+                        return;
+                    }
                 }
 
                 if !stream_done {
