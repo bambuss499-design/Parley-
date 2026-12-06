@@ -285,3 +285,4 @@ Both providers now reject non-object, non-null stream deltas before dispatching 
 Moved the stream-line helper comment back to the helper after adding shared completion predicates; no behavior changed.
 Stream delta validation now rejects invalid content/reasoning/role types and non-array tool-call payloads instead of silently dropping them; shared predicate tests were extended.
 Native streamed tool-call fragments now reject malformed indices, identifiers and function argument/name types rather than silently converting them into partial calls; tests cover representative malformed fragments.
+Snapshot metadata regression coverage now checks that the preflight manifest records a numeric creation timestamp.

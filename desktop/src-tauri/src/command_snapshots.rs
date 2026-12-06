@@ -397,6 +397,7 @@ mod tests {
         assert_eq!(metadata["previous_kind"], "file");
         assert_eq!(metadata["schema_version"], 1);
         assert_eq!(metadata["state"], "prepared");
+        assert!(metadata["created_at_ms"].as_u64().is_some());
         fs::remove_dir_all(base).unwrap();
     }
 }
