@@ -387,6 +387,14 @@ export function WorkspacePanel({
           </button>
 
           <button
+            onClick={() => void api.wsOpenSnapshots().then(() => onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.')).catch((e) => onToast('error', String(e)))}
+            className="px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer"
+            style={{ borderColor: 'var(--glass-border)' }}
+          >
+            Open snapshots
+          </button>
+
+          <button
             onClick={handleRevokeFolder}
             className="px-2.5 py-1 rounded-lg text-[11px] border border-rose-500/35 text-rose-300 hover:bg-rose-500/15 cursor-pointer ml-auto"
           >
