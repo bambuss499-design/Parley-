@@ -19,6 +19,7 @@ pub struct Watchdog {
     block: Option<Command>,
     disabled: bool,
     reasoning: bool,
+    quote_block: Option<&'static str>,
 }
 
 impl Watchdog {
@@ -74,6 +75,23 @@ impl Watchdog {
                 }
             }
             if self.fence.is_some() { continue; }
+            if let Some(end) = self.quote_block {
+                if line.contains(end) { self.quote_block = None; }
+                continue;
+            }
+            // Common multi-line quotation forms are data, never executable.
+            if trimmed.starts_with("<blockquote") {
+                if !trimmed.contains("</blockquote>") { self.quote_block = Some("</blockquote>"); }
+                continue;
+            }
+            if trimmed.starts_with("\"\"\"") {
+                if !trimmed[3..].contains("\"\"\"") { self.quote_block = Some("\"\"\""); }
+                continue;
+            }
+            if trimmed.starts_with("'''") {
+                if !trimmed[3..].contains("'''") { self.quote_block = Some("'''"); }
+                continue;
+            }
             if line.contains("<think>") || line.contains("</think>") {
                 let open = line.rfind("<think>");
                 let close = line.rfind("</think>");
@@ -177,6 +195,15 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("parley_file_create path=x <<<\npartial").is_empty());
         assert!(parser.finish().is_empty());
+    }
+
+    #[test]
+    fn multiline_quotations_are_not_executable() {
+        let mut parser = Watchdog::default();
+        let input = "<blockquote>\nparley_file_delete path=x\n</blockquote>\n\"\"\"\nparley_file_delete path=x\n\"\"\"\nparley_file_read path=x\n";
+        let commands = parser.feed(input);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].name, "parley_file_read");
     }
 
     #[test]
