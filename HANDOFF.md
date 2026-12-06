@@ -156,3 +156,5 @@ The workspace browser now warns that folder listings are bounded and may be inco
 Added a workspace-search test that checks both positive and no-match results disclose bounded traversal; it has not run on Rust CI yet.
 README now explains bounded browsing/search, manual editor replacement and snapshot limitations, and the separate native-tool path. No claim of undo or complete metadata preservation is made.
 Added a model-facing directory listing test to ensure the incomplete-listing notice appears before entries.
+
+Most recent local checks after bounded browsing/search: frontend production build and extension check passed; Rust grammar parsing passed but did not compile or run Rust tests. Current CI remains unverified and recent rapid pushes cancel older branch jobs. Do not infer native success from local frontend checks. Next, let a current Windows/Android run finish, repair native failures, then test snapshot recovery and streaming on real Windows.
