@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,14 +83,14 @@ fun SettingsSheet(
             // Theme Studio
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Aesthetic Theme (Frutiger Aero × Pride × Editorial)",
+                    text = "Appearance",
                     color = palette.textSecondary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.5.sp
                 )
 
                 ThemeStyle.entries.forEach { style ->
-                    val swatchPalette = paletteFor(style)
+                    val swatchPalette = paletteFor(style, androidx.compose.foundation.isSystemInDarkTheme())
                     val selected = settings.theme == style
                     Row(
                         modifier = Modifier
@@ -111,7 +110,7 @@ fun SettingsSheet(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(swatchPalette.prideGradient))
+                                .background(swatchPalette.accentPrimary)
                                 .border(2.dp, Color.White.copy(alpha = 0.8f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {

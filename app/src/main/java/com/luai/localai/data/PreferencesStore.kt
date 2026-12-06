@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.map
 private val Context.luaiDataStore: DataStore<Preferences> by preferencesDataStore(name = "luai_prefs")
 
 data class UserSettings(
-    val theme: ThemeStyle = ThemeStyle.AERO_PRISM,
+    val theme: ThemeStyle = ThemeStyle.SYSTEM,
     val activeModelId: String = CuratedModels.presets.first().id,
     val activePersonalityId: String = BuiltInPersonalities.defaultPreset().id,
     val activeConversationId: Long = -1L,

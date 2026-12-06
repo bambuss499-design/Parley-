@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val palette = paletteFor(settings.theme)
+            val palette = paletteFor(settings.theme, androidx.compose.foundation.isSystemInDarkTheme())
 
             LaunchedEffect(palette.isDark) {
                 val barStyle = if (palette.isDark) {

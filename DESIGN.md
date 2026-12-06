@@ -19,3 +19,5 @@ Keep the accent concentrated on primary actions and the voice disc. Use borders 
 ## Desktop transition in progress
 
 The desktop now has the requested light/dark/system token values, locally bundled font packages and a theme-aware header mark. Existing feature screens still use legacy component styles and aliases; this is not the completed visual pass. Background bokeh and the glass/bokeh settings controls were removed. Legacy stored theme IDs are mapped to light or dark without deleting settings. The Windows and extension icon files and Android adaptive foreground/background have been replaced with the specified mark; these need native-build and visual verification. The required ordered passes, Android theme, responsive layout, contrast review and final audit remain open.
+
+Android now has an initial token palette, system theme detection, locally bundled fonts, flat background and legacy preference mapping. Existing screens still contain gradients, legacy component styling and copy and must be individually reviewed. The Android theme change needs CI and device verification before it can be considered complete.

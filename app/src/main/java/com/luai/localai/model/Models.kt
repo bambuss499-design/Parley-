@@ -1,48 +1,16 @@
 package com.luai.localai.model
 
-enum class ThemeStyle(
-    val id: String,
-    val label: String,
-    val subtitle: String
-) {
-    AERO_PRISM(
-        id = "aero_prism",
-        label = "Frutiger Aero × Pride",
-        subtitle = "Glossy cerulean sky, aurora glass & pride prism"
-    ),
-    PROGRESS_PRIDE(
-        id = "progress_pride",
-        label = "Pride Glass",
-        subtitle = "Luminous rainbow spectrum on pearl aqua glass"
-    ),
-    TRANS_AURORA(
-        id = "trans_aurora",
-        label = "Trans Aurora",
-        subtitle = "Sky cyan, rose quartz & crystal white sheen"
-    ),
-    BI_TWILIGHT(
-        id = "bi_twilight",
-        label = "Bi Twilight",
-        subtitle = "Electric magenta, royal violet & deep indigo"
-    ),
-    NONBINARY_SOLAR(
-        id = "nonbinary_solar",
-        label = "Enby Prism",
-        subtitle = "Sunlit gold, lavender mist & sleek obsidian"
-    ),
-    CLAUDE_WARM(
-        id = "claude_warm",
-        label = "Warm Parchment",
-        subtitle = "Editorial paper warmth & terracotta clarity"
-    ),
-    CHATGPT_NOIR(
-        id = "chatgpt_noir",
-        label = "Clean Obsidian",
-        subtitle = "Minimal midnight studio & crisp emerald glass"
-    );
+enum class ThemeStyle(val id: String, val label: String, val subtitle: String) {
+    LIGHT("light", "Light", "Use the light theme"),
+    DARK("dark", "Dark", "Use the dark theme"),
+    SYSTEM("system", "System", "Follow your device setting");
 
     companion object {
-        fun fromId(id: String?): ThemeStyle = entries.firstOrNull { it.id == id } ?: AERO_PRISM
+        fun fromId(id: String?): ThemeStyle = when (id) {
+            "light", "aero_prism", "progress_pride", "trans_aurora", "claude_warm" -> LIGHT
+            "dark", "bi_twilight", "nonbinary_solar", "chatgpt_noir" -> DARK
+            else -> SYSTEM
+        }
     }
 }
 
