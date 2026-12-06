@@ -82,6 +82,7 @@ fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
 #[cfg(test)]
 mod streaming_tests {
     use super::take_stream_line;
+    use serde_json::json;
 
     #[test]
     fn truncated_or_filtered_rounds_are_not_complete() {

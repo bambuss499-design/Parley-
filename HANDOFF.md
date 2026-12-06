@@ -278,3 +278,4 @@ Actions now require a recognized OpenAI-compatible completion reason (`stop`, `t
 README documents that actions require a recognized complete provider round and that truncated/filtered rounds do not execute.
 Both streams now fail closed if they receive another nonempty delta after a recognized completion reason, preventing a later chunk from acquiring action authority after a premature finish marker. Provider compatibility remains unverified.
 The post-completion-delta guard is shared by both providers and has predicate coverage for pre-finish, empty and nonempty post-finish deltas.
+The streaming test module explicitly imports the JSON macro used by the new guard assertions. Rust type-checking and test execution still depend on native CI.
