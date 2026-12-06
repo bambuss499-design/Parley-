@@ -32,7 +32,7 @@ jobs:
       - name: Test and build companion
         run: |
           chmod +x gradlew
-          ./gradlew :calls:testDebugUnitTest :calls:assembleRelease --no-daemon --console=plain
+          ./gradlew :calls:testDebugUnitTest :calls:compileDebugAndroidTestKotlin :calls:assembleRelease --no-daemon --console=plain
       - uses: actions/upload-artifact@v6
         with:
           name: ParleyCalls-debug-signed

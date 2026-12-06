@@ -88,7 +88,7 @@ private fun CallsApp() {
                 Page.Pair -> {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
                     Text("Enter the eight-character code shown by Parley. Pairing is not available in this build yet.")
-                    OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in 'A'..'Z' || c in '0'..'9' }.take(8) }, label = { Text("Pairing code") }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
                     Button(onClick = {}, enabled = false, shape = RoundedCornerShape(12.dp)) { Text("Pair") }
                     Text("No computer is paired. No chat or voice traffic is sent.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

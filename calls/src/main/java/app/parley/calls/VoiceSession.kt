@@ -1,0 +1,92 @@
+package app.parley.calls
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import java.text.BreakIterator
+import java.util.Locale
+import java.util.UUID
+
+/** Local voice primitives for a future authenticated call. Own on the main thread. */
+class VoiceSession(context: Context, private val onCaption: (String, Boolean) -> Unit, private val onStatus: (String) -> Unit) {
+    private val app = context.applicationContext
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var closed = false
+
+    init {
+        tts = TextToSpeech(app) { status ->
+            if (!closed && status == TextToSpeech.SUCCESS) {
+                val engine = tts
+                val local = engine?.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == Locale.getDefault().language }
+                if (local != null) engine.voice = local else engine?.language = Locale.getDefault()
+                ttsReady = engine != null
+                onStatus(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
+            } else if (!closed) onStatus("Text to speech is unavailable. Check your device voice settings.")
+        }
+    }
+
+    fun listen() {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (closed) return
+        tts?.stop() // Explicit barge-in cancels queued speech.
+        recognizer?.destroy()
+        recognizer = null
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) { onStatus("Speech recognition is unavailable on this device."); return }
+        val offline = SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
+        val listener = object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { onStatus(if (offline) "Listening on device" else "Listening; recognition may use the network") }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { onStatus("Processing speech") }
+            override fun onError(error: Int) { onStatus("Speech recognition stopped. Check microphone permission or try again.") }
+            override fun onResults(results: Bundle?) { onCaption(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty(), true) }
+            override fun onPartialResults(results: Bundle?) { onCaption(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty(), false) }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        }
+        try {
+            recognizer = if (offline) SpeechRecognizer.createOnDeviceSpeechRecognizer(app) else SpeechRecognizer.createSpeechRecognizer(app)
+            recognizer?.setRecognitionListener(listener)
+            recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            })
+        } catch (_: Exception) { recognizer?.destroy(); recognizer = null; onStatus("Could not start recognition. Check microphone permission and retry.") }
+    }
+
+    fun speak(text: String) {
+        check(Looper.myLooper() == Looper.getMainLooper())
+        if (!ttsReady || closed) { onStatus("Text to speech is not ready."); return }
+        recognizer?.cancel()
+        tts?.stop()
+        sentenceChunks(text).forEach { sentence -> tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) }
+    }
+    fun mute() { recognizer?.cancel(); tts?.stop(); onStatus("Muted") }
+    fun close() { closed = true; recognizer?.destroy(); recognizer = null; tts?.stop(); tts?.shutdown(); tts = null }
+}
+
+internal fun sentenceChunks(text: String): List<String> {
+    val input = text.trim()
+    if (input.isEmpty()) return emptyList()
+    val iterator = BreakIterator.getSentenceInstance(Locale.ROOT)
+    iterator.setText(input)
+    val result = mutableListOf<String>()
+    var start = iterator.first()
+    var end = iterator.next()
+    while (end != BreakIterator.DONE) {
+        val sentence = input.substring(start, end).trim()
+        // Android TTS rejects long utterances; use conservative chunks.
+        if (sentence.isNotEmpty()) sentence.chunked(1000).forEach { result.add(it) }
+        start = end
+        end = iterator.next()
+    }
+    return result
+}
