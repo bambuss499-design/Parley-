@@ -21,7 +21,7 @@ jobs:
       - name: Install Android SDK
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.13113456'
       - uses: actions/cache@v5
         with:
           path: |
@@ -29,6 +29,15 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ runner.os }}-calls-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
           restore-keys: ${{ runner.os }}-calls-gradle-
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Build Android crypto library
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.13113456
+        run: |
+          cargo install cargo-ndk --version 3.5.4 --locked
+          cargo ndk -t arm64-v8a -o "$GITHUB_WORKSPACE/calls/src/main/jniLibs" build --release --manifest-path calls-crypto/Cargo.toml
       - name: Test and build companion
         run: |
           chmod +x gradlew

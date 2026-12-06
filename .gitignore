@@ -16,3 +16,6 @@ third_party/
 *.keystore
 
 /calls/build/
+
+/calls-crypto/target/
+/calls/src/main/jniLibs/

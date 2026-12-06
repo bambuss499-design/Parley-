@@ -197,3 +197,6 @@ mod tests {
         assert_eq!(sender.decrypt(&receiver.encrypt(b"reply").unwrap()).unwrap(), b"reply");
     }
 }
+
+#[cfg(target_os = "android")]
+mod android;
