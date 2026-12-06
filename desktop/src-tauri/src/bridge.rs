@@ -269,7 +269,7 @@ async fn write_http_response(
          Content-Type: application/json; charset=utf-8\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
-         Access-Control-Allow-Headers: Content-Type, X-Luai-Bridge\r\n\
+         Access-Control-Allow-Headers: Content-Type, X-Parley-Bridge\r\n\
          Access-Control-Allow-Private-Network: true\r\n\
          Content-Length: {}\r\n\
          Connection: close\r\n\r\n{}",

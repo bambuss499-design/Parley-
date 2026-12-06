@@ -305,7 +305,7 @@ export function MessageBubble({
           <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
           {isStreaming && (
             <span
-              className="px-2 py-0.5 rounded-full text-[10px] font-medium animate-pulse"
+              className="px-2 py-0.5 rounded-full text-[10px] font-medium"
               style={{
                 background: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
@@ -324,18 +324,21 @@ export function MessageBubble({
               }}
             >
               {message.tokensPerSec.toFixed(1)} tok/s
-              {message.tokenCount ? ` · ${message.tokenCount} tok` : ''}
+              {message.tokenCount ? `, ${message.tokenCount} tok` : ''}
             </span>
           )}
         </div>
 
         {/* Collapsible Tool Execution Badges (Single-Folder & Web Access) */}
         {message.toolEvents && message.toolEvents.length > 0 && (
-          <div className="space-y-1.5">
-            {message.toolEvents.map((ev) => (
-              <ToolActivityCard key={ev.id} record={ev} />
-            ))}
-          </div>
+          <details className="work-disclosure">
+            <summary>Worked on {message.toolEvents.length} {message.toolEvents.length === 1 ? 'action' : 'actions'}</summary>
+            <div className="space-y-1.5 mt-2">
+              {message.toolEvents.map((ev) => (
+                <ToolActivityCard key={ev.id} record={ev} />
+              ))}
+            </div>
+          </details>
         )}
 
         {/* Collapsible Thinking Card */}
@@ -389,6 +392,10 @@ export function MessageBubble({
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
+                  a({ href, children }) {
+                    if (!href || !/^https?:\/\//i.test(href)) return <span>{children}</span>;
+                    return <a className="citation-chip" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+                  },
                   code({ className, children, ...props }) {
                     const isBlock =
                       Boolean(className) || String(children).includes('\n');
@@ -407,11 +414,7 @@ export function MessageBubble({
               </ReactMarkdown>
             </div>
           ) : isStreaming ? (
-            <div className="flex items-center gap-1.5 py-1">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce [animation-delay:-0.2s]" />
-              <span className="w-2 h-2 rounded-full bg-teal-400 animate-bounce [animation-delay:-0.1s]" />
-              <span className="w-2 h-2 rounded-full bg-sky-400 animate-bounce" />
-            </div>
+            <span role="status" style={{ color: 'var(--fg-2)' }}>Generating…</span>
           ) : null}
         </div>
 

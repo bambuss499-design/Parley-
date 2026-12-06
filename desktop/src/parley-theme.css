@@ -66,3 +66,8 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .text-emerald-300, .text-emerald-400 { color: var(--ok); }
 .text-rose-300, .text-rose-400 { color: var(--bad); }
 .bg-slate-900 { background: var(--surface); color: var(--fg); }
+
+.work-disclosure { max-width: 68ch; color: var(--fg-2); font-size: 12px; }
+.work-disclosure > summary { cursor: pointer; font-weight: 500; }
+.citation-chip { display: inline; border: 1px solid var(--accent-line); border-radius: 999px; padding: 1px 7px; background: var(--accent-soft); color: var(--accent); overflow-wrap: anywhere; text-decoration: none; }
+.citation-chip:hover { text-decoration: underline; }

@@ -5,7 +5,7 @@ function setPill(id, ok, yesText, noText) {
   el.className = `pill ${ok ? "ok" : "warn"}`;
 }
 
-chrome.runtime.sendMessage({ type: "LUAI_POPUP_STATUS" }, (st) => {
+chrome.runtime.sendMessage({ type: "PARLEY_POPUP_STATUS" }, (st) => {
   if (!st) return;
   setPill("desktop-st", st.desktopAlive, "Connected", "Open Parley");
   setPill("tab-st", st.arenaTabOpen, "Open", "Not Open");

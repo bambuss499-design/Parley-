@@ -52,7 +52,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "luai-arena-bridge@luai.local",
+      "id": "parley-arena-bridge@parley.local",
       "strict_min_version": "109.0"
     }
   }

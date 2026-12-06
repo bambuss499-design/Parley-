@@ -1,6 +1,6 @@
 (() => {
-  if (window.__luaiBridgeLoaded) return;
-  window.__luaiBridgeLoaded = true;
+  if (window.__parleyBridgeLoaded) return;
+  window.__parleyBridgeLoaded = true;
 
   let keepalivePort = null;
   let activePromptId = null;
@@ -80,7 +80,7 @@
 
   function connectKeepalive() {
     try {
-      keepalivePort = chrome.runtime.connect({ name: "luai-keepalive" });
+      keepalivePort = chrome.runtime.connect({ name: "parley-keepalive" });
       keepalivePort.onDisconnect.addListener(() => {
         keepalivePort = null;
         setTimeout(connectKeepalive, 2000);
@@ -279,7 +279,7 @@
         const res = await fetch(dataUrls[i]);
         const blob = await res.blob();
         const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
-        dt.items.add(new File([blob], `luai-attach-${i + 1}.${ext}`, { type: blob.type || "image/png" }));
+        dt.items.add(new File([blob], `parley-attach-${i + 1}.${ext}`, { type: blob.type || "image/png" }));
       }
       const pasteEvent = new ClipboardEvent("paste", {
         bubbles: true,
@@ -437,7 +437,7 @@
     const sendError = (errorMsg) => {
       activePromptId = null;
       chrome.runtime.sendMessage({
-        type: "LUAI_PROMPT_COMPLETE",
+        type: "PARLEY_PROMPT_COMPLETE",
         payload: { promptId, content: "", thinking: "", error: errorMsg },
       });
     };
@@ -491,7 +491,7 @@
       );
     }
 
-    // Watch response appear & stream cleanly back to Luai Desktop
+    // Watch response appear & stream cleanly back to Parley Desktop
     const startedAt = Date.now();
     let lastSig = "";
     let stableSince = 0;
@@ -534,7 +534,7 @@
           sawGeneration = true;
 
           chrome.runtime.sendMessage({
-            type: "LUAI_STREAM_UPDATE",
+            type: "PARLEY_STREAM_UPDATE",
             payload: {
               promptId,
               content: parts.content,
@@ -548,7 +548,7 @@
           if (feedbackAppeared || Date.now() - stableSince >= 1450) {
             activePromptId = null;
             chrome.runtime.sendMessage({
-              type: "LUAI_PROMPT_COMPLETE",
+              type: "PARLEY_PROMPT_COMPLETE",
               payload: {
                 promptId,
                 content: latestParts.content,
@@ -568,7 +568,7 @@
 
     activePromptId = null;
     chrome.runtime.sendMessage({
-      type: "LUAI_PROMPT_COMPLETE",
+      type: "PARLEY_PROMPT_COMPLETE",
       payload: {
         promptId,
         content: latestParts.content,
@@ -582,7 +582,7 @@
   setupTaskSuccessObserver();
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg?.type === "LUAI_QUERY_STATUS") {
+    if (msg?.type === "PARLEY_QUERY_STATUS") {
       if (!activePromptId) {
         autoClickTaskSuccessYes(false);
       }
@@ -595,7 +595,7 @@
       return false;
     }
 
-    if (msg?.type === "LUAI_CANCEL_PROMPT") {
+    if (msg?.type === "PARLEY_CANCEL_PROMPT") {
       if (!msg.promptId || msg.promptId === activePromptId) {
         cancelRequested = true;
         activePromptId = null;
@@ -606,7 +606,7 @@
       return false;
     }
 
-    if (msg?.type === "LUAI_SEND_PROMPT" && msg.prompt) {
+    if (msg?.type === "PARLEY_SEND_PROMPT" && msg.prompt) {
       if (activePromptId) {
         sendResponse({ ok: false, error: "Busy" });
         return false;

@@ -21,7 +21,7 @@ async function findArenaTab() {
 async function queryTabStatus(tab) {
   try {
     const resp = await chrome.tabs.sendMessage(tab.id, {
-      type: "LUAI_QUERY_STATUS",
+      type: "PARLEY_QUERY_STATUS",
     });
     return resp || null;
   } catch {
@@ -31,7 +31,7 @@ async function queryTabStatus(tab) {
         files: ["content.js"],
       });
       const resp = await chrome.tabs.sendMessage(tab.id, {
-        type: "LUAI_QUERY_STATUS",
+        type: "PARLEY_QUERY_STATUS",
       });
       return resp || null;
     } catch {
@@ -45,7 +45,7 @@ async function postBridge(path, bodyObj) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Luai-Bridge": "1",
+      "X-Parley-Bridge": "1",
     },
     body: JSON.stringify(bodyObj),
   });
@@ -84,7 +84,7 @@ async function tickBridge() {
       }
       chrome.tabs
         .sendMessage(tab.id, {
-          type: "LUAI_CANCEL_PROMPT",
+          type: "PARLEY_CANCEL_PROMPT",
           promptId: data.cancelPromptId,
         })
         .catch(() => {});
@@ -95,7 +95,7 @@ async function tickBridge() {
       inFlightPromptId = job.promptId;
       chrome.tabs
         .sendMessage(tab.id, {
-          type: "LUAI_SEND_PROMPT",
+          type: "PARLEY_SEND_PROMPT",
           prompt: job,
         })
         .catch(async (err) => {
@@ -109,7 +109,7 @@ async function tickBridge() {
         });
     }
   } catch {
-    // Luai Desktop may be closed; silently retry next tick
+    // Parley Desktop may be closed; silently retry next tick
   }
 }
 
@@ -121,23 +121,23 @@ function ensurePolling() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 1 });
+  chrome.alarms.create("parley-bridge-keepalive", { periodInMinutes: 1 });
   ensurePolling();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  chrome.alarms.create("luai-bridge-keepalive", { periodInMinutes: 1 });
+  chrome.alarms.create("parley-bridge-keepalive", { periodInMinutes: 1 });
   ensurePolling();
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "luai-bridge-keepalive") {
+  if (alarm.name === "parley-bridge-keepalive") {
     ensurePolling();
   }
 });
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === "luai-keepalive") {
+  if (port.name === "parley-keepalive") {
     ensurePolling();
     port.onMessage.addListener((msg) => {
       if (msg?.type === "PING") {
@@ -148,13 +148,13 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === "LUAI_STREAM_UPDATE") {
+  if (msg?.type === "PARLEY_STREAM_UPDATE") {
     postBridge("/bridge/stream", msg.payload).catch(() => {});
     sendResponse({ ok: true });
     return false;
   }
 
-  if (msg?.type === "LUAI_PROMPT_COMPLETE") {
+  if (msg?.type === "PARLEY_PROMPT_COMPLETE") {
     if (inFlightPromptId === msg.payload?.promptId) {
       inFlightPromptId = null;
     }
@@ -163,7 +163,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return false;
   }
 
-  if (msg?.type === "LUAI_POPUP_STATUS") {
+  if (msg?.type === "PARLEY_POPUP_STATUS") {
     (async () => {
       const tab = await findArenaTab();
       const tabStatus = tab ? await queryTabStatus(tab) : null;

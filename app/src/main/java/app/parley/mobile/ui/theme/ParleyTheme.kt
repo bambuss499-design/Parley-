@@ -150,7 +150,22 @@ fun ParleyTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            error = palette.statusError
+            outlineVariant = if (palette.isDark) Color(0xFF1F2638) else Color(0xFFE4E8F0),
+            inverseSurface = palette.textPrimary,
+            inverseOnSurface = palette.glassElevated,
+            inversePrimary = palette.accentPrimary,
+            error = palette.statusError,
+            onError = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            errorContainer = palette.codeBackground,
+            onErrorContainer = palette.statusError,
+            surfaceContainerLowest = palette.glassElevated,
+            surfaceContainerLow = palette.glassElevated,
+            surfaceContainer = palette.glassElevated,
+            surfaceContainerHigh = palette.codeBackground,
+            surfaceContainerHighest = palette.codeBackground,
+            surfaceDim = palette.bgMid,
+            surfaceBright = palette.glassElevated,
+            scrim = Color.Black
         )
     } else {
         lightColorScheme(
@@ -174,7 +189,22 @@ fun ParleyTheme(
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            error = palette.statusError
+            outlineVariant = if (palette.isDark) Color(0xFF1F2638) else Color(0xFFE4E8F0),
+            inverseSurface = palette.textPrimary,
+            inverseOnSurface = palette.glassElevated,
+            inversePrimary = palette.accentPrimary,
+            error = palette.statusError,
+            onError = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            errorContainer = palette.codeBackground,
+            onErrorContainer = palette.statusError,
+            surfaceContainerLowest = palette.glassElevated,
+            surfaceContainerLow = palette.glassElevated,
+            surfaceContainer = palette.glassElevated,
+            surfaceContainerHigh = palette.codeBackground,
+            surfaceContainerHighest = palette.codeBackground,
+            surfaceDim = palette.bgMid,
+            surfaceBright = palette.glassElevated,
+            scrim = Color.Black
         )
     }
 
