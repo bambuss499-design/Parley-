@@ -74,9 +74,9 @@ private fun CallsTheme(content: @Composable () -> Unit) {
     ), content = content)
 }
 
-private enum class Page { Pair, Chats, Chat, Call, Settings }
+private enum class Page { Pair, Chats, Chat, VoiceChat, Call, Settings }
 private data class ChatSummary(val id: String, val title: String)
-private data class ChatLine(val role: String, val text: String, val partial: Boolean, val attachments: Boolean)
+private data class ChatLine(val id: String, val role: String, val text: String, val partial: Boolean, val attachments: Boolean)
 
 @Composable
 private fun CallsApp() {
@@ -96,6 +96,9 @@ private fun CallsApp() {
     var selectedChat by remember { mutableStateOf<ChatSummary?>(null) }
     var chatDraft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var voicePending by remember { mutableStateOf(false) }
+    var voiceWaiting by remember { mutableStateOf(false) }
+    var voiceBaseline by remember { mutableStateOf<String?>(null) }
     var partialChats by remember { mutableStateOf(false) }
     var partialMessages by remember { mutableStateOf(false) }
     var unpairDialog by remember { mutableStateOf(false) }
@@ -119,14 +122,15 @@ private fun CallsApp() {
                     "chat" -> {
                         if (data.optString("id") == selectedChat?.id) {
                             val items = data.getJSONArray("messages")
-                            chatLines = (0 until minOf(items.length(), 40)).map { index -> items.getJSONObject(index).let { ChatLine(it.optString("role"), it.optString("content"), it.optBoolean("partial"), it.optBoolean("hasAttachments")) } }
+                            chatLines = (0 until minOf(items.length(), 40)).map { index -> items.getJSONObject(index).let { ChatLine(it.optString("id"), it.optString("role"), it.optString("content"), it.optBoolean("partial"), it.optBoolean("hasAttachments")) } }
                             partialMessages = data.optBoolean("partial")
                         }
                     }
                     "send_result" -> {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
-                        if (data.optBoolean("ok")) chatDraft = ""
+                        if (data.optBoolean("ok")) { chatDraft = ""; if (voicePending) voiceWaiting = true }
+                        voicePending = false
                     }
                     "error" -> pairNotice = data.optString("message", "Could not load chats.")
                 }
@@ -140,7 +144,7 @@ private fun CallsApp() {
     DisposableEffect(client) { onDispose { client.cancel() } }
     LaunchedEffect(connected) { if (connected && !client.requestChats()) pairNotice = "Could not request chats." }
     LaunchedEffect(page, selectedChat?.id, connected, sending) {
-        if (page == Page.Chat && connected && !sending) {
+        if ((page == Page.Chat || page == Page.VoiceChat) && connected && !sending) {
             while (true) {
                 kotlinx.coroutines.delay(5_000)
                 selectedChat?.let { client.requestChat(it.id) }
@@ -219,6 +223,7 @@ private fun CallsApp() {
                             if (line.partial || line.attachments) Text(if (line.partial && line.attachments) "Text shortened; attachments omitted." else if (line.partial) "Text shortened." else "Attachments omitted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    OutlinedButton(onClick = { voiceWaiting = false; page = Page.VoiceChat }, enabled = connected && !sending) { Text("Voice conversation") }
                     OutlinedTextField(value = chatDraft, onValueChange = { chatDraft = it }, label = { Text("Message") }, enabled = connected && !sending, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
@@ -231,6 +236,20 @@ private fun CallsApp() {
                     if (pairNotice.isNotEmpty()) Text(pairNotice, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = { page = Page.Chats }, enabled = !sending) { Text("Back to chats") }
                 }
+                Page.VoiceChat -> VoiceConversation(
+                    connected = connected, sending = sending, waiting = voiceWaiting,
+                    latestAnswer = chatLines.lastOrNull { it.role == "assistant" }, baseline = voiceBaseline,
+                    notice = pairNotice,
+                    onSubmit = { text ->
+                        val target = selectedChat
+                        if (target != null && client.sendMessage(target.id, text)) {
+                            voiceBaseline = chatLines.lastOrNull { it.role == "assistant" }?.id
+                            voicePending = true; voiceWaiting = false; sending = true; pairNotice = "Sending transcript to your computer…"
+                        } else pairNotice = "Could not send the transcript. Check your connection and try again."
+                    },
+                    onAnswerSpoken = { voiceWaiting = false },
+                    onEnd = { voiceWaiting = false; page = Page.Chat }
+                )
                 Page.Call -> VoiceCheck(onEnd = { page = Page.Settings })
                 Page.Settings -> {
                     Text("Settings", style = MaterialTheme.typography.headlineMedium)
@@ -293,5 +312,50 @@ private fun VoiceCheck(onEnd: () -> Unit) {
         OutlinedButton(onClick = { voice?.mute() }) { Text("Mute") }
         OutlinedButton(onClick = { voice?.speak(caption) }, enabled = caption.isNotBlank()) { Text("Read caption") }
         Button(onClick = onEnd) { Text("End") }
+    }
+}
+
+/** Foreground push-to-talk chat, not an Android phone call or background service. */
+@Composable
+private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boolean, latestAnswer: ChatLine?, baseline: String?, notice: String, onSubmit: (String) -> Unit, onAnswerSpoken: () -> Unit, onEnd: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var caption by remember { mutableStateOf("") }
+    var finalCaption by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Tap Speak to dictate a message.") }
+    var voice by remember { mutableStateOf<VoiceSession?>(null) }
+    DisposableEffect(context) {
+        val session = VoiceSession(context, { text, final -> caption = text; finalCaption = final }, { status = it })
+        voice = session
+        onDispose { session.close(); voice = null }
+    }
+    LaunchedEffect(waiting, latestAnswer?.id, voice) {
+        if (waiting && latestAnswer != null && latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null) {
+            voice?.speak(latestAnswer.text)
+            onAnswerSpoken()
+        }
+    }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice?.listen() else status = "Microphone permission is required."
+    }
+    Text("Voice conversation", style = MaterialTheme.typography.headlineMedium)
+    Text("Keep this screen open and the same chat open on your computer. Speech recognition or the selected voice may use a network. Long responses are shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(112.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape).clickable(enabled = connected && !sending) {
+                finalCaption = false
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
+                else microphone.launch(Manifest.permission.RECORD_AUDIO)
+            }.semantics { contentDescription = "Speak or interrupt playback" }, contentAlignment = Alignment.Center) {
+            Text("Speak", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if (caption.isBlank()) "Your transcript appears here." else caption, style = MaterialTheme.typography.bodyLarge)
+    if (waiting) Text("Waiting for the computer’s answer…")
+    if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { onSubmit(caption.trim()); finalCaption = false }, enabled = connected && !sending && !waiting && finalCaption && caption.isNotBlank()) { Text("Send transcript") }
+        OutlinedButton(onClick = { voice?.mute() }) { Text("Mute") }
+        OutlinedButton(onClick = onEnd, enabled = !sending) { Text("End") }
     }
 }

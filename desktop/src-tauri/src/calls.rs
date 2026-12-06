@@ -320,7 +320,7 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
                         let count = messages.len();
                         let mut entries: Vec<_> = messages.into_iter().rev().take(40).map(|message| {
                             let partial = message.content.chars().count() > 768;
-                            serde_json::json!({"role":message.role, "content":message.content.chars().take(768).collect::<String>(), "createdAt":message.created_at, "partial":partial, "hasAttachments":!message.images.is_empty()})
+                            serde_json::json!({"id":message.id, "role":message.role, "content":message.content.chars().take(768).collect::<String>(), "createdAt":message.created_at, "partial":partial, "hasAttachments":!message.images.is_empty()})
                         }).collect();
                         entries.reverse();
                         serde_json::json!({"type":"chat", "id":id, "messages":entries, "partial":count > 40})
