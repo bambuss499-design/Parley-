@@ -202,6 +202,18 @@ mod tests {
     }
 
     #[test]
+    fn one_character_chunks_do_not_replay_commands() {
+        let text = "```text\nparley_file_delete path=x\n```\nparley_file_create path=note <<<\nΓειά\n>>>\n";
+        let mut parser = Watchdog::default();
+        let mut found = Vec::new();
+        for ch in text.chars() { found.extend(parser.feed(&ch.to_string())); }
+        found.extend(parser.finish());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "parley_file_create");
+        assert_eq!(found[0].body.as_deref(), Some("Γειά\n"));
+    }
+
+    #[test]
     fn streamed_code_fences_and_command_splits_are_isolated() {
         let text = "Before\n```text\nparley_file_delete path=secret.txt\n```\nparley_file_read path=\"Γειά.txt\"\n";
         for split in text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())) {
