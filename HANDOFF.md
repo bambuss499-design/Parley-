@@ -268,3 +268,5 @@ Windows snapshot and mutation preflight now also rejects metadata carrying `FILE
 The local native stream now stops with an actionable error as soon as the shared action budget is exhausted instead of producing repeated blocked results and further follow-up rounds.
 Both text-command providers now terminate with an actionable error if another batch is requested after the shared forty-action budget is exhausted, preventing redundant follow-up loops.
 Both workspace drawer close buttons now have accessible names; interactive draft-close behavior still needs runtime verification.
+
+The last limited CI status query returned no in-progress or failed runs among its newest results; it did not establish any successful native build for these revisions. The latest Windows hard-link/reparse checks are uncompiled and must be verified by CI plus Windows filesystem tests. Frontend production build and extension checks still pass; no release has been published. Next: get a current native CI result and fix it before attempting conflict-aware undo or release assembly.
