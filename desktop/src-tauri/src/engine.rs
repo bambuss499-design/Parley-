@@ -175,7 +175,7 @@ fn may_parse_raw_tool_fallback(content: &str) -> bool {
         line.contains("```") || line.contains("~~~") || line.starts_with('>')
             || line.starts_with('\"') || line.starts_with('\'') || line.starts_with('“')
             || lower.contains("<blockquote") || lower.contains("<tool_result") || lower.contains("<tool_response")
-            || lower.contains("<think") || lower.contains("<analysis") || lower.contains("<reasoning")
+            || lower.contains("<think") || lower.contains("<analysis") || lower.contains("<reasoning") || lower.contains("<quote")
     })
 }
 

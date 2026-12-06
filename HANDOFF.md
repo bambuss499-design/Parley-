@@ -252,3 +252,4 @@ Added Unix-only tests for private snapshot directory modes and refusal of a syml
 Snapshot inspection UI and README explicitly state that backups are not encrypted; they can contain sensitive file contents and have no automatic expiry.
 Manual editor content is now validated before creating a snapshot, so invalid binary or oversized edits do not consume backup quota.
 Added boundary coverage for editor content validation at 2 MiB and rejection of NUL-containing content.
+Recognizable XML-like `quote`/`quoted` blocks are now treated as untrusted data by the watchdog, user-paste guard and native raw fallback. Other quotation formats and transformed instructions remain a provenance limitation.

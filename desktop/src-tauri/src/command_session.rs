@@ -31,7 +31,7 @@ impl CommandSession {
             let lower = line.to_ascii_lowercase();
             line.contains("```") || line.contains("~~~") || line.starts_with('>')
                 || line.starts_with('"') || line.starts_with('\'') || line.starts_with('“')
-                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response", "<think", "<analysis", "<reasoning"].iter().any(|tag| lower.contains(*tag))
+                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response", "<think", "<analysis", "<reasoning", "<quote", "<quoted"].iter().any(|tag| lower.contains(*tag))
         }) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
