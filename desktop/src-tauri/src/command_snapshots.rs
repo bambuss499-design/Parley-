@@ -80,6 +80,19 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn dangling_links_are_not_treated_as_absent_targets() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-dangling-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        symlink("missing", root.join("link")).unwrap();
+        assert!(before_mutation(&root, &base.join("snapshots"), "write_file", &json!({"path":"link"})).is_err());
+        assert!(!root.join("missing").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn missing_parent_directories_are_not_created() {
         let base = std::env::temp_dir().join(format!("parley-parents-{}", uuid::Uuid::new_v4()));
