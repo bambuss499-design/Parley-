@@ -213,6 +213,18 @@ fn dispatch_native_workspace_tool(root: &Path, read_only: bool, snapshots: Optio
 mod native_snapshot_tests {
     use super::*;
     #[test]
+    fn native_recursive_delete_is_blocked_without_recursive_snapshot() {
+        let base = std::env::temp_dir().join(format!("parley-native-dir-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(root.join("folder")).unwrap();
+        std::fs::write(root.join("folder/note"), "keep").unwrap();
+        let record = dispatch_native_workspace_tool(&root, false, Some(&base.join("snapshots")), "one", "delete_entry", &json!({"path":"folder"}));
+        assert!(!record.ok);
+        assert_eq!(std::fs::read_to_string(root.join("folder/note")).unwrap(), "keep");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn native_writes_require_a_snapshot_and_preserve_original() {
         let base = std::env::temp_dir().join(format!("parley-native-snapshot-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");

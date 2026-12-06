@@ -194,3 +194,4 @@ The native snapshot guard also covers an explicitly named `create_file` call, ev
 Snapshot coverage guidance now reflects native workspace preflight, while noting that native tool provenance remains separate and manual recursive folder deletion is not covered.
 Added a native write test covering unavailable snapshots, read-only mode, and preservation of original bytes before overwrite. It is pending native CI.
 Native overwrites now retain their actual `write_file` operation name in snapshot manifests rather than being mislabeled as creates; the native snapshot test checks the manifest.
+Added a native-tool test that recursive directory deletion is blocked rather than performed without a recursive snapshot.
