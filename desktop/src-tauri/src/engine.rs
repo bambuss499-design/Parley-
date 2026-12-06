@@ -90,7 +90,10 @@ pub(crate) fn dispatch_commands(
 ) -> Vec<Value> {
     let mut results = Vec::new();
     for command in commands.iter().take(10) {
-        let record = session.dispatch(command, root, read_only, snapshots);
+        let mut record = session.dispatch(command, root, read_only, snapshots);
+        if record.output_preview.chars().count() > 600 {
+            record.output_preview = record.output_preview.chars().take(600).collect::<String>() + "…";
+        }
         if record.ok && matches!(record.tool_name.as_str(), "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir") {
             let _ = app.emit("workspace-changed", true);
         }
