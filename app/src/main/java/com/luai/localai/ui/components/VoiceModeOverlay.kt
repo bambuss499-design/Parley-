@@ -1,11 +1,6 @@
 package com.luai.localai.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -45,12 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -73,25 +63,6 @@ fun VoiceModeOverlay(
     onClose: () -> Unit
 ) {
     val palette = LocalLuaiPalette.current
-    val infinite = rememberInfiniteTransition(label = "voice_orb")
-    val rotation by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb_rotation"
-    )
-    val idleBreath by infinite.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "orb_breath"
-    )
     val smoothedRms by animateFloatAsState(
         targetValue = voiceState.rmsLevel,
         animationSpec = tween(durationMillis = 90),
@@ -101,15 +72,7 @@ fun VoiceModeOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        palette.bgTop.copy(alpha = 0.96f),
-                        palette.bgMid.copy(alpha = 0.97f),
-                        palette.bgBottom.copy(alpha = 0.98f)
-                    )
-                )
-            )
+            .background(palette.bgMid)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp)
@@ -132,16 +95,15 @@ fun VoiceModeOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(personality.emoji, fontSize = 16.sp)
                     Column {
                         Text(
-                            text = "${personality.name} · Voice",
+                            text = "${personality.name} voice",
                             color = palette.textPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = if (voiceState.isOfflineRecognizer) "100% On-Device STT + TTS" else "Local Voice Mode",
+                            text = if (voiceState.isOfflineRecognizer) "On-device speech" else "Voice mode",
                             color = palette.textSecondary,
                             fontSize = 11.sp
                         )
@@ -168,7 +130,7 @@ fun VoiceModeOverlay(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = if (autoContinue) "Loop On" else "Loop Off",
+                                text = if (autoContinue) "Loop on" else "Loop off",
                                 color = if (autoContinue) palette.accentPrimary else palette.textSecondary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -210,68 +172,10 @@ fun VoiceModeOverlay(
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val baseRadius = size.minDimension * 0.30f
-                        val scaleFactor = when (voiceState.orbState) {
-                            VoiceOrbState.LISTENING -> 1.0f + smoothedRms * 0.24f
-                            VoiceOrbState.SPEAKING -> 1.03f + (idleBreath - 0.96f) * 1.4f
-                            VoiceOrbState.THINKING -> 0.95f + (idleBreath - 0.96f) * 1.1f
-                            else -> idleBreath
-                        }
-                        val orbR = baseRadius * scaleFactor
+                        val ringRadius = baseRadius * (1.12f + smoothedRms.coerceIn(0f, 1f) * 0.20f)
+                        drawCircle(color = palette.accentPrimary.copy(alpha = 0.18f), center = center, radius = ringRadius)
+                        drawCircle(color = palette.accentPrimary, center = center, radius = baseRadius)
 
-                        // Outer Pride aura bloom
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.prideGradient.first().copy(alpha = 0.32f),
-                                    palette.prideGradient[palette.prideGradient.size / 2].copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = center,
-                                radius = orbR * 1.68f
-                            ),
-                            center = center,
-                            radius = orbR * 1.68f
-                        )
-
-                        // Rotating Pride prism ring
-                        rotate(degrees = rotation, pivot = center) {
-                            drawCircle(
-                                brush = Brush.sweepGradient(
-                                    colors = palette.prideGradient + palette.prideGradient.first(),
-                                    center = center
-                                ),
-                                radius = orbR * 1.14f,
-                                center = center,
-                                style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-
-                        // Core Frutiger Aero glossy liquid sphere
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.95f),
-                                    palette.accentSecondary.copy(alpha = 0.88f),
-                                    palette.accentPrimary.copy(alpha = 0.95f)
-                                ),
-                                center = Offset(center.x - orbR * 0.26f, center.y - orbR * 0.30f),
-                                radius = orbR * 1.38f
-                            ),
-                            center = center,
-                            radius = orbR
-                        )
-
-                        // Specular glass crescent reflection on top half
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.78f),
-                                    Color.White.copy(alpha = 0.05f)
-                                )
-                            ),
-                            topLeft = Offset(center.x - orbR * 0.62f, center.y - orbR * 0.84f),
-                            size = Size(orbR * 1.24f, orbR * 0.66f)
-                        )
                     }
 
                     Icon(
@@ -281,7 +185,7 @@ fun VoiceModeOverlay(
                             else -> Icons.Rounded.Mic
                         },
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (palette.isDark) Color(0xFF0B1022) else Color.White,
                         modifier = Modifier.size(38.dp)
                     )
                 }
