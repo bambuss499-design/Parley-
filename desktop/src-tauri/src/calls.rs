@@ -76,6 +76,7 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     let id = uuid::Uuid::new_v4().to_string();
     let view = InvitationView { id: id.clone(), code: invite.code().map_err(str::to_string)?.to_string(), room: room_hex.clone(), lan_url: format!("ws://{ip}:47822"), expires_in_seconds: invite.remaining_seconds() };
     let manager = state.calls.clone();
+    let db = state.db.clone();
     let (cancel, mut cancelled) = watch::channel(false);
     {
         let mut inner = manager.inner.lock().map_err(|_| "Could not start pairing.")?;
@@ -135,10 +136,15 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                         _ => Err("Pairing was cancelled.".into()),
                     };
                     match saved {
-                        Ok(()) => event(&app, &id, "paired", "Pairing keys saved. Chat sync and reconnect are not available yet.", None),
-                        Err(_) => event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None),
+                        Ok(()) => {
+                            event(&app, &id, "paired", "Paired. Recent chats are available read-only while connected; reconnect is not available yet.", None);
+                            serve_read_only(connection, db.clone(), &mut cancelled).await;
+                        }
+                        Err(_) => {
+                            event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None);
+                            connection.close().await;
+                        }
                     }
-                    connection.close().await;
                     break;
                 }
                 Err(_) => { event(&app, &id, "error", "The phone did not approve pairing.", None); break; }
@@ -147,6 +153,52 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
         manager.complete_if_current(&id);
     });
     Ok(view)
+}
+
+// A paired phone may request bounded, text-only snapshots. Mutations, model
+// prompts, tool results, reasoning and attachments are deliberately omitted.
+async fn serve_read_only<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(
+    mut connection: parley_calls_transport::SecureConnection<S>, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>,
+) {
+    loop {
+        let request = tokio::select! { _ = cancelled.changed() => break, result = connection.receive() => result };
+        let Ok(mut bytes) = request else { break };
+        let value: Option<serde_json::Value> = serde_json::from_slice(&bytes).ok();
+        zeroize::Zeroize::zeroize(&mut bytes);
+        let response = match value.as_ref().and_then(|v| v.get("type")).and_then(|v| v.as_str()) {
+            Some("list_chats") => match db.list_conversations() {
+                Ok(chats) => {
+                    let partial = chats.len() > 100;
+                    let entries: Vec<_> = chats.into_iter().take(100).map(|chat| serde_json::json!({
+                        "id": chat.id, "title": chat.title.chars().take(128).collect::<String>(), "updatedAt": chat.updated_at
+                    })).collect();
+                    serde_json::json!({"type":"chats", "chats":entries, "partial":partial})
+                }
+                Err(_) => serde_json::json!({"type":"error", "message":"Could not load chats on the computer."}),
+            },
+            Some("get_chat") => {
+                let id = value.as_ref().and_then(|v| v.get("id")).and_then(|v| v.as_str()).filter(|id| !id.is_empty() && id.len() <= 128);
+                match id.and_then(|id| db.list_messages(id).ok().map(|messages| (id, messages))) {
+                    Some((id, messages)) => {
+                        let count = messages.len();
+                        let mut entries: Vec<_> = messages.into_iter().rev().take(40).map(|message| {
+                            let partial = message.content.chars().count() > 768;
+                            serde_json::json!({"role":message.role, "content":message.content.chars().take(768).collect::<String>(), "createdAt":message.created_at, "partial":partial, "hasAttachments":!message.images.is_empty()})
+                        }).collect();
+                        entries.reverse();
+                        serde_json::json!({"type":"chat", "id":id, "messages":entries, "partial":count > 40})
+                    }
+                    None => serde_json::json!({"type":"error", "message":"Could not load that chat on the computer."}),
+                }
+            }
+            _ => serde_json::json!({"type":"error", "message":"Unsupported request."}),
+        };
+        let mut encoded = match serde_json::to_vec(&response) { Ok(value) => value, Err(_) => break };
+        let sent = connection.send(&encoded).await;
+        zeroize::Zeroize::zeroize(&mut encoded);
+        if sent.is_err() { break; }
+    }
+    connection.close().await;
 }
 
 #[tauri::command]
