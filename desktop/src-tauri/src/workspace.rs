@@ -273,8 +273,8 @@ pub fn read_file_slice(
     if !target.exists() {
         return Err(format!("File not found: {clean_rel}"));
     }
-    if target.is_dir() {
-        return Err(format!("'{clean_rel}' is a folder; use list_dir instead"));
+    if !target.is_file() {
+        return Err(format!("'{clean_rel}' is not a regular file; use list_dir for folders."));
     }
 
     use std::io::Read;
@@ -321,6 +321,7 @@ pub fn read_editor_file(root: &Path, rel_path: &str) -> Result<String, String> {
     use std::io::Read;
     let root = validate_chosen_root(root)?;
     let (target, clean) = resolve_in_workspace(&root, rel_path, false)?;
+    if !target.is_file() { return Err(format!("'{clean}' is not a regular file.")); }
     let file = fs::File::open(&target).map_err(|e| format!("Could not open '{clean}': {e}"))?;
     let mut bytes = Vec::new();
     file.take(2 * 1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|e| format!("Could not read '{clean}': {e}"))?;
@@ -505,6 +506,7 @@ pub fn search_in_workspace(
             continue;
         };
         use std::io::Read;
+        if !abs.is_file() { continue; }
         let Ok(file) = fs::File::open(&abs) else { continue };
         let mut bytes = Vec::new();
         if file.take(512 * 1024 + 1).read_to_end(&mut bytes).is_err() || bytes.len() > 512 * 1024 { continue; }
