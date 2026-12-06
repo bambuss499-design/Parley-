@@ -4,6 +4,28 @@ use serde_json::{json, Value};
 use crate::workspace::{resolve_in_workspace, validate_chosen_root};
 
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_SNAPSHOT_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_SNAPSHOT_ENTRIES: usize = 1_000;
+
+fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<(), String> {
+    let mut total = incoming;
+    let entries = fs::read_dir(base).map_err(|_| "Could not inspect snapshot storage.")?;
+    for (index, entry) in entries.enumerate() {
+        if index >= MAX_SNAPSHOT_ENTRIES { return Err("Snapshot storage has reached its entry limit. Review saved snapshots before continuing.".into()); }
+        let entry = entry.map_err(|_| "Could not inspect snapshot storage.")?;
+        let metadata = fs::symlink_metadata(entry.path()).map_err(|_| "Could not inspect snapshot storage.")?;
+        if !metadata.is_dir() { return Err("Snapshot storage contains an unexpected entry. Review it before continuing.".into()); }
+        let original = entry.path().join("original");
+        match fs::symlink_metadata(original) {
+            Ok(metadata) if metadata.is_file() => total = total.saturating_add(metadata.len()),
+            Ok(_) => return Err("Snapshot storage contains an unexpected backup. Review it before continuing.".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(_) => return Err("Could not inspect snapshot storage.".into()),
+        }
+    }
+    if total > MAX_SNAPSHOT_TOTAL_BYTES { return Err("Snapshot storage has reached its size limit. Review saved snapshots before continuing.".into()); }
+    Ok(())
+}
 
 /// Save original files outside the granted workspace before modifying them.
 /// Directories and existing move destinations are rejected until recursive undo exists.
@@ -45,10 +67,12 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
         return Err("Only existing files can be changed by this command.".into());
     }
-    if source.is_file() {
+    let size = if source.is_file() {
         let size = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?.len();
         if size > MAX_SNAPSHOT_BYTES { return Err("The file is too large to snapshot; no changes were made.".into()); }
-    }
+        size
+    } else { 0 };
+    check_snapshot_capacity(&base, size)?;
     let directory = base.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
     if source.is_file() {

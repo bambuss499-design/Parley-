@@ -228,3 +228,4 @@ Native tool calls on the final provider round are now blocked with an actionable
 Manual file creation now also records a preflight manifest outside the workspace; existing files remain protected by the non-replacing creator. Manual folder creation/deletion is not snapshotted, and these preflight records do not by themselves prove success.
 Workspace messaging and README distinguish AI file changes from reads and document the manual-file snapshot coverage precisely.
 Snapshot guidance now warns that backups may contain sensitive contents and have no automatic retention policy. No snapshots are deleted automatically.
+Snapshot preflight now refuses new snapshots when storage exceeds 2 GiB of original-file backups or 1,000 existing entries, and never deletes old backups automatically. The check is not a cross-process reservation, so simultaneous operations can exceed it; metadata overhead is not included. Users must inspect/manage backups manually when full.
