@@ -155,3 +155,63 @@ mod tests {
         assert!(parser.feed("\nparley_read path=x\n").is_empty());
     }
 }
+
+/// Translate recognized file commands to the existing workspace tool interface.
+/// Translation alone has no side effects; callers must enforce provenance, snapshots,
+/// round limits and the user's chosen workspace before dispatching the result.
+pub fn workspace_call(command: &Command) -> Result<(&'static str, serde_json::Value), String> {
+    use serde_json::{json, Map, Value};
+    let (tool, required, optional, body_key): (&str, &[&str], &[&str], Option<&str>) = match command.name.as_str() {
+        "parley_file_list" => ("list_dir", &["path"], &["recursive"], None),
+        "parley_file_read" => ("read_file", &["path"], &["start_line", "limit"], None),
+        "parley_file_search" => ("search_files", &["query"], &["path"], None),
+        "parley_file_create" => ("write_file", &["path"], &[], Some("content")),
+        "parley_file_edit" => ("edit_file", &["path", "old_text"], &[], Some("new_text")),
+        "parley_file_move" => ("move_entry", &["from_path", "to_path"], &[], None),
+        "parley_file_delete" => ("delete_entry", &["path"], &[], None),
+        "parley_mkdir" => ("create_dir", &["path"], &[], None),
+        _ => return Err("Unknown command.".into()),
+    };
+    if command.args.keys().any(|key| !required.contains(&key.as_str()) && !optional.contains(&key.as_str())) {
+        return Err("Command contains an unknown argument.".into());
+    }
+    if required.iter().any(|key| command.args.get(*key).map_or(true, |value| value.is_empty())) {
+        return Err("Command is missing a required argument.".into());
+    }
+    let mut args = Map::new();
+    for (key, value) in &command.args {
+        let value = match key.as_str() {
+            "recursive" => match value.as_str() { "true" => json!(true), "false" => json!(false), _ => return Err("recursive must be true or false.".into()) },
+            "start_line" | "limit" => json!(value.parse::<u32>().map_err(|_| "Line limits must be non-negative integers.")?),
+            _ => json!(value),
+        };
+        args.insert(key.clone(), value);
+    }
+    match (body_key, &command.body) {
+        (Some(key), Some(body)) => { args.insert(key.to_owned(), json!(body)); },
+        (Some(_), None) => return Err("Command requires a multiline body.".into()),
+        (None, Some(_)) => return Err("This command does not accept a multiline body.".into()),
+        (None, None) => {}
+    }
+    Ok((tool, Value::Object(args)))
+}
+
+#[cfg(test)]
+mod mapping_tests {
+    use super::*;
+
+    #[test]
+    fn maps_workspace_commands_and_rejects_extra_arguments() {
+        let mut parser = Watchdog::default();
+        let commands = parser.feed("parley_file_create path=\"hello world.txt\" <<<\nhello\n>>>\nparley_file_list path=. recursive=true\n");
+        let (tool, args) = workspace_call(&commands[0]).unwrap();
+        assert_eq!(tool, "write_file");
+        assert_eq!(args["path"], "hello world.txt");
+        assert_eq!(args["content"], "hello\n");
+        let (tool, args) = workspace_call(&commands[1]).unwrap();
+        assert_eq!(tool, "list_dir");
+        assert_eq!(args["recursive"], true);
+        let command = parser.feed("parley_file_read path=x extra=y\n").remove(0);
+        assert!(workspace_call(&command).is_err());
+    }
+}
