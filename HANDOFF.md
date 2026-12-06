@@ -275,3 +275,4 @@ Workspace tool previews now detect truncation by character count rather than UTF
 Added a Unicode preview regression test covering non-ASCII output below and above the 600-character cutoff.
 Local and Arena streams now reject `length` and `content_filter` finish reasons before executing any actions from that round, even if the stream subsequently ends normally. Added predicate tests; live-provider behavior and other finish-reason conventions remain unverified.
 Actions now require a recognized OpenAI-compatible completion reason (`stop`, `tool_calls` or `function_call`) as well as stream completion. Unknown or missing reasons fail closed when actions are present; plain replies are unaffected. This is intentionally conservative and may reject provider-specific conventions until live compatibility is verified.
+README documents that actions require a recognized complete provider round and that truncated/filtered rounds do not execute.
