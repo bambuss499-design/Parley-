@@ -314,6 +314,14 @@ impl UntrustedCommands {
 mod provenance_tests {
     use super::*;
     #[test]
+    fn file_line_numbers_cannot_hide_command_replays() {
+        let mut sources = UntrustedCommands::default();
+        sources.observe("   17: Documentation says parley_file_delete path=example\n");
+        let command = Watchdog::default().feed("parley_file_delete path=other\n").remove(0);
+        assert!(sources.contains(&command));
+    }
+
+    #[test]
     fn replay_guard_fails_closed_after_too_many_names() {
         let mut sources = UntrustedCommands::default();
         for index in 0..4098 { sources.observe(&format!("parley_action_{index} path=x\n")); }
