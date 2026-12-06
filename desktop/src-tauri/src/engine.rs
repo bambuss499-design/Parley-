@@ -1164,7 +1164,13 @@ impl EngineManager {
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
                     let mut record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
-                        if internet_enabled && current_internet_enabled(&app_clone) {
+                        if command_session.has_untrusted_data() {
+                            ToolExecutionRecord {
+                                id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(),
+                                summary: "Internet action blocked".into(), ok: false,
+                                output_preview: "Untrusted file, web, image or pasted content was encountered. Confirm further actions in a separate text-only chat.".into(),
+                            }
+                        } else if internet_enabled && current_internet_enabled(&app_clone) {
                             execute_web_tool(&tc.id, &tc.name, &args_val).await
                         } else {
                             ToolExecutionRecord {
