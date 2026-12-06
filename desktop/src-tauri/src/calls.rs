@@ -1,0 +1,164 @@
+//! Opt-in, LAN-only pairing prototype. Chat sync and reconnect are not yet wired.
+use std::{net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use parley_calls_crypto::Invitation;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+use tokio::{net::TcpListener, sync::{oneshot, watch}, time::timeout};
+use tokio_tungstenite::{accept_hdr_async_with_config, tungstenite::{handshake::server::{ErrorResponse, Request, Response}, http::StatusCode, protocol::WebSocketConfig}};
+use zeroize::Zeroizing;
+
+#[derive(Default)]
+pub struct CallsManager { inner: Mutex<Inner> }
+#[derive(Default)]
+struct Inner { active_id: Option<String>, cancel: Option<watch::Sender<bool>>, approval: Option<oneshot::Sender<bool>> }
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PairEvent { invitation_id: String, state: &'static str, message: &'static str, fingerprint: Option<String> }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationView { id: String, code: String, room: String, lan_url: String, expires_in_seconds: u64 }
+
+fn event(app: &AppHandle, id: &str, state: &'static str, message: &'static str, fingerprint: Option<String>) {
+    let _ = app.emit("calls-pairing", PairEvent { invitation_id: id.to_owned(), state, message, fingerprint });
+}
+fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
+
+#[cfg(target_os = "windows")]
+fn credential() -> Result<keyring::Entry, String> {
+    keyring::Entry::new("app.parley.calls", "paired-key").map_err(|_| "Windows secure storage is unavailable.".into())
+}
+#[cfg(target_os = "windows")]
+fn ensure_unpaired() -> Result<(), String> {
+    match credential()?.get_password() {
+        Ok(_) => Err("A computer is already paired. Unpair it first.".into()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Could not check Windows secure storage.".into()),
+    }
+}
+#[cfg(not(target_os = "windows"))]
+fn ensure_unpaired() -> Result<(), String> { Err("Companion pairing is currently supported only on Windows.".into()) }
+#[cfg(target_os = "windows")]
+fn save_key(room: &[u8; 32], secret: &[u8; 32], device: &str) -> Result<(), String> {
+    let encoded = Zeroizing::new(STANDARD.encode(secret));
+    let record = Zeroizing::new(serde_json::json!({"version": 1, "room": hex(room), "device": device, "key": &*encoded}).to_string());
+    credential()?.set_password(&record).map_err(|_| "Could not save the pairing in Windows secure storage.".into())
+}
+#[cfg(not(target_os = "windows"))]
+fn save_key(_room: &[u8; 32], _secret: &[u8; 32], _device: &str) -> Result<(), String> { Err("Secure storage unavailable.".into()) }
+
+impl CallsManager {
+    fn stop(&self) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if let Some(cancel) = inner.cancel.take() { let _ = cancel.send(true); }
+            inner.approval = None;
+            inner.active_id = None;
+        }
+    }
+    fn complete_if_current(&self, id: &str) {
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.active_id.as_deref() == Some(id) { inner.active_id = None; inner.approval = None; inner.cancel = None; }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String) -> Result<InvitationView, String> {
+    ensure_unpaired()?;
+    let ip: Ipv4Addr = lan_address.trim().parse().map_err(|_| "Enter this computer's private IPv4 address.")?;
+    if !(ip.is_private() || ip.is_link_local()) { return Err("Use a private LAN IPv4 address, not a public or loopback address.".into()); }
+    let listener = TcpListener::bind(SocketAddrV4::new(ip, 47822)).await.map_err(|_| "Could not listen on that address. Check the address, firewall, and whether the port is already in use.")?;
+    state.calls.stop();
+    let mut invite = Invitation::new();
+    let room = invite.room();
+    let room_hex = hex(&room);
+    let id = uuid::Uuid::new_v4().to_string();
+    let view = InvitationView { id: id.clone(), code: invite.code().map_err(str::to_string)?.to_string(), room: room_hex.clone(), lan_url: format!("ws://{ip}:47822"), expires_in_seconds: invite.remaining_seconds() };
+    let manager = state.calls.clone();
+    let (cancel, mut cancelled) = watch::channel(false);
+    {
+        let mut inner = manager.inner.lock().map_err(|_| "Could not start pairing.")?;
+        inner.active_id = Some(id.clone()); inner.cancel = Some(cancel);
+    }
+    tauri::async_runtime::spawn(async move {
+        let path = format!("/v1/rooms/{room_hex}");
+        while invite.remaining_seconds() > 0 {
+            let accepted = tokio::select! {
+                _ = cancelled.changed() => break,
+                result = timeout(Duration::from_secs(invite.remaining_seconds()), listener.accept()) => result,
+            };
+            let Ok(Ok((stream, _))) = accepted else { break };
+            let device_slot = Arc::new(Mutex::new(None::<String>));
+            let slot = device_slot.clone();
+            let expected = path.clone();
+            let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
+                let valid = request.uri().path() == expected && request.uri().query().is_none();
+                let device = request.headers().get("X-Parley-Device").and_then(|value| value.to_str().ok()).filter(|value| value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+                if !valid || device.is_none() { return Err(ErrorResponse::builder().status(StatusCode::FORBIDDEN).body(None).expect("valid response")); }
+                if let Ok(mut target) = slot.lock() { *target = device.map(str::to_owned); } else { return Err(ErrorResponse::builder().status(StatusCode::INTERNAL_SERVER_ERROR).body(None).expect("valid response")); }
+                Ok(response)
+            };
+            let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
+            let websocket = tokio::select! {
+                _ = cancelled.changed() => break,
+                result = timeout(Duration::from_secs(10), accept_hdr_async_with_config(stream, callback, Some(config))) => result,
+            };
+            let Ok(Ok(websocket)) = websocket else { continue };
+            let device = match device_slot.lock().ok().and_then(|value| value.clone()) { Some(value) => value, None => continue };
+            let pending = tokio::select! {
+                _ = cancelled.changed() => break,
+                result = parley_calls_transport::pair_desktop(websocket, &mut invite) => result,
+            };
+            let pending = match pending { Ok(value) => value, Err(_) => { event(&app, &id, "waiting", "Pairing failed. Check the code and try again.", None); continue; } };
+            let fingerprint = pending.fingerprint();
+            let (approval_tx, approval_rx) = oneshot::channel();
+            if let Ok(mut inner) = manager.inner.lock() {
+                if inner.active_id.as_deref() != Some(&id) { break; }
+                inner.approval = Some(approval_tx);
+            } else { break; }
+            event(&app, &id, "confirm", "Compare this string on both devices before approving.", Some(fingerprint));
+            let approved = tokio::select! {
+                _ = cancelled.changed() => false,
+                result = timeout(Duration::from_secs(invite.remaining_seconds().min(120)), approval_rx) => matches!(result, Ok(Ok(true))),
+            };
+            if !approved { pending.reject().await; event(&app, &id, "cancelled", "Pairing was not approved.", None); break; }
+            let connection = tokio::select! {
+                _ = cancelled.changed() => break,
+                result = pending.accept() => result,
+            };
+            match connection {
+                Ok(connection) => {
+                    let secret = connection.paired_key().secret_for_secure_storage();
+                    match save_key(&room, &secret, &device) {
+                        Ok(()) => event(&app, &id, "paired", "Pairing keys saved. Chat sync and reconnect are not available yet.", None),
+                        Err(_) => event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None),
+                    }
+                    connection.close().await;
+                    break;
+                }
+                Err(_) => { event(&app, &id, "error", "The phone did not approve pairing.", None); break; }
+            }
+        }
+        manager.complete_if_current(&id);
+    });
+    Ok(view)
+}
+
+#[tauri::command]
+pub fn calls_approve_pairing(state: State<'_, crate::AppState>, invitation_id: String, approved: bool) -> Result<(), String> {
+    let mut inner = state.calls.inner.lock().map_err(|_| "Could not confirm pairing.")?;
+    if inner.active_id.as_deref() != Some(&invitation_id) { return Err("Pairing invitation is no longer active.".into()); }
+    let sender = inner.approval.take().ok_or("Wait for the confirmation string first.")?;
+    sender.send(approved).map_err(|_| "The pairing request has expired.".into())
+}
+#[tauri::command]
+pub fn calls_cancel_pairing(state: State<'_, crate::AppState>) { state.calls.stop(); }
+#[tauri::command]
+pub fn calls_unpair(state: State<'_, crate::AppState>) -> Result<(), String> {
+    state.calls.stop();
+    #[cfg(target_os = "windows")]
+    { match credential()?.delete_credential() { Ok(()) | Err(keyring::Error::NoEntry) => Ok(()), Err(_) => Err("Could not remove the pairing from Windows secure storage.".into()) } }
+    #[cfg(not(target_os = "windows"))]
+    { Err("Windows secure storage is unavailable.".into()) }
+}

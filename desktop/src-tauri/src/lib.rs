@@ -3,6 +3,7 @@ mod command_session;
 mod command_snapshots;
 mod command_watchdog;
 mod bridge;
+mod calls;
 mod db;
 mod downloader;
 mod engine;
@@ -41,6 +42,7 @@ struct AppState {
     downloader: Arc<DownloadManager>,
     engine: Arc<EngineManager>,
     bridge: Arc<ArenaBridge>,
+    calls: Arc<calls::CallsManager>,
     default_model_dir: PathBuf,
 }
 
@@ -803,11 +805,16 @@ pub fn run() {
                 downloader: Arc::new(DownloadManager::default()),
                 engine: Arc::new(EngineManager::default()),
                 bridge,
+                calls: Arc::new(calls::CallsManager::default()),
                 default_model_dir,
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            calls::calls_start_pairing,
+            calls::calls_approve_pairing,
+            calls::calls_cancel_pairing,
+            calls::calls_unpair,
             arena_api::arena_save_api_key,
             arena_api::arena_delete_api_key,
             arena_api::arena_list_api_models,
