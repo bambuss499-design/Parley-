@@ -109,7 +109,6 @@ export function ChatView({
   onChangePersonality,
   localModels,
   engineStatus,
-  hardware,
   settings,
   bridgeStatus,
   onUpdateSettings,
