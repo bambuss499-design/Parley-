@@ -193,21 +193,3 @@ jobs:
             dist-win/Parley-Desktop-v1.0.0-x64-Portable.zip
             dist-win/Parley-Bridge.zip
           retention-days: 30
-
-      - name: Publish Windows GitHub Prerelease
-        if: github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
-          $tag = "win-v1.0.0-b$env:GITHUB_RUN_NUMBER-$shortSha"
-          gh release create $tag `
-            dist-win/Parley-Desktop-v1.0.0-x64-Setup.exe `
-            dist-win/Parley-Desktop-v1.0.0-x64-Portable.zip `
-            dist-win/Parley-Bridge.zip `
-            --target "$env:GITHUB_SHA" `
-            --title "Parley Windows Desktop v1.0.0 ($tag)" `
-            --notes "Windows 10/11 x64 Desktop Edition (NSIS Installer + Portable ZIP) built from commit $env:GITHUB_SHA. Includes Vulkan Hybrid llama.cpp engine tuned for NVIDIA GTX 1050 2GB + 16GB DDR4 RAM, user-selectable model install directory, Vision + Thinking GGUF catalog, and Parley UI." `
-            --prerelease

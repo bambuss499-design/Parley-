@@ -120,23 +120,14 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/Parley-v1.0.0-arm64.apk
+          if [ -n "${PARLEY_APP_KEYSTORE_FILE:-}" ]; then echo stable > dist/Parley-v1.0.0-arm64.apk.signing; else echo debug > dist/Parley-v1.0.0-arm64.apk.signing; fi
           ls -lh dist/Parley-v1.0.0-arm64.apk
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v6
         with:
           name: Parley-v1.0.0-arm64-apk
-          path: dist/Parley-v1.0.0-arm64.apk
+          path: |
+            dist/Parley-v1.0.0-arm64.apk
+            dist/Parley-v1.0.0-arm64.apk.signing
           retention-days: 30
-
-      - name: Publish APK GitHub Release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="build-${{ github.run_number }}-${GITHUB_SHA::7}"
-          gh release create "$TAG" dist/Parley-v1.0.0-arm64.apk \
-            --target "${{ github.sha }}" \
-            --title "Parley Android v1.0.0 (${TAG})" \
-            --notes "Installable arm64-v8a APK built from commit ${{ github.sha }} (Android 12+)." \
-            --prerelease

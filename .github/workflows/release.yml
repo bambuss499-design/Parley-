@@ -1,0 +1,64 @@
+name: Publish unified Parley release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New release tag (for example v1.0.0)'
+        required: true
+        type: string
+      windows_run:
+        description: 'Successful Windows workflow run ID for this commit'
+        required: true
+        type: string
+      android_run:
+        description: 'Successful Parley Android workflow run ID for this commit'
+        required: true
+        type: string
+      calls_run:
+        description: 'Successful ParleyCalls workflow run ID for this commit'
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Retrieve matching build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_RUN: ${{ inputs.windows_run }}
+          ANDROID_RUN: ${{ inputs.android_run }}
+          CALLS_RUN: ${{ inputs.calls_run }}
+        run: |
+          set -eu
+          for id in "$WINDOWS_RUN" "$ANDROID_RUN" "$CALLS_RUN"; do
+            case "$id" in ''|*[!0-9]*) echo 'Invalid run ID'; exit 1;; esac
+            run=$(gh run view "$id" --json headSha,headBranch,conclusion)
+            [ "$(printf '%s' "$run" | jq -r .headSha)" = "$GITHUB_SHA" ] || { echo "Run $id is for a different commit"; exit 1; }
+            [ "$(printf '%s' "$run" | jq -r .headBranch)" = "$GITHUB_REF_NAME" ] || { echo "Run $id is for a different branch"; exit 1; }
+            [ "$(printf '%s' "$run" | jq -r .conclusion)" = success ] || { echo "Run $id did not succeed"; exit 1; }
+          done
+          mkdir -p release/windows release/app release/calls
+          gh run download "$WINDOWS_RUN" --name Parley-Desktop-v1.0.0-Windows-x64 --dir release/windows
+          gh run download "$ANDROID_RUN" --name Parley-v1.0.0-arm64-apk --dir release/app
+          gh run download "$CALLS_RUN" --name ParleyCalls-Android-apk --dir release/calls
+          [ "$(cat release/app/Parley-v1.0.0-arm64.apk.signing)" = stable ] || { echo 'Parley APK is not stably signed'; exit 1; }
+          [ "$(cat release/calls/calls-release.apk.signing)" = stable ] || { echo 'ParleyCalls APK is not stably signed'; exit 1; }
+          mkdir -p release/assets
+          cp release/windows/Parley-Desktop-v1.0.0-x64-Setup.exe release/assets/
+          cp release/windows/Parley-Desktop-v1.0.0-x64-Portable.zip release/assets/
+          cp release/windows/Parley-Bridge.zip release/assets/
+          cp release/app/Parley-v1.0.0-arm64.apk release/assets/
+          cp release/calls/calls-release.apk release/assets/ParleyCalls-v1.0.0-arm64.apk
+          for f in release/assets/*; do [ -s "$f" ] || { echo "Empty asset: $f"; exit 1; }; done
+      - name: Create a single prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          case "$RELEASE_TAG" in ''|*[!a-zA-Z0-9._-]*|-*) echo 'Invalid release tag'; exit 1;; esac
+          gh release create "$RELEASE_TAG" release/assets/* --target "$GITHUB_SHA" --title "Parley $RELEASE_TAG" --prerelease --notes "Build from commit $GITHUB_SHA. Android upgrades require the same application ID and signing certificate as the installed app. Review project documentation and test on your devices before relying on migration or companion features."

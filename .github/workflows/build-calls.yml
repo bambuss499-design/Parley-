@@ -70,6 +70,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :calls:testDebugUnitTest :calls:compileDebugAndroidTestKotlin :calls:assembleRelease --no-daemon --console=plain
+          if [ -n "${PARLEY_CALLS_KEYSTORE_FILE:-}" ]; then echo stable > calls/build/outputs/apk/release/calls-release.apk.signing; else echo debug > calls/build/outputs/apk/release/calls-release.apk.signing; fi
       - name: Annotate native build errors
         if: failure()
         run: |
@@ -85,6 +86,8 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: ParleyCalls-Android-apk
-          path: calls/build/outputs/apk/release/calls-release.apk
+          path: |
+            calls/build/outputs/apk/release/calls-release.apk
+            calls/build/outputs/apk/release/calls-release.apk.signing
           if-no-files-found: error
           retention-days: 30
