@@ -30,7 +30,7 @@ impl CommandSession {
             let line = line.trim_start();
             let lower = line.to_ascii_lowercase();
             line.contains("```") || line.contains("~~~") || line.starts_with('>')
-                || line.starts_with("\"\"\"") || line.starts_with("'''") || line.starts_with('“')
+                || line.starts_with('"') || line.starts_with("'''") || line.starts_with('“')
                 || ["<blockquote", "<tool_call", "<tool_result", "<tool_response"].iter().any(|tag| lower.contains(*tag))
         }) { self.external_data_seen = true; }
     }
