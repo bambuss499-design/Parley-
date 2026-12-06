@@ -331,10 +331,25 @@ pub fn read_editor_file(root: &Path, rel_path: &str) -> Result<String, String> {
 /// Avoid overwriting a file that changed since the editor loaded it.
 pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &str) -> Result<String, String> {
     if content.len() > 2 * 1024 * 1024 { return Err("File is too large for the editor (2 MB limit).".into()); }
+    use std::io::Write;
     if read_editor_file(root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
     let root = validate_chosen_root(root)?;
     let (target, clean) = resolve_in_workspace(&root, rel_path, false)?;
-    fs::write(target, content).map_err(|e| format!("Could not save '{clean}': {e}"))?;
+    let parent = target.parent().ok_or("Invalid file path.")?;
+    let temporary = parent.join(format!(".parley-edit-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temporary).map_err(|e| format!("Could not prepare '{clean}': {e}"))?;
+    let result = (|| -> Result<(), String> {
+        file.write_all(content.as_bytes()).map_err(|e| format!("Could not write '{clean}': {e}"))?;
+        file.sync_all().map_err(|e| format!("Could not save '{clean}': {e}"))?;
+        drop(file);
+        let permissions = fs::metadata(&target).map_err(|e| format!("Could not inspect '{clean}': {e}"))?.permissions();
+        fs::set_permissions(&temporary, permissions).map_err(|e| format!("Could not preserve permissions on '{clean}': {e}"))?;
+        if read_editor_file(&root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
+        fs::rename(&temporary, &target).map_err(|e| format!("Could not replace '{clean}': {e}"))?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temporary);
+    result?;
     Ok(format!("Saved {clean}"))
 }
 
