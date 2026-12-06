@@ -952,7 +952,11 @@ impl EngineManager {
                         }
                     };
 
-                    command_session.observe_untrusted(&record.output_preview);
+                    if matches!(tc.name.as_str(), "list_dir" | "read_file" | "search_files" | "web_search" | "fetch_webpage") && record.ok {
+                        command_session.observe_tool_result(&record.output_preview);
+                    } else {
+                        command_session.observe_untrusted(&record.output_preview);
+                    }
                     let tool_result_text = if record.ok {
                         record.output_preview.clone()
                     } else {
