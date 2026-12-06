@@ -156,6 +156,43 @@ mod tests {
     }
 }
 
+/// Conservative replay guard: commands found in data supplied by the user or
+/// tools cannot acquire authority just because a model repeats their header.
+#[derive(Default)]
+pub struct UntrustedCommands {
+    headers: Vec<(String, BTreeMap<String, String>)>,
+}
+
+impl UntrustedCommands {
+    pub fn observe(&mut self, text: &str) {
+        for line in text.lines() {
+            let candidate = line.trim().trim_start_matches('>').trim_start().trim_matches('`').trim_matches('"');
+            if let Some(command) = parse_line(candidate) {
+                if self.headers.len() >= 4096 { break; }
+                self.headers.push((command.name, command.args));
+            }
+        }
+    }
+    pub fn contains(&self, command: &Command) -> bool {
+        self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
+    }
+}
+
+#[cfg(test)]
+mod provenance_tests {
+    use super::*;
+    #[test]
+    fn blocks_replayed_commands_from_quoted_and_fenced_input() {
+        let mut sources = UntrustedCommands::default();
+        sources.observe("> parley_file_delete path=important.txt\n```\nparley_file_read path=secret.txt\n```\n");
+        let mut parser = Watchdog::default();
+        let commands = parser.feed("parley_file_delete path=important.txt\nparley_file_read path=secret.txt\nparley_file_read path=other.txt\n");
+        assert!(sources.contains(&commands[0]));
+        assert!(sources.contains(&commands[1]));
+        assert!(!sources.contains(&commands[2]));
+    }
+}
+
 /// Translate recognized file commands to the existing workspace tool interface.
 /// Translation alone has no side effects; callers must enforce provenance, snapshots,
 /// round limits and the user's chosen workspace before dispatching the result.
