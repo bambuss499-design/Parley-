@@ -131,3 +131,4 @@ Started the next workspace-safety job: added complete, bounded UTF-8 editor read
 The workspace editor now loads the whole UTF-8 file instead of writing a 350-line, line-numbered preview back to disk. Saves compare against the original and reject changes detected since loading; a simultaneous external write can still race the comparison. This addresses a preexisting data-loss issue but awaits native CI.
 Editor load/save UI responses are discarded if the selected file or workspace changed while awaiting them. Filesystem races and switching a workspace during a backend operation are still not atomic.
 Manual editor saves now also carry their original workspace grant and the backend rejects a different current workspace. As elsewhere, operating-system filesystem races remain outside these checks.
+Added editor regression tests for files longer than the old preview, CRLF preservation, stale saves, binary data and invalid UTF-8; they require Windows Rust CI.

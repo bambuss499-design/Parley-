@@ -784,6 +784,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn editor_preserves_full_text_and_rejects_stale_or_binary_input() {
+        let base = std::env::temp_dir().join(format!("parley-editor-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        let original = format!("{}tail", "line\r\n".repeat(400));
+        fs::write(base.join("text"), &original).unwrap();
+        assert_eq!(read_editor_file(&base, "text").unwrap(), original);
+        fs::write(base.join("text"), "changed externally").unwrap();
+        assert!(save_editor_file(&base, "text", &original, "edited").is_err());
+        assert_eq!(fs::read_to_string(base.join("text")).unwrap(), "changed externally");
+        save_editor_file(&base, "text", "changed externally", "edited\r\n").unwrap();
+        assert_eq!(fs::read(base.join("text")).unwrap(), b"edited\r\n");
+        fs::write(base.join("binary"), b"a\0b").unwrap();
+        assert!(read_editor_file(&base, "binary").is_err());
+        fs::write(base.join("invalid"), [0xff]).unwrap();
+        assert!(read_editor_file(&base, "invalid").is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn sandbox_blocks_escape_and_allows_nested_rw() {
         let base = std::env::temp_dir().join("parley_ws_test_root");
         let _ = fs::remove_dir_all(&base);
