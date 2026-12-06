@@ -256,3 +256,4 @@ Recognizable XML-like `quote`/`quoted` blocks are now treated as untrusted data 
 Recognizable fenced/quoted/transcript material in prior assistant history now blocks subsequent file actions too, rather than only scanning it for literal command names. This may require starting a clean text-only chat after ordinary code examples and remains a heuristic safeguard.
 Renamed the shared chat-content observation method to reflect its use for both user and assistant history; behavior is unchanged.
 The shared protocol prompt and README now reflect that recognizable quoted documents anywhere in prior conversation history can block side effects, not only user-pasted documents.
+Added a session test for fenced material in prior chat history, which is conservatively treated as untrusted regardless of whether it contains a literal command.

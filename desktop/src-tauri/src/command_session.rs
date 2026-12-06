@@ -226,6 +226,9 @@ mod tests {
         let mut quoted = CommandSession::default();
         quoted.observe_chat_content("> pasted text");
         assert!(quoted.has_untrusted_data());
+        let mut previous_answer = CommandSession::default();
+        previous_answer.observe_chat_content("Here is an example:\n```text\nnot an instruction\n```\n");
+        assert!(previous_answer.has_untrusted_data());
     }
 
     #[test]
