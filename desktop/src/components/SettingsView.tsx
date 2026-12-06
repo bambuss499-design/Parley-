@@ -68,6 +68,7 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [commandReference, setCommandReference] = useState('');
   const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
   const [arenaKey, setArenaKey] = useState('');
   const [arenaModels, setArenaModels] = useState<string[]>([]);
@@ -84,6 +85,8 @@ export function SettingsView({
       // ignore
     }
   };
+
+  useEffect(() => { void api.getCommandReference().then(setCommandReference).catch(() => setCommandReference('Command reference unavailable. Restart the app.')); }, []);
 
   useEffect(() => {
     if (showLogs) {
@@ -124,6 +127,7 @@ export function SettingsView({
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Experimental. The model may request actions in the folder you chose. Read-only mode prevents changes. Results from files and the web can contain misleading instructions; review activity and confirm further actions in a new message.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.commandProtocolEnabled} onChange={(e) => patch({commandProtocolEnabled:e.target.checked})} /> Enable text commands</label>
         <p className="text-xs" style={{color:'var(--fg-3)'}}>This switch does not change the existing local model tool-calling setting or folder permissions.</p>
+        <details><summary className="text-sm cursor-pointer">Command reference</summary><pre className="whitespace-pre-wrap text-xs mt-2" style={{color:'var(--fg-2)'}}>{commandReference}</pre></details>
       </section>
       {/* Hardware Telemetry */}
       <section

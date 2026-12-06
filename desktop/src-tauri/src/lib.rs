@@ -316,6 +316,11 @@ async fn unload_model(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
 }
 
 #[tauri::command]
+fn get_command_reference() -> &'static str {
+    crate::engine::COMMAND_PROMPT
+}
+
+#[tauri::command]
 async fn send_arena_api_stream(
     app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
     system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
@@ -769,6 +774,7 @@ pub fn run() {
             unload_model,
             send_chat_stream,
             send_arena_api_stream,
+            get_command_reference,
             cancel_chat_stream,
             set_workspace_directory,
             clear_workspace_directory,

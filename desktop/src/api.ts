@@ -23,6 +23,7 @@ import type {
 } from './types';
 
 export const api = {
+  getCommandReference: () => invoke<string>('get_command_reference'),
   saveArenaApiKey: (key: string) => invoke<void>('arena_save_api_key', { key }),
   deleteArenaApiKey: () => invoke<void>('arena_delete_api_key'),
   listArenaApiModels: () => invoke<string[]>('arena_list_api_models'),
