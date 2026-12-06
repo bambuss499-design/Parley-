@@ -11,6 +11,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     interface Events {
         fun status(message: String)
         fun compareFingerprint(value: String)
+        fun failed(message: String)
         fun paired()
     }
     private enum class Stage { IDLE, WAIT_PAIR, WAIT_RECONNECT, WAIT_APPROVAL, PAIRED }
@@ -116,7 +117,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         transport.close(); releaseHandle(); stage = Stage.IDLE; code = ""; room.fill(0); room = ByteArray(0)
         localApproved = false; peerApproved = false; fingerprint = ""
     }
-    private fun fail(message: String) { cancel(); status(message) }
+    private fun fail(message: String) { cancel(); main.post { events.failed(message) } }
     private fun releaseHandle() { if (handle != 0L) { CryptoNative.destroy(handle); handle = 0 } }
 }
 

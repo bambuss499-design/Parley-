@@ -10,6 +10,7 @@ export function CallsPairingPanel() {
   const [address, setAddress] = useState('');
   const [invite, setInvite] = useState<Invitation | null>(null);
   const activeId = useRef<string | null>(null);
+  const mounted = useRef(false);
   const [expires, setExpires] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [qr, setQr] = useState('');
@@ -19,6 +20,7 @@ export function CallsPairingPanel() {
 
   useEffect(() => {
     let alive = true;
+    mounted.current = true;
     let unlisten: (() => void) | undefined;
     listen<PairEvent>('calls-pairing', event => {
       if (event.payload.invitationId !== activeId.current) return;
@@ -29,7 +31,7 @@ export function CallsPairingPanel() {
       }
     }).then(stop => { if (alive) unlisten = stop; else stop(); }).catch(() => { if (alive) setNotice('Could not listen for pairing events. Restart Parley.'); });
     return () => {
-      alive = false; unlisten?.();
+      alive = false; mounted.current = false; unlisten?.();
       if (activeId.current) void invoke('calls_cancel_pairing').catch(() => {});
       activeId.current = null;
     };
@@ -55,6 +57,7 @@ export function CallsPairingPanel() {
     setBusy(true); setNotice(''); setFingerprint(''); setQr('');
     try {
       const next = await invoke<Invitation>('calls_start_pairing', { lanAddress: address });
+      if (!mounted.current) { await invoke('calls_cancel_pairing').catch(() => {}); return; }
       activeId.current = next.id; setInvite(next);
       const timestamp = Date.now(); setNow(timestamp); setExpires(timestamp + next.expiresInSeconds * 1000);
       // The QR is rendered locally. It contains the one-time code and must be kept private.

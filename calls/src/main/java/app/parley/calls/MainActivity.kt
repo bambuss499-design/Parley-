@@ -94,8 +94,9 @@ private fun CallsApp() {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
     }
     val client = remember { PairClient(context, object : PairClient.Events {
-        override fun status(message: String) { pairNotice = message; if (message.contains("failed", true) || message.contains("cancelled", true) || message.contains("ended", true)) pairing = false }
+        override fun status(message: String) { pairNotice = message; if (message.contains("ended", true) && !message.contains("Trying the relay")) pairing = false }
         override fun compareFingerprint(value: String) { fingerprint = value }
+        override fun failed(message: String) { pairNotice = message; pairing = false; fingerprint = "" }
         override fun paired() { paired = true; pairing = false; fingerprint = ""; code = ""; pairNotice = "Paired. Chat sync and reconnect are not available yet." }
     }) }
     LaunchedEffect(Unit) {
