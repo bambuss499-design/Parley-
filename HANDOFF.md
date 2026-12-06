@@ -186,3 +186,4 @@ Snapshot inspection remains available even after a workspace grant is revoked; t
 README documents manual snapshot inspection and warns that snapshots do not by themselves prove a successful operation or safely restore a file.
 Snapshot-inspection buttons share one error-handling path; manual recovery remains intentionally outside the app.
 Snapshot inspection messaging now explicitly states that native tools and manual deletes are not covered, and that a snapshot does not prove an operation succeeded.
+Manual file deletion now requires a pre-change snapshot; recursive folder deletion and native tools are still not snapshotted. The snapshot notice was updated. Undo UI is still absent, and concurrent filesystem changes can race checks.

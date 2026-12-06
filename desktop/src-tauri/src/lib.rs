@@ -509,10 +509,15 @@ fn ws_move_entry(
 }
 
 #[tauri::command]
-fn ws_delete_entry(state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
+fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
     let (root, ro) = require_workspace_root(&state)?;
     if ro {
         return Err("Workspace is in Read-Only mode".into());
+    }
+    let (target, _) = workspace::resolve_in_workspace(&root, &rel_path, false)?;
+    if target.is_file() {
+        let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+        command_snapshots::before_mutation(&root, &snapshots, "delete_entry", &serde_json::json!({"path": rel_path}))?;
     }
     delete_entry_in_workspace(&root, &rel_path)
 }
