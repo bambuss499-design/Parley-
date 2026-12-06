@@ -4,6 +4,8 @@ import com.luai.localai.model.BuiltInPersonalities
 import com.luai.localai.model.CuratedModels
 import com.luai.localai.model.ThemeStyle
 import com.luai.localai.ui.theme.paletteFor
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,11 +32,15 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun allThemeStylesResolvePalettesAndPrideGradients() {
+    fun allThemeStylesResolvePalettesWithOneAccent() {
         ThemeStyle.entries.forEach { style ->
             val palette = paletteFor(style)
-            assertTrue(palette.prideGradient.size >= 4)
+            assertTrue(palette.prideGradient.all { it == palette.accentPrimary })
             assertFalse(palette.style.label.isBlank())
         }
+        assertEquals(Color(0xFF3347D9), paletteFor(ThemeStyle.LIGHT).accentPrimary)
+        assertEquals(Color(0xFF8392FF), paletteFor(ThemeStyle.DARK).accentPrimary)
+        assertTrue(paletteFor(ThemeStyle.SYSTEM, systemDark = true).isDark)
+        assertFalse(paletteFor(ThemeStyle.SYSTEM, systemDark = false).isDark)
     }
 }

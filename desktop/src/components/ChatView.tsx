@@ -565,7 +565,7 @@ export function ChatView({
             </div>
           </div>
         ) : (
-          <div className="max-w-4xl mx-auto space-y-5 pb-2">
+          <div className="max-w-[760px] mx-auto space-y-7 pb-2">
             {messages.map((msg, idx) => {
               const isLastAssistant =
                 msg.role === 'assistant' && idx === messages.length - 1;

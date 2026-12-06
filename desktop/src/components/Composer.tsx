@@ -118,10 +118,10 @@ export function Composer({
   const visionReady = engineStatus.phase === 'ready' && engineStatus.hasVision;
 
   return (
-    <div className="px-4 pb-4 pt-2 max-w-4xl w-full mx-auto">
+    <div className="px-4 pb-4 pt-2 max-w-[752px] w-full mx-auto">
       <div
-        className="rounded-2xl border p-2.5 aero-glass-elevated aero-gloss transition"
-        style={{ borderColor: 'var(--glass-border-strong)' }}
+        className="composer-card rounded-2xl border p-2.5"
+        style={{ borderColor: 'var(--line)' }}
       >
         {/* Attached Image Thumbnails */}
         {images.length > 0 && (
@@ -238,24 +238,25 @@ export function Composer({
             {isStreaming ? (
               <button
                 onClick={onStop}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/90 hover:bg-rose-500 text-white shadow-md transition cursor-pointer"
+                aria-label="Stop generating"
+                className="composer-send aero-btn-primary"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                <span>Stop</span>
               </button>
             ) : (
               <button
                 onClick={onSend}
                 disabled={!canSend}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs aero-btn-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                aria-label="Send message"
+                className="composer-send aero-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Send</span>
               </button>
             )}
           </div>
         </div>
       </div>
+      <p className="composer-hint">Enter sends, Shift+Enter adds a line.</p>
     </div>
   );
 }

@@ -56,7 +56,7 @@ function CodeCard({
 
   return (
     <div
-      className="my-2.5 rounded-xl overflow-hidden border shadow-md"
+      className="my-2.5 rounded-xl overflow-hidden border"
       style={{
         background: 'var(--code-bg)',
         borderColor: 'var(--glass-border)',
@@ -65,12 +65,12 @@ function CodeCard({
       <div
         className="flex items-center justify-between px-3 py-1.5 border-b text-[11px]"
         style={{
-          borderColor: 'rgba(255,255,255,0.08)',
-          background: 'rgba(255,255,255,0.04)',
-          color: '#9bb6d8',
+          borderColor: 'var(--line)',
+          background: 'var(--sunk)',
+          color: 'var(--fg-2)',
         }}
       >
-        <span className="font-mono uppercase tracking-wider">
+        <span className="font-mono">
           {lang || 'code'}
         </span>
         <button
@@ -180,10 +180,12 @@ export function MessageBubble({
 
   if (isUser) {
     return (
-      <div className="flex justify-end group">
-        <div className="max-w-[78%] space-y-2">
+      <div className="flex items-start gap-3 group">
+        <div className="message-avatar" aria-hidden="true">Y</div>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="message-heading"><strong>You</strong><time dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></div>
           {message.images.length > 0 && (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap gap-2">
               {message.images.map((src, i) => (
                 <img
                   key={i}
@@ -233,8 +235,8 @@ export function MessageBubble({
               </div>
             </div>
           ) : (
-            <div className="flex items-end justify-end gap-2">
-              <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition mb-1">
+            <div className="flex flex-col items-start gap-2">
+              <div className="flex items-center gap-1 mb-1">
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(message.content).catch(() => {});
@@ -267,10 +269,8 @@ export function MessageBubble({
               </div>
 
               <div
-                className="rounded-2xl rounded-br-md px-4 py-2.5 border text-sm leading-relaxed whitespace-pre-wrap aero-gloss shadow-md"
+                className="message-text whitespace-pre-wrap"
                 style={{
-                  background: 'var(--user-bubble)',
-                  borderColor: 'var(--glass-border-strong)',
                   color: 'var(--text-primary)',
                 }}
               >
@@ -285,36 +285,31 @@ export function MessageBubble({
 
   // Assistant Bubble
   const hasThinking = message.thinking.trim().length > 0;
-  const accent = personality?.accentHex ?? '#00D4FF';
+  const accent = 'var(--accent-primary)';
 
   return (
     <div className="flex items-start gap-3 group">
-      <div
-        className="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center text-base border shadow-sm aero-gloss mt-0.5"
-        style={{
-          borderColor: `${accent}55`,
-          background: `${accent}20`,
-        }}
-        title={personality?.name ?? 'Luai'}
-      >
-        {personality?.emoji ?? '💠'}
-      </div>
+      <svg className="message-avatar" viewBox="0 0 22 22" aria-hidden="true">
+        <rect width="22" height="22" rx="6" fill="var(--accent-primary)" />
+        <path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)" />
+      </svg>
 
-      <div className="min-w-0 flex-1 max-w-[88%] space-y-2">
+      <div className="min-w-0 flex-1 space-y-2">
         {/* Header Row */}
         <div className="flex items-center gap-2 text-xs">
           <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {personality?.name ?? 'Luai'}
+            {personality?.name ?? 'Parley'}
           </span>
+          <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
           {isStreaming && (
             <span
               className="px-2 py-0.5 rounded-full text-[10px] font-medium animate-pulse"
               style={{
-                background: `${accent}25`,
+                background: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
               }}
             >
-              Streaming locally…
+              Generating…
             </span>
           )}
           {!isStreaming && message.tokensPerSec !== null && (
@@ -360,7 +355,7 @@ export function MessageBubble({
                 <span>
                   {isStreaming && !message.content
                     ? 'Thinking deeply…'
-                    : 'Reasoning trace'}
+                    : 'Reasoning'}
                 </span>
               </span>
               {thinkingOpen ? (
@@ -385,8 +380,7 @@ export function MessageBubble({
 
         {/* Main Markdown Response Card */}
         <div
-          className="rounded-2xl rounded-tl-md px-4 py-3 border aero-glass aero-gloss"
-          style={{ borderColor: 'var(--glass-border)' }}
+          className="message-text"
         >
           {message.content ? (
             <div className="luai-prose">
@@ -421,7 +415,7 @@ export function MessageBubble({
 
         {/* Message Actions */}
         {!isStreaming && message.content && (
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition pt-0.5">
+          <div className="flex items-center gap-1 pt-0.5">
             <button
               onClick={() => {
                 navigator.clipboard.writeText(message.content).catch(() => {});

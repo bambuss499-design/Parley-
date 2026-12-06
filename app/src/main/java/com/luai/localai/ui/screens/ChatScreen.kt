@@ -234,7 +234,7 @@ fun LuaiMainScreen(viewModel: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Luai",
+                            text = "Parley",
                             style = MaterialTheme.typography.headlineMedium,
                             color = palette.textPrimary
                         )
