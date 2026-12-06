@@ -25,10 +25,14 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     if tool == "move_entry" {
         let to = args.get("to_path").and_then(Value::as_str).ok_or("Missing destination path.")?;
         let (target, _) = resolve_in_workspace(&root, to, false)?;
-        if target.exists() { return Err("Move destination already exists; choose another path.".into()); }
+        if fs::symlink_metadata(&target).is_ok() { return Err("Move destination already exists; choose another path.".into()); }
     }
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
         return Err("Only existing files can be changed by this command.".into());
+    }
+    if source.is_file() {
+        let size = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?.len();
+        if size > 256 * 1024 * 1024 { return Err("The file is too large to snapshot; no changes were made.".into()); }
     }
     let directory = base.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
