@@ -89,11 +89,35 @@ pub(crate) const COMMAND_PROMPT: &str = "[Parley file command protocol]\nOnly wh
 fn current_command_access(app: &AppHandle, original_root: &Path) -> Result<bool, String> {
     let state = app.try_state::<crate::AppState>().ok_or("Settings are unavailable.")?;
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
-    if !settings.command_protocol_enabled { return Err("Text commands are disabled in settings.".into()); }
-    let current = settings.workspace_dir.as_deref().ok_or("The workspace permission was removed.")?;
+    validate_current_command_access(settings.command_protocol_enabled, settings.workspace_dir.as_deref(), &settings.workspace_mode, original_root)
+}
+
+fn validate_current_command_access(enabled: bool, current: Option<&str>, mode: &str, original_root: &Path) -> Result<bool, String> {
+    if !enabled { return Err("Text commands are disabled in settings.".into()); }
+    let current = current.ok_or("The workspace permission was removed.")?;
     let current_root = crate::workspace::validate_chosen_root(Path::new(current))?;
     if current_root != original_root { return Err("The workspace changed while the response was streaming. Retry in the new folder.".into()); }
-    Ok(settings.workspace_mode == "read_only")
+    Ok(mode != "full")
+}
+
+#[cfg(test)]
+mod command_access_tests {
+    use super::*;
+    #[test]
+    fn revoked_changed_or_unknown_access_fails_closed() {
+        let base = std::env::temp_dir().join(format!("parley-access-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(base.join("one")).unwrap();
+        std::fs::create_dir_all(base.join("two")).unwrap();
+        let root = crate::workspace::validate_chosen_root(&base.join("one")).unwrap();
+        let one = base.join("one").to_string_lossy().to_string();
+        let two = base.join("two").to_string_lossy().to_string();
+        assert!(validate_current_command_access(false, Some(&one), "full", &root).is_err());
+        assert!(validate_current_command_access(true, None, "full", &root).is_err());
+        assert!(validate_current_command_access(true, Some(&two), "full", &root).is_err());
+        assert!(validate_current_command_access(true, Some(&one), "unknown", &root).unwrap());
+        assert!(!validate_current_command_access(true, Some(&one), "full", &root).unwrap());
+        std::fs::remove_dir_all(base).unwrap();
+    }
 }
 
 pub(crate) fn dispatch_commands(
