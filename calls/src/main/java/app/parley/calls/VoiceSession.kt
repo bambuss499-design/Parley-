@@ -25,7 +25,7 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
             if (!closed && status == TextToSpeech.SUCCESS) {
                 val engine = tts
                 val local = engine?.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == Locale.getDefault().language }
-                if (local != null) engine.voice = local else engine?.language = Locale.getDefault()
+                if (local != null) engine?.voice = local else engine?.language = Locale.getDefault()
                 ttsReady = engine != null
                 onStatus(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
             } else if (!closed) onStatus("Text to speech is unavailable. Check your device voice settings.")
@@ -84,7 +84,13 @@ internal fun sentenceChunks(text: String): List<String> {
     while (end != BreakIterator.DONE) {
         val sentence = input.substring(start, end).trim()
         // Android TTS rejects long utterances; use conservative chunks.
-        if (sentence.isNotEmpty()) sentence.chunked(1000).forEach { result.add(it) }
+        var index = 0
+        while (index < sentence.length) {
+            var limit = minOf(index + 1000, sentence.length)
+            if (limit < sentence.length && Character.isHighSurrogate(sentence[limit - 1]) && Character.isLowSurrogate(sentence[limit])) limit--
+            result.add(sentence.substring(index, limit))
+            index = limit
+        }
         start = end
         end = iterator.next()
     }
