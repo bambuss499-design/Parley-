@@ -56,6 +56,21 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn caps_total_commands_even_when_dispatch_fails() {
+        let mut session = CommandSession::default();
+        let mut parser = Watchdog::default();
+        for index in 0..MAX_COMMANDS {
+            let command = parser.feed(&format!("parley_file_read path=file{index}\n")).remove(0);
+            let record = session.dispatch(&command, None, true, None);
+            assert!(!record.ok);
+            assert!(record.output_preview.contains("workspace folder"));
+        }
+        let command = parser.feed("parley_file_read path=too-many\n").remove(0);
+        let record = session.dispatch(&command, None, true, None);
+        assert!(record.output_preview.contains("limit reached"));
+    }
+
+    #[test]
     fn retrieved_content_cannot_authorize_mutations() {
         let base = std::env::temp_dir().join(format!("parley-session-test-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
