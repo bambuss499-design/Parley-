@@ -52,9 +52,10 @@ test('readiness is announced only when both peers are present', () => {
 
 test('disconnect closes the other end so reconnect uses a fresh session', async () => {
   const closed = [];
-  const first = { close: (code, reason) => closed.push(['first', code, reason]) };
-  const second = { close: (code, reason) => closed.push(['second', code, reason]) };
-  const relay = new RelayRoom({ getWebSockets: () => [first, second] });
+  const first = { deserializeAttachment: () => ({ session: 'old' }), close: (code, reason) => closed.push(['first', code, reason]) };
+  const second = { deserializeAttachment: () => ({ session: 'old' }), close: (code, reason) => closed.push(['second', code, reason]) };
+  const replacement = { deserializeAttachment: () => ({ session: 'new' }), close: () => assert.fail('new session must remain open') };
+  const relay = new RelayRoom({ getWebSockets: () => [first, second, replacement] });
   await relay.webSocketClose(first, 1000);
   assert.deepEqual(closed, [['second', 1000, 'Peer disconnected'], ['first', 1000, 'Peer disconnected']]);
 });

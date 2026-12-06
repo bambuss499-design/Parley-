@@ -37,7 +37,12 @@ export class RelayRoom {
     const [client, server] = Object.values(pair);
     server.serializeAttachment({ device });
     this.ctx.acceptWebSocket(server);
-    announceReady(this.ctx.getWebSockets());
+    const connected = this.ctx.getWebSockets();
+    if (connected.length === 2) {
+      const session = crypto.randomUUID();
+      for (const peer of connected) peer.serializeAttachment({ ...peer.deserializeAttachment(), session });
+    }
+    announceReady(connected);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -60,8 +65,9 @@ export class RelayRoom {
   // ensures a reconnect starts a fresh authenticated session rather than
   // sending readiness into an existing encrypted stream.
   closeSession(socket, code, reason) {
+    const session = socket.deserializeAttachment()?.session;
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer === socket) continue;
+      if (peer === socket || !session || peer.deserializeAttachment()?.session !== session) continue;
       try { peer.close(code, reason); } catch { /* already closed */ }
     }
     try { socket.close(code, reason); } catch { /* already closed */ }
