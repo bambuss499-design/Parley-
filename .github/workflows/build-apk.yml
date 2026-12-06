@@ -27,6 +27,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Verify launcher and bundled brand resources
+        run: node desktop/scripts/check-brand-resources.mjs
+
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
