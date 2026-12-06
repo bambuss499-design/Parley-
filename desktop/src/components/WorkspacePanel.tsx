@@ -594,6 +594,18 @@ export function WorkspacePanel({
                   )}
                   {editing && (
                     <button
+                      onClick={() => {
+                        if (editDraft === editOriginal || window.confirm('Discard unsaved edits?')) setEditing(false);
+                      }}
+                      disabled={saving}
+                      className="px-2 py-1 rounded-lg text-[11px] border cursor-pointer"
+                      style={{ borderColor: 'var(--glass-border)' }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  {editing && (
+                    <button
                       onClick={() => void handleSaveEdit()}
                       disabled={saving}
                       className="px-2.5 py-1 rounded-lg text-[11px] aero-btn-primary flex items-center gap-1 cursor-pointer"

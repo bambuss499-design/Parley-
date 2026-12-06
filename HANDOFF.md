@@ -135,3 +135,4 @@ Added editor regression tests for files longer than the old preview, CRLF preser
 Manual workspace file creation now uses the existing non-replacing create operation rather than overwriting an existing file with an empty one. Hard-link filesystem support is required for this conservative operation.
 Manual editor saves now require a pre-change snapshot in app data after checking the loaded contents, then check them again before writing. Backups are not yet accessible through an undo UI and concurrent external modifications remain a race.
 Manual editor saves now prevent repeated clicks while in flight and distinguish a successful save from a subsequent preview-refresh failure.
+The manual editor has an explicit cancel action with confirmation for unsaved changes. Other navigation paths still need a full unsaved-draft review.
