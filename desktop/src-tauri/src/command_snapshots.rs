@@ -42,7 +42,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
             return Err(format!("Could not save a snapshot: {e}"));
         }
     }
-    let manifest = json!({"tool":tool,"path":clean,"destination":args.get("to_path"),"had_file":source.is_file()});
+    let manifest = json!({"tool":tool,"workspace_root":root.to_string_lossy(),"path":clean,"destination":args.get("to_path"),"had_file":source.is_file()});
     if let Err(e) = fs::write(directory.join("manifest.json"), manifest.to_string()) {
         let _ = fs::remove_dir_all(&directory);
         return Err(format!("Could not save snapshot metadata: {e}"));
@@ -65,6 +65,9 @@ mod tests {
         before_mutation(&workspace, &snapshots, "edit_file", &json!({"path":"a.txt"})).unwrap();
         let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
         assert_eq!(fs::read_to_string(entry.join("original")).unwrap(), "original");
+        let metadata: Value = serde_json::from_slice(&fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(metadata["path"], "a.txt");
+        assert_eq!(metadata["tool"], "edit_file");
         fs::remove_dir_all(base).unwrap();
     }
 }
