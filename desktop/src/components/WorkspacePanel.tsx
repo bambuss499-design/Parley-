@@ -57,7 +57,8 @@ export function WorkspacePanel({
   const [creatingKind, setCreatingKind] = useState<'file' | 'dir' | null>(null);
   const [newItemName, setNewItemName] = useState('');
 
-  const isReadOnly = settings.workspaceMode === 'read_only';
+  const isReadOnly = settings.workspaceMode !== 'full';
+  const canLeaveEditor = () => !saving && (!editing || editDraft === editOriginal || window.confirm('Discard unsaved edits?'));
 
   const refreshDir = useCallback(
     async (target = relPath) => {
@@ -95,6 +96,7 @@ export function WorkspacePanel({
   }, [refreshDir, relPath]);
 
   const handlePickFolder = async () => {
+    if (!canLeaveEditor()) return;
     try {
       const picked = await open({
         directory: true,
@@ -114,6 +116,7 @@ export function WorkspacePanel({
   };
 
   const handleRevokeFolder = async () => {
+    if (!canLeaveEditor()) return;
     try {
       await api.clearWorkspaceDirectory();
       await onUpdateSettings({ ...settings, workspaceDir: null });
@@ -128,6 +131,7 @@ export function WorkspacePanel({
   };
 
   const handleOpenFile = async (entry: WorkspaceEntry) => {
+    if (!canLeaveEditor()) return;
     if (entry.isDir) {
       setRelPath(entry.relPath);
       setSearchOutput(null);
@@ -201,7 +205,7 @@ export function WorkspacePanel({
   };
 
   const handleDeleteEntry = async (entry: WorkspaceEntry) => {
-    if (isReadOnly) return;
+    if (isReadOnly || !canLeaveEditor()) return;
     try {
       await api.wsDeleteEntry(entry.relPath);
       if (selectedFile === entry.relPath) setSelectedFile(null);

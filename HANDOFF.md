@@ -136,3 +136,4 @@ Manual workspace file creation now uses the existing non-replacing create operat
 Manual editor saves now require a pre-change snapshot in app data after checking the loaded contents, then check them again before writing. Backups are not yet accessible through an undo UI and concurrent external modifications remain a race.
 Manual editor saves now prevent repeated clicks while in flight and distinguish a successful save from a subsequent preview-refresh failure.
 The manual editor has an explicit cancel action with confirmation for unsaved changes. Other navigation paths still need a full unsaved-draft review.
+The workspace panel now treats unknown workspace modes as read-only and asks before discarding a dirty editor draft when opening another entry, switching/revoking the workspace or deleting an entry. Other app navigation can still unmount the panel and needs review.
