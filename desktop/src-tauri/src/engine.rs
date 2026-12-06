@@ -624,19 +624,31 @@ impl EngineManager {
                 }
 
                 let mut stream = resp.bytes_stream();
-                let mut buffer = String::new();
+                // Buffer raw bytes until a full SSE line arrives. Network chunks may
+                // split a UTF-8 code point, even inside JSON string values.
+                let mut buffer: Vec<u8> = Vec::new();
                 let mut round_content = String::new();
                 let mut round_thinking = String::new();
                 let mut tool_calls: Vec<AccumToolCall> = Vec::new();
 
                 while let Some(chunk_res) = stream.next().await {
-                    let Ok(chunk) = chunk_res else {
-                        break;
+                    let chunk = match chunk_res {
+                        Ok(chunk) => chunk,
+                        Err(_) => {
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                                stream_id: sid_clone,
+                                cancelled: false,
+                                tokens_per_sec: last_tps,
+                                token_count: last_tokens,
+                                error: Some("The model connection was interrupted. Check the connection and retry.".into()),
+                            });
+                            return;
+                        }
                     };
-                    buffer.push_str(&String::from_utf8_lossy(&chunk));
+                    buffer.extend_from_slice(&chunk);
 
-                    while let Some(nl_pos) = buffer.find('\n') {
-                        let line = buffer[..nl_pos].trim().to_string();
+                    while let Some(nl_pos) = buffer.iter().position(|byte| *byte == b'\n') {
+                        let line = String::from_utf8_lossy(&buffer[..nl_pos]).trim().to_string();
                         buffer.drain(..=nl_pos);
 
                         if !line.starts_with("data:") {
