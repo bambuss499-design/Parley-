@@ -171,7 +171,8 @@ fn collect_entries(
         return Ok(());
     }
     let read = fs::read_dir(dir).map_err(|e| format!("Could not read directory: {e}"))?;
-    let mut children: Vec<_> = read.flatten().collect();
+    // Bound enumeration before sorting; results are already capped at 500.
+    let mut children: Vec<_> = read.flatten().take(5_000).collect();
     children.sort_by_key(|e| {
         let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
         (!is_dir, e.file_name().to_string_lossy().to_lowercase())
