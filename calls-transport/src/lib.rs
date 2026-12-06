@@ -84,8 +84,11 @@ pub async fn pair_phone<S: Socket>(mut socket: S, code: &str, room: [u8; 32]) ->
 /// Reconnect uses fresh authenticated nonces; callers must validate routing
 /// and impose their own connection/attempt limits before invoking these.
 pub async fn reconnect_desktop<S: Socket>(mut socket: S, paired: PairedKey) -> Result<SecureConnection<S>> {
-    let challenge = receive(&mut socket, IO_TIMEOUT).await?;
-    let challenge: [u8; 32] = exact(&challenge, 4, 32)?.try_into().map_err(|_| "Invalid challenge")?;
+    let initial = receive(&mut socket, IO_TIMEOUT).await?;
+    reconnect_desktop_with_initial(socket, paired, initial).await
+}
+pub async fn reconnect_desktop_with_initial<S: Socket>(mut socket: S, paired: PairedKey, initial: Vec<u8>) -> Result<SecureConnection<S>> {
+    let challenge: [u8; 32] = exact(&initial, 4, 32)?.try_into().map_err(|_| "Invalid challenge")?;
     let (state, response) = paired.answer_reconnect(challenge)?;
     send(&mut socket, tagged(5, &response)).await?;
     let proof = receive(&mut socket, IO_TIMEOUT).await?;

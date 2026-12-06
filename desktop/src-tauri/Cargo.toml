@@ -28,7 +28,7 @@ url = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 parley-calls-crypto = { path = "../../calls-crypto" }
 parley-calls-transport = { path = "../../calls-transport" }
-tokio-tungstenite = "0.26"
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 zeroize = "1.8"
 
 [profile.release]
