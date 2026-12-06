@@ -202,6 +202,18 @@ mod tests {
     }
 
     #[test]
+    fn crlf_and_split_delimiters_emit_one_command() {
+        let text = "~~~text\r\nparley_file_delete path=x\r\n~~~\r\nparley_file_create path=x <<<\r\nhello\r\n>>>\r\n";
+        for split in 0..=text.len() {
+            let mut parser = Watchdog::default();
+            let mut found = parser.feed(&text[..split]);
+            found.extend(parser.feed(&text[split..]));
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].body.as_deref(), Some("hello\n"));
+        }
+    }
+
+    #[test]
     fn one_character_chunks_do_not_replay_commands() {
         let text = "```text\nparley_file_delete path=x\n```\nparley_file_create path=note <<<\nΓειά\n>>>\n";
         let mut parser = Watchdog::default();

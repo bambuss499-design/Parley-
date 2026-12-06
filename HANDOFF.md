@@ -120,3 +120,4 @@ Recognizable triple-quoted and typographic quoted user passages now also block t
 Correction: the preceding documentation commit was made after an editing script failed; this commit actually applies the quoted-passage safeguard and tests.
 The shared protocol reference and README now describe the expanded pasted-document restrictions accurately; these checks remain heuristic.
 Added mapping tests for missing fields, missing/unexpected bodies, invalid booleans and negative limits; native Rust CI is still required.
+Added a CRLF split-boundary test covering fenced text and multiline commands; body newlines are normalized to LF by the parser.
