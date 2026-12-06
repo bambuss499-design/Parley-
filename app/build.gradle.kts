@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.luai.localai"
+    namespace = "app.parley.mobile"
     compileSdk = 36
     ndkVersion = "29.0.13113456"
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31.6)
-project("luai-native" VERSION 1.0.0 LANGUAGES C CXX)
+project("parley-native" VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -31,12 +31,12 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 
 set(LOCAL_LLAMA_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/llama.cpp")
 if(EXISTS "${LOCAL_LLAMA_DIR}/CMakeLists.txt")
-    message(STATUS "Luai: using local llama.cpp at ${LOCAL_LLAMA_DIR}")
+    message(STATUS "Parley: using local llama.cpp at ${LOCAL_LLAMA_DIR}")
     set(LLAMA_SRC "${LOCAL_LLAMA_DIR}")
     add_subdirectory(${LLAMA_SRC} build-llama)
 else()
     include(FetchContent)
-    message(STATUS "Luai: fetching llama.cpp v1.1.0 via FetchContent")
+    message(STATUS "Parley: fetching llama.cpp v1.1.0 via FetchContent")
     FetchContent_Declare(
         llama_cpp
         URL https://github.com/ggml-org/llama.cpp/archive/refs/tags/v1.1.0.tar.gz
@@ -46,9 +46,9 @@ else()
     set(LLAMA_SRC "${llama_cpp_SOURCE_DIR}")
 endif()
 
-add_library(luai_jni SHARED luai_jni.cpp)
+add_library(parley_jni SHARED parley_jni.cpp)
 
-target_include_directories(luai_jni PRIVATE
+target_include_directories(parley_jni PRIVATE
     ${LLAMA_SRC}
     ${LLAMA_SRC}/common
     ${LLAMA_SRC}/include
@@ -57,7 +57,7 @@ target_include_directories(luai_jni PRIVATE
     ${LLAMA_SRC}/tools/mtmd
 )
 
-target_link_libraries(luai_jni
+target_link_libraries(parley_jni
     llama
     llama-common
     mtmd

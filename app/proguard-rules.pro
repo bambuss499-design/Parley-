@@ -1,5 +1,5 @@
--keep class com.luai.localai.engine.LlamaNative { *; }
--keep class com.luai.localai.engine.TokenCallback { *; }
+-keep class app.parley.mobile.engine.LlamaNative { *; }
+-keep class app.parley.mobile.engine.TokenCallback { *; }
 -keepclasseswithmembernames class * {
     native <methods>;
 }
