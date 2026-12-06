@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
   ArrowLeft,
@@ -50,6 +50,8 @@ export function WorkspacePanel({
   const [editDraft, setEditDraft] = useState('');
   const [editOriginal, setEditOriginal] = useState('');
   const [editing, setEditing] = useState(false);
+  const currentSelection = useRef({ file: selectedFile, workspace: settings.workspaceDir });
+  currentSelection.current = { file: selectedFile, workspace: settings.workspaceDir };
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'dir' | null>(null);
   const [newItemName, setNewItemName] = useState('');
@@ -144,7 +146,9 @@ export function WorkspacePanel({
   const handleStartEdit = async () => {
     if (!selectedFile || isReadOnly) return;
     try {
+      const workspace = settings.workspaceDir;
       const original = await api.wsReadEditorFile(selectedFile);
+      if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
       setEditOriginal(original);
       setEditDraft(original);
       setEditing(true);
@@ -156,8 +160,10 @@ export function WorkspacePanel({
   const handleSaveEdit = async () => {
     if (!selectedFile || isReadOnly) return;
     try {
+      const workspace = settings.workspaceDir;
       await api.wsSaveEditorFile(selectedFile, editOriginal, editDraft);
       const reloaded = await api.wsReadFile(selectedFile, 1, 350);
+      if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
       setFileContent(reloaded);
       setEditing(false);
       void refreshDir(relPath);
