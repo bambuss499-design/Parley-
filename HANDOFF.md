@@ -249,3 +249,4 @@ Manual directory creation also rejects recognizable symbolic-link components. It
 On Unix, snapshot storage and each snapshot directory are now restricted to owner access (0700) before saving contents. Windows relies on the app-data directory ACL; its permissions need Windows verification and snapshots are not encrypted.
 Snapshot preflight rejects a symbolic-link storage directory itself before changing directory permissions or creating backup entries. Parent-path and concurrent replacement races are not fully eliminated.
 Added Unix-only tests for private snapshot directory modes and refusal of a symlinked snapshot root. Windows ACL behavior still requires a real Windows environment.
+Snapshot inspection UI and README explicitly state that backups are not encrypted; they can contain sensitive file contents and have no automatic expiry.

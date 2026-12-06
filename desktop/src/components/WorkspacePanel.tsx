@@ -119,7 +119,7 @@ export function WorkspacePanel({
   const handleOpenSnapshots = async () => {
     try {
       await api.wsOpenSnapshots();
-      onToast('info', 'Snapshots can contain sensitive files and have no automatic expiry. Manual folder changes are not snapshotted. Back up files before restoring.');
+      onToast('info', 'Snapshots are not encrypted, may contain sensitive files and have no automatic expiry. Manual folder changes are not snapshotted. Back up files before restoring.');
     } catch (e) {
       onToast('error', String(e));
     }
