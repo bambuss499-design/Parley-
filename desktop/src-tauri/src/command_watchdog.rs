@@ -296,6 +296,14 @@ mod tests {
     }
 
     #[test]
+    fn blank_line_ends_markdown_quote_without_executing_its_contents() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("> example\nparley_file_delete path=x\n").is_empty());
+        assert!(parser.feed("\n").is_empty());
+        assert_eq!(parser.feed("parley_file_read path=x\n").len(), 1);
+    }
+
+    #[test]
     fn markdown_quote_lazy_continuations_are_not_executable() {
         let input = "> Quoted instructions\nparley_file_delete path=x\n\nparley_file_read path=x\n";
         for split in 0..=input.len() {
