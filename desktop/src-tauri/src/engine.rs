@@ -726,6 +726,7 @@ impl EngineManager {
                 let mut round_content = String::new();
                 let mut round_thinking = String::new();
                 let mut tool_calls: Vec<AccumToolCall> = Vec::new();
+                let mut stream_done = false;
                 let mut watchdog = crate::command_watchdog::Watchdog::default();
                 let mut commands = Vec::new();
 
@@ -751,9 +752,8 @@ impl EngineManager {
                             continue;
                         }
                         let data = line.trim_start_matches("data:").trim();
-                        if data.is_empty() || data == "[DONE]" {
-                            continue;
-                        }
+                        if data == "[DONE]" { stream_done = true; continue; }
+                        if data.is_empty() { continue; }
 
                         if let Ok(v) = serde_json::from_str::<Value>(data) {
                             if let Some(timings) = v.get("timings") {
@@ -824,6 +824,13 @@ impl EngineManager {
                     }
                 }
 
+                if !stream_done {
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                        stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
+                        token_count: last_tokens, error: Some("The local model stream ended unexpectedly. Retry your message.".into()),
+                    });
+                    return;
+                }
                 let available = 11usize.saturating_sub(commands.len());
                 commands.extend(watchdog.finish().into_iter().take(available));
 
