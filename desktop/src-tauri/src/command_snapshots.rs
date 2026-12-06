@@ -84,7 +84,14 @@ mod tests {
 
     #[test]
     fn snapshot_size_limit_is_bounded() {
-        assert_eq!(MAX_SNAPSHOT_BYTES, 268_435_456);
+        let base = std::env::temp_dir().join(format!("parley-large-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        let file = fs::File::create(root.join("large")).unwrap();
+        file.set_len(MAX_SNAPSHOT_BYTES + 1).unwrap();
+        assert!(before_mutation(&root, &base.join("snapshots"), "edit_file", &json!({"path":"large"})).is_err());
+        assert_eq!(fs::metadata(root.join("large")).unwrap().len(), MAX_SNAPSHOT_BYTES + 1);
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]
