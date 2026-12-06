@@ -100,7 +100,7 @@ export function WorkspacePanel({
   const handleOpenSnapshots = async () => {
     try {
       await api.wsOpenSnapshots();
-      onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.');
+      onToast('info', 'Only text-command mutations and manual editor saves are snapshotted. Some snapshots may be from failed operations. Back up current files before restoring.');
     } catch (e) {
       onToast('error', String(e));
     }

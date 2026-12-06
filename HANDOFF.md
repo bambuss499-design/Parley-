@@ -185,3 +185,4 @@ The workspace panel can now open the saved snapshot directory for manual inspect
 Snapshot inspection remains available even after a workspace grant is revoked; the button opens only an existing app-data folder and does not restore anything automatically.
 README documents manual snapshot inspection and warns that snapshots do not by themselves prove a successful operation or safely restore a file.
 Snapshot-inspection buttons share one error-handling path; manual recovery remains intentionally outside the app.
+Snapshot inspection messaging now explicitly states that native tools and manual deletes are not covered, and that a snapshot does not prove an operation succeeded.
