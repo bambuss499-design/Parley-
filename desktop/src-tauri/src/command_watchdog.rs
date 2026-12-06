@@ -78,13 +78,14 @@ impl Watchdog {
                 }
             }
             if self.fence.is_some() { continue; }
+            let lower_line = line.to_ascii_lowercase();
             if let Some(end) = self.data_block {
-                if line.contains(end) { self.data_block = None; }
+                if lower_line.contains(end) { self.data_block = None; }
                 continue;
             }
             let data_tag = [("<tool_call>", "</tool_call>"), ("<tool_result>", "</tool_result>"), ("<tool_response>", "</tool_response>")];
-            if let Some((_, end)) = data_tag.iter().find(|(start, _)| line.contains(*start)) {
-                if !line.contains(*end) { self.data_block = Some(*end); }
+            if let Some((_, end)) = data_tag.iter().find(|(start, _)| lower_line.contains(*start)) {
+                if !lower_line.contains(*end) { self.data_block = Some(*end); }
                 continue;
             }
             if let Some(end) = self.quote_block {
@@ -238,6 +239,7 @@ mod tests {
         let commands = parser.feed("<tool_result>\nparley_file_delete path=x\n</tool_result>\nparley_file_read path=x\n");
         assert_eq!(commands.len(), 1);
         assert_eq!(commands[0].name, "parley_file_read");
+        assert!(parser.feed("<TOOL_RESULT>\nparley_file_delete path=x\n</TOOL_RESULT>\n").is_empty());
     }
 
     #[test]
