@@ -113,3 +113,4 @@ The untrusted-input replay guard now fails closed on abnormally long command nam
 Oversized untrusted input lines also fail the replay guard closed rather than being parsed into large command headers; ordinary chat remains available.
 Additional malformed-argument tests cover duplicate keys, missing values, invalid keys and malformed JSON-quoted values, followed by a valid command.
 Local and Arena content streams now stop before buffering more than 16 MiB of response text (local also counts buffered reasoning); a size error occurs before text-command dispatch. Native tool-call arguments and Arena reasoning buffering need separate review.
+Native local tool-call stream indices, IDs, names and argument buffers are now bounded as well, preventing unbounded allocation from a malformed stream. This does not otherwise change the native tool authorization path, which still needs security review.

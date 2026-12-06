@@ -871,20 +871,37 @@ impl EngineManager {
 
                                 if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
                                     for tc in tcs {
-                                        let idx = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                                        let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0);
+                                        if index >= 40 {
+                                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
+                                            return;
+                                        }
+                                        let idx = index as usize;
                                         while tool_calls.len() <= idx {
                                             tool_calls.push(AccumToolCall::default());
                                         }
                                         if let Some(id) = tc.get("id").and_then(|s| s.as_str()) {
+                                            if id.len() > 4096 {
+                                                let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool identifier.".into()) });
+                                                return;
+                                            }
                                             if !id.is_empty() {
                                                 tool_calls[idx].id = id.to_string();
                                             }
                                         }
                                         if let Some(func) = tc.get("function") {
                                             if let Some(n) = func.get("name").and_then(|s| s.as_str()) {
+                                                if tool_calls[idx].name.len().saturating_add(n.len()) > 4096 {
+                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool name.".into()) });
+                                                    return;
+                                                }
                                                 tool_calls[idx].name.push_str(n);
                                             }
                                             if let Some(a) = func.get("arguments").and_then(|s| s.as_str()) {
+                                                if tool_calls[idx].arguments.len().saturating_add(a.len()) > 1024 * 1024 {
+                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent oversized tool arguments.".into()) });
+                                                    return;
+                                                }
                                                 tool_calls[idx].arguments.push_str(a);
                                             }
                                         }
