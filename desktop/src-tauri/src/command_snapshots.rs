@@ -182,6 +182,20 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
 mod tests {
     use super::*;
     #[test]
+    fn hard_linked_files_cannot_be_overwritten() {
+        let base = std::env::temp_dir().join(format!("parley-hardlink-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(base.join("outside"), "keep").unwrap();
+        fs::hard_link(base.join("outside"), root.join("linked")).unwrap();
+        for tool in ["write_file", "edit_file"] {
+            assert!(before_mutation(&root, &base.join("snapshots"), tool, &json!({"path":"linked"})).is_err());
+        }
+        assert_eq!(fs::read_to_string(base.join("outside")).unwrap(), "keep");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn snapshot_capacity_rejects_large_or_unexpected_storage() {
         let base = std::env::temp_dir().join(format!("parley-capacity-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&base).unwrap();
