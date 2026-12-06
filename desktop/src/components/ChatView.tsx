@@ -16,6 +16,8 @@ import {
   Loader2,
   Sparkles,
   Zap,
+  PanelRight,
+  X,
 } from 'lucide-react';
 import {
   formatBytes,
@@ -135,6 +137,10 @@ export function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityMessageId, setActivityMessageId] = useState<string | null>(null);
+  const activityMessage = messages.find((message) => message.id === activityMessageId) ?? [...messages].reverse().find((message) => message.role === 'assistant');
+  useEffect(() => { setActivityMessageId(null); }, [conversation?.id]);
   const isArenaChat = conversation?.kind === 'arena_agent';
 
   const scrollToBottom = (smooth = true) => {
@@ -194,7 +200,7 @@ export function ChatView({
   return (
     <div className="flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); }} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {/* Top Chat Toolbar */}
         <div
           className="px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
@@ -580,6 +586,7 @@ export function ChatView({
                       : undefined
                   }
                   onEditUser={!streamingMsgId ? onEditUser : undefined}
+                  onShowActivity={() => { setActivityMessageId(msg.id); setActivityOpen(true); setDrawerOpen(false); }}
                 />
               );
             })}
@@ -619,6 +626,19 @@ export function ChatView({
       />
       </div>
 
+      {activityOpen && (
+        <aside className="activity-panel" aria-label="Sources and activity">
+          <div className="activity-heading"><h2>Sources and activity</h2><button aria-label="Close sources and activity" onClick={() => setActivityOpen(false)}><X size={18} /></button></div>
+          <p className="activity-caption">{activityMessage ? 'Activity for the selected answer' : 'No answer selected'}</p>
+          {activityMessage?.toolEvents?.length ? activityMessage.toolEvents.map((record) => (
+            <details key={record.id} className="activity-record">
+              <summary>{record.summary}</summary>
+              <p>{record.targetPath || record.toolName}</p>
+              {record.outputPreview && <pre>{record.outputPreview}</pre>}
+            </details>
+          )) : <p className="activity-caption">No sources or tool activity recorded for this answer.</p>}
+        </aside>
+      )}
       {/* Collapsible Scoped Single-Folder Side Drawer */}
       {drawerOpen && settings && (
         <WorkspacePanel

@@ -28,6 +28,7 @@ interface MessageBubbleProps {
   onStopSpeak: () => void;
   onRegenerate?: () => void;
   onEditUser?: (message: ChatMessage, newText: string) => void;
+  onShowActivity?: () => void;
 }
 
 function CodeCard({
@@ -170,6 +171,7 @@ export function MessageBubble({
   onStopSpeak,
   onRegenerate,
   onEditUser,
+  onShowActivity,
 }: MessageBubbleProps) {
   const [thinkingOpen, setThinkingOpen] = useState(isStreaming);
   const [copied, setCopied] = useState(false);
@@ -460,6 +462,9 @@ export function MessageBubble({
               )}
             </button>
 
+            {onShowActivity && (message.toolEvents?.length ?? 0) > 0 && (
+              <button onClick={onShowActivity} className="px-2 py-1 rounded-lg text-[11px]" style={{ color: 'var(--text-secondary)' }}>View activity</button>
+            )}
             {onRegenerate && (
               <button
                 onClick={onRegenerate}

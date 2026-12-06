@@ -46,4 +46,15 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .hljs, .hljs span { color: var(--fg) !important; }
 
 .chat-title-bar { height: 56px; flex: none; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid var(--line-soft); }
-.chat-title-bar h1 { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-title-bar h1 { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.activity-toggle { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--fg); padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.activity-panel { width: 328px; flex: none; border-left: 1px solid var(--line); background: var(--surface); overflow-y: auto; padding: 18px; }
+.activity-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.activity-heading h2 { font-size: 16px; }
+.activity-heading button { border: 0; background: none; color: var(--fg-2); cursor: pointer; }
+.activity-caption { color: var(--fg-2); font-size: 13px; margin: 16px 0; }
+.activity-record { border-top: 1px solid var(--line-soft); padding: 10px 0; font-size: 13px; overflow-wrap: anywhere; }
+.activity-record summary { cursor: pointer; font-weight: 600; }
+.activity-record p, .activity-record pre { color: var(--fg-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+@media (max-width: 950px) { .activity-panel { position: absolute; z-index: 40; right: 0; top: 44px; bottom: 0; max-width: 90vw; } }
