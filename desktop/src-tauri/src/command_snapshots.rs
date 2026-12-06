@@ -63,6 +63,17 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
 mod tests {
     use super::*;
     #[test]
+    fn missing_parent_directories_are_not_created() {
+        let base = std::env::temp_dir().join(format!("parley-parents-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        let result = before_mutation(&root, &base.join("snapshots"), "create_file", &json!({"path":"missing/file"}));
+        assert!(result.is_err());
+        assert!(!root.join("missing").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn snapshot_size_limit_is_bounded() {
         assert_eq!(MAX_SNAPSHOT_BYTES, 268_435_456);
     }
