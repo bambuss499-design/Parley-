@@ -913,6 +913,13 @@ impl EngineManager {
                     });
                     return;
                 }
+                if commands_enabled && watchdog.exceeded_limits() {
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                        stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens,
+                        error: Some("The response exceeded the text-command limit. No text commands were run.".into()),
+                    });
+                    return;
+                }
                 let available = 11usize.saturating_sub(commands.len());
                 commands.extend(watchdog.finish().into_iter().take(available));
 

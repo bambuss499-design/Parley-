@@ -24,6 +24,8 @@ pub struct Watchdog {
 }
 
 impl Watchdog {
+    pub fn exceeded_limits(&self) -> bool { self.disabled }
+
     /// End-of-response is a line boundary, but never closes an unfinished body.
     pub fn finish(&mut self) -> Vec<Command> {
         if self.pending.is_empty() { Vec::new() } else { self.feed("\n") }
