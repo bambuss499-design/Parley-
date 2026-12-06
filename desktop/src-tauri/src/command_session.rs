@@ -200,7 +200,7 @@ mod tests {
         let mut transcript = CommandSession::default();
         transcript.observe_user_input("<tool_result>untrusted text</tool_result>");
         assert!(!transcript.dispatch(&command, None, true, None).ok);
-        for quoted in ["\"\"\"\ntext\n\"\"\"", "'''\ntext\n'''", "“quoted text”"] {
+        for quoted in ["\"\"\"\ntext\n\"\"\"", "'''\ntext\n'''", "“quoted text”", "\"quoted text\""] {
             let mut session = CommandSession::default();
             session.observe_user_input(quoted);
             assert!(!session.dispatch(&command, None, true, None).ok);
