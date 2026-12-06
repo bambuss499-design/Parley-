@@ -287,3 +287,4 @@ Stream delta validation now rejects invalid content/reasoning/role types and non
 Native streamed tool-call fragments now reject malformed indices, identifiers and function argument/name types rather than silently converting them into partial calls; tests cover representative malformed fragments.
 Snapshot metadata regression coverage now checks that the preflight manifest records a numeric creation timestamp.
 The workspace integration test now uses a unique temporary directory rather than deleting a fixed-name path at startup, reducing the risk of clobbering unrelated local data during testing.
+Native tool batches now require valid JSON-object arguments for every call before executing any of that round's actions. Malformed arguments no longer silently default to an empty object; provider compatibility and native tests remain unverified.

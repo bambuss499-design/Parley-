@@ -68,6 +68,10 @@ pub(crate) fn malformed_stream_delta(delta: &Value) -> bool {
     fields.get("tool_calls").map_or(false, |value| !value.is_null() && !value.is_array())
 }
 
+fn valid_native_arguments(arguments: &str) -> bool {
+    serde_json::from_str::<Value>(arguments).map_or(false, |value| value.is_object())
+}
+
 fn malformed_native_tool_deltas(calls: &[Value]) -> bool {
     calls.iter().any(|call| {
         let Some(fields) = call.as_object() else { return true; };
@@ -126,6 +130,9 @@ mod streaming_tests {
         assert!(super::malformed_native_tool_deltas(&[json!({"index":-1})]));
         assert!(super::malformed_native_tool_deltas(&[json!({"function":{"arguments":3}})]));
         assert!(!super::malformed_native_tool_deltas(&[json!({"index":0,"function":{"name":"read_file"}})]));
+        assert!(super::valid_native_arguments("{}"));
+        assert!(!super::valid_native_arguments("{"));
+        assert!(!super::valid_native_arguments("[]"));
         assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
         assert!(!super::unexpected_post_finish_delta(true, &json!({})));
         assert!(super::unexpected_post_finish_delta(true, &json!({"content":"x"})));
@@ -1226,6 +1233,10 @@ impl EngineManager {
                 }
                 if round == 9 {
                     let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The tool follow-up limit was reached. Continue in a new message.".into()) });
+                    return;
+                }
+                if tool_calls.iter().any(|call| !valid_native_arguments(&call.arguments)) {
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid tool arguments. No actions in this round were run.".into()) });
                     return;
                 }
 
