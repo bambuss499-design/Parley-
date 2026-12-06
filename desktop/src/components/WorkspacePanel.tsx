@@ -181,7 +181,7 @@ export function WorkspacePanel({
       if (creatingKind === 'dir') {
         await api.wsCreateDir(target);
       } else {
-        await api.wsWriteFile(target, '');
+        await api.wsCreateFile(target, '');
       }
       setCreatingKind(null);
       setNewItemName('');

@@ -132,3 +132,4 @@ The workspace editor now loads the whole UTF-8 file instead of writing a 350-lin
 Editor load/save UI responses are discarded if the selected file or workspace changed while awaiting them. Filesystem races and switching a workspace during a backend operation are still not atomic.
 Manual editor saves now also carry their original workspace grant and the backend rejects a different current workspace. As elsewhere, operating-system filesystem races remain outside these checks.
 Added editor regression tests for files longer than the old preview, CRLF preservation, stale saves, binary data and invalid UTF-8; they require Windows Rust CI.
+Manual workspace file creation now uses the existing non-replacing create operation rather than overwriting an existing file with an empty one. Hard-link filesystem support is required for this conservative operation.
