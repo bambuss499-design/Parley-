@@ -112,3 +112,4 @@ Added a character-by-character stream test combining fenced code, UTF-8 text and
 The untrusted-input replay guard now fails closed on abnormally long command names instead of retaining arbitrarily large names.
 Oversized untrusted input lines also fail the replay guard closed rather than being parsed into large command headers; ordinary chat remains available.
 Additional malformed-argument tests cover duplicate keys, missing values, invalid keys and malformed JSON-quoted values, followed by a valid command.
+Local and Arena content streams now stop before buffering more than 16 MiB of response text (local also counts buffered reasoning); a size error occurs before text-command dispatch. Native tool-call arguments and Arena reasoning buffering need separate review.

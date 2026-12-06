@@ -135,6 +135,8 @@ mod private_result_tests {
     }
 }
 
+pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
+
 pub(crate) fn dispatch_commands(
     app: &AppHandle, stream_id: &str, session: &mut crate::command_session::CommandSession,
     commands: &[crate::command_watchdog::Command], root: Option<&Path>, read_only: bool, snapshots: Option<&Path>,
@@ -889,6 +891,10 @@ impl EngineManager {
                                     }
                                 }
 
+                                if round_content.len().saturating_add(content_delta.len()).saturating_add(round_thinking.len()).saturating_add(thinking_delta.len()) > MAX_STREAM_TEXT_BYTES {
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model response exceeded the size limit. Retry with a shorter answer.".into()) });
+                                    return;
+                                }
                                 if !content_delta.is_empty() {
                                     let available = 11usize.saturating_sub(commands.len());
                                     if commands_enabled { commands.extend(watchdog.feed(&content_delta).into_iter().take(available)); }

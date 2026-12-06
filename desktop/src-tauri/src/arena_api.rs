@@ -131,6 +131,9 @@ pub(crate) async fn stream_chat(
                 let delta = &event["choices"][0]["delta"];
                 let text = delta["content"].as_str().unwrap_or("");
                 let reasoning = delta["reasoning_content"].as_str().unwrap_or("");
+                if content.len().saturating_add(text.len()) > crate::engine::MAX_STREAM_TEXT_BYTES {
+                    return Err("Arena response exceeded the size limit. Retry with a shorter answer.".into());
+                }
                 if !text.is_empty() {
                     let available = 11usize.saturating_sub(commands.len());
                     if commands_enabled { commands.extend(watchdog.feed(text).into_iter().take(available)); }
