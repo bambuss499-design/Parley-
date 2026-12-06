@@ -74,6 +74,26 @@ pub async fn pair_phone<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocket
     Ok(PendingConnection { socket, paired, session })
 }
 
+/// Reconnect uses fresh authenticated nonces; callers must validate routing
+/// and impose their own connection/attempt limits before invoking these.
+pub async fn reconnect_desktop<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocketStream<S>, paired: PairedKey) -> Result<SecureConnection<S>> {
+    let challenge = receive(&mut socket, IO_TIMEOUT).await?;
+    let challenge: [u8; 32] = exact(&challenge, 4, 32)?.try_into().map_err(|_| "Invalid challenge")?;
+    let (state, response) = paired.answer_reconnect(challenge)?;
+    send(&mut socket, tagged(5, &response)).await?;
+    let proof = receive(&mut socket, IO_TIMEOUT).await?;
+    let session = state.finish(exact(&proof, 6, 32)?)?;
+    Ok(SecureConnection { socket, paired, session })
+}
+pub async fn reconnect_phone<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocketStream<S>, paired: PairedKey) -> Result<SecureConnection<S>> {
+    let (state, challenge) = paired.begin_reconnect()?;
+    send(&mut socket, tagged(4, &challenge)).await?;
+    let response = receive(&mut socket, IO_TIMEOUT).await?;
+    let (proof, session) = state.finish(exact(&response, 5, 64)?)?;
+    send(&mut socket, tagged(6, &proof)).await?;
+    Ok(SecureConnection { socket, paired, session })
+}
+
 /// Show fingerprint and require explicit confirmation on both devices before
 /// calling accept. No application frames or persistent keys are exposed here.
 pub struct PendingConnection<S> { socket: WebSocketStream<S>, paired: PairedKey, session: Session }
@@ -127,6 +147,20 @@ mod tests {
         let (sent, received) = tokio::join!(a.send(b"private message"), b.receive());
         sent.unwrap(); assert_eq!(received.unwrap(), b"private message");
     }
+    #[tokio::test]
+    async fn previously_paired_peers_reconnect_with_fresh_keys() {
+        let (server, client) = sockets().await;
+        let mut invite = Invitation::new(); let code = invite.code().unwrap().to_string(); let room = invite.room();
+        let (a,b) = tokio::join!(pair_desktop(server, &mut invite), pair_phone(client, &code, room));
+        let (a,b) = tokio::join!(a.unwrap().accept(), b.unwrap().accept());
+        let desktop = a.unwrap().paired_key().clone(); let phone = b.unwrap().paired_key().clone();
+        let (server, client) = sockets().await;
+        let (a,b) = tokio::join!(reconnect_desktop(server, desktop), reconnect_phone(client, phone));
+        let mut a = a.unwrap(); let mut b = b.unwrap();
+        let (sent, message) = tokio::join!(b.send(b"reconnected"), a.receive());
+        sent.unwrap(); assert_eq!(message.unwrap(), b"reconnected");
+    }
+
     #[tokio::test]
     async fn wrong_code_is_rejected() {
         let (server, client) = sockets().await; let mut invite = Invitation::new(); let room = invite.room();
