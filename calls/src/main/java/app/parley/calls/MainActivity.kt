@@ -127,7 +127,6 @@ private fun CallsApp() {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
                         if (data.optBoolean("ok")) chatDraft = ""
-                        selectedChat?.let { client.requestChat(it.id) }
                     }
                     "error" -> pairNotice = data.optString("message", "Could not load chats.")
                 }
