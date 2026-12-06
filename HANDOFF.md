@@ -250,3 +250,4 @@ On Unix, snapshot storage and each snapshot directory are now restricted to owne
 Snapshot preflight rejects a symbolic-link storage directory itself before changing directory permissions or creating backup entries. Parent-path and concurrent replacement races are not fully eliminated.
 Added Unix-only tests for private snapshot directory modes and refusal of a symlinked snapshot root. Windows ACL behavior still requires a real Windows environment.
 Snapshot inspection UI and README explicitly state that backups are not encrypted; they can contain sensitive file contents and have no automatic expiry.
+Manual editor content is now validated before creating a snapshot, so invalid binary or oversized edits do not consume backup quota.

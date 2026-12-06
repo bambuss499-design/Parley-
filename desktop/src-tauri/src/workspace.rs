@@ -330,10 +330,15 @@ pub fn read_editor_file(root: &Path, rel_path: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| "This file is not valid UTF-8 and cannot be edited as text.".into())
 }
 
-/// Avoid overwriting a file that changed since the editor loaded it.
-pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &str) -> Result<String, String> {
+pub fn validate_editor_content(content: &str) -> Result<(), String> {
     if content.len() > 2 * 1024 * 1024 { return Err("File is too large for the editor (2 MB limit).".into()); }
     if content.as_bytes().contains(&0) { return Err("Binary files cannot be saved from the text editor.".into()); }
+    Ok(())
+}
+
+/// Avoid overwriting a file that changed since the editor loaded it.
+pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &str) -> Result<String, String> {
+    validate_editor_content(content)?;
     use std::io::Write;
     if read_editor_file(root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
     if content == expected { return Ok("No changes to save.".into()); }

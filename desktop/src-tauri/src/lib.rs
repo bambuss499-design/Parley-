@@ -451,6 +451,7 @@ fn ws_save_editor_file(app: AppHandle, state: State<'_, AppState>, workspace_dir
     let (root, ro) = require_workspace_root(&state)?;
     if ro { return Err("Workspace is in Read-Only mode".into()); }
     if validate_chosen_root(Path::new(&workspace_dir))? != root { return Err("The workspace changed. Reopen the file before saving.".into()); }
+    workspace::validate_editor_content(&content)?;
     if workspace::read_editor_file(&root, &rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
     if content == expected { return Ok("No changes to save.".into()); }
     let snapshots = workspace_snapshot_dir(&app)?;
