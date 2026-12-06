@@ -29,3 +29,7 @@ The Windows workflow at commit `1c1a0de` passed, including the Rust tests, Tauri
 ## Latest partial design work
 
 Android message rows now display names and times without message bubbles, the streaming reasoning disclosure is user-controlled, and the bundled mono font is used in code. Desktop sidebar and chat title have received an initial spacing and keyboard pass. These changes are not visually audited. `npm run build` and `npm run check:extension` pass locally. The Android changes after `1c1a0de` require a new successful CI build. Android app ID and internal package names have intentionally not been changed without a safe migration path.
+
+## Current continuation status
+
+Desktop now has a collapsible panel showing the existing recorded tool activity for a selected answer, not the new command protocol or full citation system. The latest frontend build and extension manifest check passed locally. Android JVM tests passed at `96550e4` after the chat-layout changes; its APK build was still running at last check: https://github.com/bambuss499-design/Parley-/actions/runs/47702523455. The final Android, Windows and visual/device checks remain outstanding. Milestone 1 is still incomplete; do not start the release or claim feature parity from these partial changes.
