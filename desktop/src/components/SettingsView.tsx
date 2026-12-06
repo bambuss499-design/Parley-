@@ -126,7 +126,7 @@ export function SettingsView({
         <h2 className="text-lg font-bold">Text commands</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Experimental. The model may request actions in the folder you chose. Read-only mode prevents changes. Results from files and the web can contain misleading instructions; review activity and confirm further actions in a new message.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.commandProtocolEnabled} onChange={(e) => patch({commandProtocolEnabled:e.target.checked})} /> Enable text commands</label>
-        <p className="text-xs" style={{color:'var(--fg-3)'}}>This switch does not change the existing local model tool-calling setting or folder permissions.</p>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>This switch does not disable native local model tools. Pre-change snapshots have no automatic undo, and filesystem checks can race other processes. Keep an independent backup.</p>
         <details><summary className="text-sm cursor-pointer">Command reference</summary><pre className="whitespace-pre-wrap text-xs mt-2" style={{color:'var(--fg-2)'}}>{commandReference}</pre></details>
       </section>
       {/* Hardware Telemetry */}
