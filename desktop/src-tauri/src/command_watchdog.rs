@@ -83,7 +83,7 @@ impl Watchdog {
                 if lower_line.contains(end) { self.data_block = None; }
                 continue;
             }
-            let data_tag = [("tool_call", "</tool_call>"), ("tool_result", "</tool_result>"), ("tool_response", "</tool_response>")];
+            let data_tag = [("tool_call", "</tool_call>"), ("tool_result", "</tool_result>"), ("tool_response", "</tool_response>"), ("analysis", "</analysis>"), ("reasoning", "</reasoning>")];
             if let Some((_, end)) = data_tag.iter().find(|(name, _)| {
                 let start = format!("<{name}");
                 lower_line.match_indices(start.as_str()).any(|(i, _)| {
@@ -261,6 +261,7 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("<THINK>\nparley_file_delete path=x\n</THINK>\n").is_empty());
         assert!(parser.feed("<think type=private>\nparley_file_delete path=x\n</think>\n").is_empty());
+        assert!(parser.feed("<ANALYSIS>\nparley_file_delete path=x\n</ANALYSIS>\n<reasoning>\nparley_file_delete path=x\n</reasoning>\n").is_empty());
         assert_eq!(parser.feed("parley_file_read path=x\n").len(), 1);
     }
 
