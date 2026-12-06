@@ -82,19 +82,32 @@ impl Watchdog {
 }
 
 fn parse_line(line: &str) -> Option<Command> {
-    let mut words = line.split_ascii_whitespace();
-    let name = words.next()?;
+    let (name, mut rest) = line.split_once(' ').unwrap_or((line, ""));
     if !name.starts_with("parley_") || name.len() <= 7 || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_' || b.is_ascii_digit()) { return None; }
     let mut args = BTreeMap::new();
     let mut body = None;
-    while let Some(word) = words.next() {
-        if word == "<<<" {
-            if words.next().is_some() { return None; }
-            body = Some(String::new());
-            break;
-        }
-        let (key, value) = word.split_once('=')?;
-        if key.is_empty() || value.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') || args.insert(key.to_owned(), value.to_owned()).is_some() { return None; }
+    while !rest.trim_start_matches(' ').is_empty() {
+        rest = rest.trim_start_matches(' ');
+        if rest == "<<<" { body = Some(String::new()); break; }
+        let eq = rest.find('=')?;
+        let key = &rest[..eq];
+        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') { return None; }
+        rest = &rest[eq + 1..];
+        let value = if rest.starts_with('"') {
+            let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<String>();
+            let value = stream.next()?.ok()?;
+            let consumed = stream.byte_offset();
+            rest = &rest[consumed..];
+            if !rest.is_empty() && !rest.starts_with(' ') { return None; }
+            value
+        } else {
+            let end = rest.find(' ').unwrap_or(rest.len());
+            let value = rest[..end].to_owned();
+            rest = &rest[end..];
+            if value.is_empty() { return None; }
+            value
+        };
+        if args.insert(key.to_owned(), value).is_some() { return None; }
     }
     Some(Command { name: name.to_owned(), args, body })
 }
@@ -122,6 +135,16 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
         assert_eq!(parser.feed("\n").len(), 1);
+    }
+
+    #[test]
+    fn quoted_values_support_spaces_and_json_escapes() {
+        let mut parser = Watchdog::default();
+        let lines = parser.feed("parley_file_search query=\"hello world\" path=\"dir/file.txt\"\n");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].args.get("query").map(String::as_str), Some("hello world"));
+        assert_eq!(lines[0].args.get("path").map(String::as_str), Some("dir/file.txt"));
+        assert!(parser.feed("parley_file_read path=\"not closed\n").is_empty());
     }
 
     #[test]
