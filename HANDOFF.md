@@ -237,3 +237,4 @@ Added a snapshot entry-count boundary regression test using temporary empty dire
 README documents the non-destructive approximate snapshot quota and manual cleanup requirement. Concurrent snapshot operations can still race the capacity check.
 Legacy workspace write, edit and move IPC actions now also require snapshot preflight; moving directories or replacing an existing destination through these actions is blocked until safe recursive recovery exists. These APIs are not currently used by the workspace panel, and require native CI/runtime verification.
 Manual workspace IPC actions now share one snapshot-storage path resolver, including the manual inspection action.
+Added a snapshot test for move destination metadata and original-file preservation without performing a move. The manifest is preflight-only and cannot establish the later post-state.

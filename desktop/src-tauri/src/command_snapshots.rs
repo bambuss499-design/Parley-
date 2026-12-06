@@ -184,6 +184,22 @@ mod tests {
     }
 
     #[test]
+    fn move_snapshot_records_destination_and_original() {
+        let base = std::env::temp_dir().join(format!("parley-move-snapshot-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("source"), "original").unwrap();
+        before_mutation(&root, &snapshots, "move_entry", &json!({"from_path":"source", "to_path":"dest"})).unwrap();
+        let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        let metadata: Value = serde_json::from_slice(&fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(metadata["destination"], "dest");
+        assert_eq!(fs::read_to_string(entry.join("original")).unwrap(), "original");
+        assert!(!root.join("dest").exists());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn delete_snapshot_keeps_original_bytes() {
         let base = std::env::temp_dir().join(format!("parley-delete-snapshot-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
