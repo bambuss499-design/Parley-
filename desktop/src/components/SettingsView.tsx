@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
+import { CallsPairingPanel } from './CallsPairingPanel';
 import {
   AERO_THEMES,
   type AppSettings,
@@ -106,6 +107,7 @@ export function SettingsView({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
+      <CallsPairingPanel />
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">Arena API</h2>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection. API chats send your messages and attachments to Arena and may incur charges. If folder access is enabled, requested file contents can also be sent to Arena.</p>
