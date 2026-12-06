@@ -33,3 +33,6 @@ codegen-units = 1
 lto = true
 opt-level = 3
 strip = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }

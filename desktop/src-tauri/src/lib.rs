@@ -1,3 +1,4 @@
+mod arena_api;
 mod bridge;
 mod db;
 mod downloader;
@@ -730,6 +731,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            arena_api::arena_save_api_key,
+            arena_api::arena_delete_api_key,
+            arena_api::arena_list_api_models,
             get_curated_models,
             get_hardware_profile,
             get_disk_info,

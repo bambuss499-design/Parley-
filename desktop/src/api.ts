@@ -23,6 +23,9 @@ import type {
 } from './types';
 
 export const api = {
+  saveArenaApiKey: (key: string) => invoke<void>('arena_save_api_key', { key }),
+  deleteArenaApiKey: () => invoke<void>('arena_delete_api_key'),
+  listArenaApiModels: () => invoke<string[]>('arena_list_api_models'),
   getCuratedModels: () => invoke<CuratedModel[]>('get_curated_models'),
   getHardwareProfile: () => invoke<HardwareProfile>('get_hardware_profile'),
   getDiskInfo: (path: string) => invoke<DiskSpaceInfo>('get_disk_info', { path }),

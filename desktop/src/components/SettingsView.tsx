@@ -68,6 +68,10 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [arenaKey, setArenaKey] = useState('');
+  const [arenaModels, setArenaModels] = useState<string[]>([]);
+  const [arenaNotice, setArenaNotice] = useState('');
+  const [arenaBusy, setArenaBusy] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
 
@@ -98,6 +102,19 @@ export function SettingsView({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
+      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
+        <h2 className="text-lg font-bold">Arena API</h2>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection; API chat is not available yet.</p>
+        <label className="block text-sm" htmlFor="arena-api-key">API key</label>
+        <input id="arena-api-key" type="password" autoComplete="off" value={arenaKey} onChange={(e) => setArenaKey(e.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+        <div className="flex flex-wrap gap-2">
+          <button disabled={arenaBusy || !arenaKey.trim()} onClick={async () => { setArenaBusy(true); try { await api.saveArenaApiKey(arenaKey); setArenaKey(''); setArenaNotice('Key saved.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Save key</button>
+          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { setArenaModels(await api.listArenaApiModels()); setArenaNotice('Connected to Arena.'); } catch (e) { setArenaModels([]); setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test connection</button>
+          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { await api.deleteArenaApiKey(); setArenaKey(''); setArenaModels([]); setArenaNotice('Key removed.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Remove key</button>
+        </div>
+        {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
+        {arenaModels.length > 0 && <details><summary>Available models ({arenaModels.length})</summary><ul className="text-sm mt-2 max-h-48 overflow-auto">{arenaModels.map((id) => <li key={id}>{id}</li>)}</ul></details>}
+      </section>
       {/* Hardware Telemetry */}
       <section
         className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"
