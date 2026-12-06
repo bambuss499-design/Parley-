@@ -407,6 +407,7 @@ mod mapping_tests {
         let duplicate = crate::workspace::execute_workspace_tool(&root, false, "duplicate", tool, &args);
         assert!(!duplicate.ok);
         assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "hello\n");
+        assert!(!std::fs::read_dir(&root).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".parley-create-")));
         let escape = parser.feed("parley_file_read path=../outside.txt\n").remove(0);
         let (tool, args) = workspace_call(&escape).unwrap();
         assert!(!crate::workspace::execute_workspace_tool(&root, true, "escape", tool, &args).ok);
