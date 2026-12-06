@@ -83,8 +83,12 @@ impl Watchdog {
                 if lower_line.contains(end) { self.data_block = None; }
                 continue;
             }
-            let data_tag = [("<tool_call>", "</tool_call>"), ("<tool_result>", "</tool_result>"), ("<tool_response>", "</tool_response>")];
-            if let Some((_, end)) = data_tag.iter().find(|(start, _)| lower_line.contains(*start)) {
+            let data_tag = [("tool_call", "</tool_call>"), ("tool_result", "</tool_result>"), ("tool_response", "</tool_response>")];
+            if let Some((_, end)) = data_tag.iter().find(|(name, _)| {
+                lower_line.match_indices(&format!("<{name}")).any(|(i, _)| {
+                    lower_line[i + name.len() + 1..].chars().next().is_some_and(|c| c == '>' || c.is_ascii_whitespace())
+                })
+            }) {
                 if !lower_line.contains(*end) { self.data_block = Some(*end); }
                 continue;
             }
@@ -247,6 +251,7 @@ mod tests {
         assert_eq!(commands.len(), 1);
         assert_eq!(commands[0].name, "parley_file_read");
         assert!(parser.feed("<TOOL_RESULT>\nparley_file_delete path=x\n</TOOL_RESULT>\n").is_empty());
+        assert!(parser.feed("<tool_result id=one>\nparley_file_delete path=x\n</tool_result>\n").is_empty());
     }
 
     #[test]

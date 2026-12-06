@@ -95,3 +95,4 @@ Both native workflows now use branch-scoped concurrency so a newer Arena-branch 
 Command parsing now treats tool transcript and HTML blockquote tags case-insensitively. Snapshotting rejects implicit parent creation, flushes backup files before a mutation, and is still not an undo feature. Tests were added but require Rust CI; local tree-sitter parsing checks syntax only. Only branch-local commits were pushed.
 
 Reasoning delimiters are also treated case-insensitively. An unverified nightly compiler from a third-party npm package was examined only inside a network-isolated chroot; this is not a trusted or representative production toolchain and is not a substitute for Windows CI.
+Tool transcript tags with attributes are now excluded as well; provenance checks remain heuristic and text-command mode stays opt-in.
