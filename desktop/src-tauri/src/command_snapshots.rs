@@ -27,6 +27,20 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
     Ok(MAX_SNAPSHOT_TOTAL_BYTES - total + incoming)
 }
 
+fn reject_link_components(root: &Path, clean: &str) -> Result<(), String> {
+    let mut current = root.to_path_buf();
+    for component in Path::new(clean).components() {
+        current.push(component.as_os_str());
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => return Err("Changing paths through symbolic links is not supported.".into()),
+            Ok(_) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(_) => return Err("Could not inspect the target path; no changes were made.".into()),
+        }
+    }
+    Ok(())
+}
+
 /// Save original files outside the granted workspace before modifying them.
 /// Directories and existing move destinations are rejected until recursive undo exists.
 pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Value) -> Result<(), String> {
@@ -46,6 +60,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let field = if tool == "move_entry" { "from_path" } else { "path" };
     let relative = args.get(field).and_then(Value::as_str).ok_or("Missing workspace path.")?;
     let (source, clean) = resolve_in_workspace(&root, relative, false)?;
+    reject_link_components(&root, &clean)?;
     match fs::symlink_metadata(&source) {
         Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => return Err("Special files and unresolved links cannot be changed.".into()),
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err("Could not inspect the target; no changes were made.".into()),
@@ -53,7 +68,8 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     }
     if tool == "move_entry" {
         let to = args.get("to_path").and_then(Value::as_str).ok_or("Missing destination path.")?;
-        let (target, _) = resolve_in_workspace(&root, to, false)?;
+        let (target, target_clean) = resolve_in_workspace(&root, to, false)?;
+        reject_link_components(&root, &target_clean)?;
         match fs::symlink_metadata(&target) {
             Ok(_) => return Err("Move destination already exists; choose another path.".into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
