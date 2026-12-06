@@ -436,6 +436,19 @@ fn ws_read_file(
 }
 
 #[tauri::command]
+fn ws_read_editor_file(state: State<'_, AppState>, rel_path: String) -> Result<String, String> {
+    let (root, _) = require_workspace_root(&state)?;
+    workspace::read_editor_file(&root, &rel_path)
+}
+
+#[tauri::command]
+fn ws_save_editor_file(state: State<'_, AppState>, rel_path: String, expected: String, content: String) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro { return Err("Workspace is in Read-Only mode".into()); }
+    workspace::save_editor_file(&root, &rel_path, &expected, &content)
+}
+
+#[tauri::command]
 fn ws_write_file(
     state: State<'_, AppState>,
     rel_path: String,
@@ -778,6 +791,8 @@ pub fn run() {
             ws_list_dir,
             ws_search_files,
             ws_read_file,
+            ws_read_editor_file,
+            ws_save_editor_file,
             ws_write_file,
             ws_edit_file,
             ws_create_dir,

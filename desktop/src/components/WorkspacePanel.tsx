@@ -48,6 +48,7 @@ export function WorkspacePanel({
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState('');
   const [editDraft, setEditDraft] = useState('');
+  const [editOriginal, setEditOriginal] = useState('');
   const [editing, setEditing] = useState(false);
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'dir' | null>(null);
@@ -140,18 +141,24 @@ export function WorkspacePanel({
     }
   };
 
+  const handleStartEdit = async () => {
+    if (!selectedFile || isReadOnly) return;
+    try {
+      const original = await api.wsReadEditorFile(selectedFile);
+      setEditOriginal(original);
+      setEditDraft(original);
+      setEditing(true);
+    } catch (e) {
+      onToast('error', String(e));
+    }
+  };
+
   const handleSaveEdit = async () => {
     if (!selectedFile || isReadOnly) return;
     try {
-      // Strip optional line-number prefix if editing? Let's pass clean edit by saving raw draft without line numbers
-      const cleanLines = editDraft
-        .split('\n')
-        .map((line) => line.replace(/^\s*\d+\|\s/, ''))
-        .join('\n');
-      await api.wsWriteFile(selectedFile, cleanLines);
+      await api.wsSaveEditorFile(selectedFile, editOriginal, editDraft);
       const reloaded = await api.wsReadFile(selectedFile, 1, 350);
       setFileContent(reloaded);
-      setEditDraft(reloaded);
       setEditing(false);
       void refreshDir(relPath);
       onToast('success', `Saved ${selectedFile}`);
@@ -563,7 +570,7 @@ export function WorkspacePanel({
                   )}
                   {!isReadOnly && !editing && (
                     <button
-                      onClick={() => setEditing(true)}
+                      onClick={() => void handleStartEdit()}
                       className="px-2 py-1 rounded-lg text-[11px] border hover:bg-white/10 flex items-center gap-1 cursor-pointer"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
