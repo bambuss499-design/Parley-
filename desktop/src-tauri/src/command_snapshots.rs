@@ -8,6 +8,14 @@ use crate::workspace::{resolve_in_workspace, validate_chosen_root};
 pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Value) -> Result<(), String> {
     if !matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir") { return Ok(()); }
     let root = validate_chosen_root(root)?;
+    // Check the closest existing ancestor before creating any directories so
+    // an invalid snapshot path cannot itself mutate the chosen workspace.
+    let mut existing = snapshot_base;
+    while !existing.exists() {
+        existing = existing.parent().ok_or("Could not resolve the snapshot folder.")?;
+    }
+    let ancestor = fs::canonicalize(existing).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
+    if ancestor.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
     fs::create_dir_all(snapshot_base).map_err(|_| "Could not create the snapshot folder.".to_string())?;
     let base = fs::canonicalize(snapshot_base).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
     if base.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
@@ -49,6 +57,7 @@ mod tests {
         fs::create_dir_all(&workspace).unwrap();
         fs::write(workspace.join("a.txt"), "original").unwrap();
         assert!(before_mutation(&workspace, &workspace.join("snapshots"), "edit_file", &json!({"path":"a.txt"})).is_err());
+        assert!(!workspace.join("snapshots").exists());
         before_mutation(&workspace, &snapshots, "edit_file", &json!({"path":"a.txt"})).unwrap();
         let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
         assert_eq!(fs::read_to_string(entry.join("original")).unwrap(), "original");
