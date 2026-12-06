@@ -752,7 +752,7 @@ impl EngineManager {
                             continue;
                         }
                         let data = line.trim_start_matches("data:").trim();
-                        if data == "[DONE]" { stream_done = true; continue; }
+                        if data == "[DONE]" { stream_done = true; break; }
                         if data.is_empty() { continue; }
 
                         if let Ok(v) = serde_json::from_str::<Value>(data) {
@@ -822,6 +822,7 @@ impl EngineManager {
                             }
                         }
                     }
+                    if stream_done { break; }
                     if buffer.len() > 1024 * 1024 {
                         let _ = app_clone.emit("chat-done", ChatDoneEvent {
                             stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
