@@ -682,6 +682,7 @@ export function App() {
       } catch (e) {
         activeStreamRef.current = null;
         setStreamingMsgId(null);
+        setMessages((prev) => prev.filter((message) => message.id !== assistantMsg.id));
         pushToast('error', String(e));
       }
       return;
@@ -713,6 +714,7 @@ export function App() {
     } catch (e) {
       activeStreamRef.current = null;
       setStreamingMsgId(null);
+      setMessages((prev) => prev.filter((message) => message.id !== assistantMsg.id));
       pushToast('error', String(e));
     }
   };

@@ -61,3 +61,5 @@ Desktop Arena API streaming is now connected as a separate conversation type wit
 A standalone incremental command syntax recognizer was added with tests for chunk splits, Markdown fences, quoted/indented lines, multiline termination and bounds. It is deliberately not connected to execution: unquoted model echoes, hidden prompt/provenance, user/tool/web/file content boundaries, exactly-once command IDs, sandbox dispatch, undo and UI activity must be addressed before enabling actions. The syntax currently supports whitespace-delimited key=value arguments, not quoted values. Rust tests are pending CI.
 
 Corrected the command parser iterator before CI: a multiline marker must be the final argument. This parser remains disabled and must not be connected to file execution until provenance and safety checks are complete.
+
+Desktop chat now removes the temporary empty assistant row if a stream cannot start (for example when the Arena key is missing), so the error does not leave a blank reply. Rust CI and live account verification are still pending.
