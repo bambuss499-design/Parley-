@@ -149,6 +149,23 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn internal_links_are_not_used_for_mutations() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-inside-link-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(root.join("dir")).unwrap();
+        fs::write(root.join("dir/note"), "keep").unwrap();
+        symlink("dir/note", root.join("file-link")).unwrap();
+        symlink("dir", root.join("dir-link")).unwrap();
+        for path in ["file-link", "dir-link/note"] {
+            assert!(before_mutation(&root, &base.join("snapshots"), "delete_entry", &json!({"path":path})).is_err());
+        }
+        assert_eq!(fs::read_to_string(root.join("dir/note")).unwrap(), "keep");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn dangling_links_are_not_treated_as_absent_targets() {
         use std::os::unix::fs::symlink;
         let base = std::env::temp_dir().join(format!("parley-dangling-{}", uuid::Uuid::new_v4()));
