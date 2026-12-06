@@ -22,6 +22,11 @@ pub struct Watchdog {
 }
 
 impl Watchdog {
+    /// End-of-response is a line boundary, but never closes an unfinished body.
+    pub fn finish(&mut self) -> Vec<Command> {
+        if self.pending.is_empty() { Vec::new() } else { self.feed("\n") }
+    }
+
     /// Feed only new assistant text, never replayed text or user/tool/source content.
     /// An unterminated command or multiline body is never returned.
     pub fn feed(&mut self, chunk: &str) -> Vec<Command> {
@@ -161,6 +166,17 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
         assert_eq!(parser.feed("\n").len(), 1);
+    }
+
+    #[test]
+    fn final_unterminated_line_is_handled_without_replaying() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("parley_file_read path=x").is_empty());
+        assert_eq!(parser.finish().len(), 1);
+        assert!(parser.finish().is_empty());
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("parley_file_create path=x <<<\npartial").is_empty());
+        assert!(parser.finish().is_empty());
     }
 
     #[test]

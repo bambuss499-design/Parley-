@@ -824,6 +824,9 @@ impl EngineManager {
                     }
                 }
 
+                let available = 11usize.saturating_sub(commands.len());
+                commands.extend(watchdog.finish().into_iter().take(available));
+
                 // Dispatch only complete lines from the assistant content stream;
                 // native tool arguments, reasoning, user messages and results are never fed to the parser.
                 if !commands.is_empty() && tool_calls.is_empty() && workspace_root.is_some() && round == 9 {

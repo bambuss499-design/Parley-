@@ -145,6 +145,8 @@ pub(crate) async fn stream_chat(
             if pending.len() > 1024 * 1024 { return Err("Arena sent an oversized stream event.".into()); }
         }
         if !done { return Err("Arena stream ended unexpectedly. Retry your message.".into()); }
+        let available = 11usize.saturating_sub(commands.len());
+        commands.extend(watchdog.finish().into_iter().take(available));
         if commands.is_empty() || workspace_root.is_none() { return Ok(()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
