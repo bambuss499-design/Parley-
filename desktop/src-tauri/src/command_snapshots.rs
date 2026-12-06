@@ -209,6 +209,19 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn snapshot_storage_rejects_symlinked_record() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-record-link-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(base.join("snapshots")).unwrap();
+        fs::create_dir(base.join("outside")).unwrap();
+        symlink(base.join("outside"), base.join("snapshots/record")).unwrap();
+        assert!(check_snapshot_capacity(&base.join("snapshots"), 0).is_err());
+        assert!(base.join("outside").is_dir());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn snapshot_storage_rejects_symlinked_backup() {
         use std::os::unix::fs::symlink;
         let base = std::env::temp_dir().join(format!("parley-capacity-link-{}", uuid::Uuid::new_v4()));
