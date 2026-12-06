@@ -104,6 +104,7 @@ export function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const remoteBusy = useRef(false);
+  const conversationLoad = useRef(0);
   const remoteHandler = useRef<(request: { conversationId: string; text: string }) => Promise<string>>(async () => 'Desktop is still starting.');
   const modelDirRef = useRef<string | null>(null);
   useEffect(() => {
@@ -515,6 +516,7 @@ export function App() {
 
   const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
     if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
+    conversationLoad.current++;
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
     const conv: Conversation = {
@@ -545,11 +547,12 @@ export function App() {
 
   const handleSelectConversation = async (id: string) => {
     if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
+    const request = ++conversationLoad.current;
     setActiveConvId(id);
     setActiveTab('chat');
     try {
       const msgs = await api.listMessages(id);
-      setMessages(msgs);
+      if (conversationLoad.current === request) setMessages(msgs);
     } catch (e) {
       pushToast('error', String(e));
     }
@@ -573,6 +576,8 @@ export function App() {
   };
 
   const handleDeleteConversation = async (id: string) => {
+    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before deleting a chat.'); return; }
+    conversationLoad.current++;
     await api.deleteConversation(id).catch(() => {});
     setConversations((prev) => {
       const remaining = prev.filter((c) => c.id !== id);
@@ -737,6 +742,7 @@ export function App() {
     if (!settings || !activeConversation || activeConvId !== conversationId) return 'Open this chat on the computer before sending.';
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return 'Load a local model on the computer first.';
     remoteBusy.current = true;
+    conversationLoad.current++;
     try {
       const history = await api.listMessages(conversationId);
       const message: ChatMessage = { id: uid('msg'), conversationId, role: 'user', content: text, thinking: '', images: [], toolEvents: [], tokensPerSec: null, tokenCount: null, createdAt: Date.now() };
