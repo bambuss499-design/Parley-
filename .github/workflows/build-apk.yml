@@ -89,6 +89,9 @@ jobs:
             echo "::error::All four PARLEY_APP signing secrets must be configured together."
             exit 1
           fi
+          for value in "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
+            case "$value" in *$'\n'*|*$'\r'*) echo '::error::Signing values must be single-line.'; exit 1;; esac
+          done
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/PARLEY_APP.keystore"
           echo "PARLEY_APP_KEYSTORE_FILE=$RUNNER_TEMP/PARLEY_APP.keystore" >> "$GITHUB_ENV"
