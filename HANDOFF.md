@@ -264,3 +264,4 @@ Windows snapshot-backed overwrite/edit preflight now queries `GetFileInformation
 Added a cross-platform hard-link regression test for snapshot-backed writes/edits, including an outside file linked into the workspace. The Windows FFI path remains unverified until native CI and runtime tests run.
 README now reflects the newly added but unverified Windows link-count check and continues to warn about hard links and concurrent filesystem races.
 Internal-link regression coverage now also verifies that a file move cannot target a linked directory in snapshot preflight.
+Windows snapshot and mutation preflight now also rejects metadata carrying `FILE_ATTRIBUTE_REPARSE_POINT` (including junctions), not only Rust's symbolic-link flag. This remains uncompiled/unverified in Windows CI and is subject to races between checks and operations.

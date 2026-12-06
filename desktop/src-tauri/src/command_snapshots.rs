@@ -58,10 +58,10 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
         if index + 1 >= MAX_SNAPSHOT_ENTRIES { return Err("Snapshot storage has reached its entry limit. Review saved snapshots before continuing.".into()); }
         let entry = entry.map_err(|_| "Could not inspect snapshot storage.")?;
         let metadata = fs::symlink_metadata(entry.path()).map_err(|_| "Could not inspect snapshot storage.")?;
-        if !metadata.is_dir() { return Err("Snapshot storage contains an unexpected entry. Review it before continuing.".into()); }
+        if is_link_or_reparse(&metadata) || !metadata.is_dir() { return Err("Snapshot storage contains an unexpected entry. Review it before continuing.".into()); }
         let original = entry.path().join("original");
         match fs::symlink_metadata(original) {
-            Ok(metadata) if metadata.is_file() => total = total.saturating_add(metadata.len()),
+            Ok(metadata) if !is_link_or_reparse(&metadata) && metadata.is_file() => total = total.saturating_add(metadata.len()),
             Ok(_) => return Err("Snapshot storage contains an unexpected backup. Review it before continuing.".into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
             Err(_) => return Err("Could not inspect snapshot storage.".into()),
@@ -71,12 +71,23 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
     Ok(MAX_SNAPSHOT_TOTAL_BYTES - total + incoming)
 }
 
+pub(crate) fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT, including directory junctions.
+        metadata.file_type().is_symlink() || metadata.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    { metadata.file_type().is_symlink() }
+}
+
 pub(crate) fn reject_link_components(root: &Path, clean: &str) -> Result<(), String> {
     let mut current = root.to_path_buf();
     for component in Path::new(clean).components() {
         current.push(component.as_os_str());
         match fs::symlink_metadata(&current) {
-            Ok(metadata) if metadata.file_type().is_symlink() => return Err("Changing paths through symbolic links is not supported.".into()),
+            Ok(metadata) if is_link_or_reparse(&metadata) => return Err("Changing paths through symbolic links or reparse points is not supported.".into()),
             Ok(_) => {},
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
             Err(_) => return Err("Could not inspect the target path; no changes were made.".into()),
@@ -100,7 +111,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     if ancestor.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
     fs::create_dir_all(snapshot_base).map_err(|_| "Could not create the snapshot folder.".to_string())?;
     let base_metadata = fs::symlink_metadata(snapshot_base).map_err(|_| "Could not inspect the snapshot folder.")?;
-    if base_metadata.file_type().is_symlink() || !base_metadata.is_dir() { return Err("Snapshot storage must be a normal directory.".into()); }
+    if is_link_or_reparse(&base_metadata) || !base_metadata.is_dir() { return Err("Snapshot storage must be a normal directory.".into()); }
     let base = fs::canonicalize(snapshot_base).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
     if base.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
     #[cfg(unix)]
