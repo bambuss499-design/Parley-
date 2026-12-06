@@ -259,3 +259,4 @@ The shared protocol prompt and README now reflect that recognizable quoted docum
 Added a session test for fenced material in prior chat history, which is conservatively treated as untrusted regardless of whether it contains a literal command.
 Opening snapshots for manual inspection now also rejects a symbolic-link storage root instead of following it. This is still a preflight check and is not race-free.
 On Unix, snapshot-backed overwrite/edit preflight now rejects files with multiple hard links, avoiding straightforward writes through an in-workspace link to an outside inode. Windows hard-link detection is not yet implemented; canonical paths alone do not protect against that case, and filesystem races remain.
+README explicitly warns that Windows hard links can bypass the intended one-folder mutation boundary until native hard-link detection or replacement-based writes are implemented.
