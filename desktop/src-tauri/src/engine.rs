@@ -68,6 +68,18 @@ pub(crate) fn malformed_stream_delta(delta: &Value) -> bool {
     fields.get("tool_calls").map_or(false, |value| !value.is_null() && !value.is_array())
 }
 
+fn malformed_native_tool_deltas(calls: &[Value]) -> bool {
+    calls.iter().any(|call| {
+        let Some(fields) = call.as_object() else { return true; };
+        if fields.get("index").map_or(false, |value| !value.is_u64()) || fields.get("id").map_or(false, |value| !value.is_null() && !value.is_string()) { return true; }
+        if let Some(function) = fields.get("function").filter(|value| !value.is_null()) {
+            let Some(function) = function.as_object() else { return true; };
+            if ["name", "arguments"].iter().any(|key| function.get(*key).map_or(false, |value| !value.is_null() && !value.is_string())) { return true; }
+        }
+        false
+    })
+}
+
 pub(crate) fn unexpected_post_finish_delta(finished: bool, delta: &Value) -> bool {
     finished && delta.as_object().map_or(false, |fields| !fields.is_empty())
 }
@@ -111,6 +123,9 @@ mod streaming_tests {
         assert!(super::malformed_stream_delta(&json!({"content":false})));
         assert!(super::malformed_stream_delta(&json!({"tool_calls":{}})));
         assert!(!super::malformed_stream_delta(&json!({"content":"valid", "tool_calls":[]})));
+        assert!(super::malformed_native_tool_deltas(&[json!({"index":-1})]));
+        assert!(super::malformed_native_tool_deltas(&[json!({"function":{"arguments":3}})]));
+        assert!(!super::malformed_native_tool_deltas(&[json!({"index":0,"function":{"name":"read_file"}})]));
         assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
         assert!(!super::unexpected_post_finish_delta(true, &json!({})));
         assert!(super::unexpected_post_finish_delta(true, &json!({"content":"x"})));
@@ -1044,6 +1059,10 @@ impl EngineManager {
                                     .to_string();
 
                                 if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
+                                    if malformed_native_tool_deltas(tcs) {
+                                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid tool-call data. No actions in this round were run.".into()) });
+                                        return;
+                                    }
                                     for tc in tcs {
                                         let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0);
                                         if index >= 40 {

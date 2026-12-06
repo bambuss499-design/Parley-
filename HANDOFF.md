@@ -284,3 +284,4 @@ Snapshot-inspection messaging now also reminds users that preflight backups may 
 Both providers now reject non-object, non-null stream deltas before dispatching actions; shared predicate tests cover valid empty and invalid scalar deltas. Malformed-event handling still needs provider integration testing.
 Moved the stream-line helper comment back to the helper after adding shared completion predicates; no behavior changed.
 Stream delta validation now rejects invalid content/reasoning/role types and non-array tool-call payloads instead of silently dropping them; shared predicate tests were extended.
+Native streamed tool-call fragments now reject malformed indices, identifiers and function argument/name types rather than silently converting them into partial calls; tests cover representative malformed fragments.
