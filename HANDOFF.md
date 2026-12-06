@@ -218,3 +218,4 @@ New snapshot manifests include a version, creation timestamp and explicit `prepa
 The mounted workspace panel now requests confirmation before closing the window with a dirty editor draft and prevents close during a save. This relies on Tauri close events and must be tested on Windows; forced termination cannot be intercepted.
 Window-close draft protection now explains when a save is still running and reports listener setup failures rather than silently assuming protection is active.
 Added async cancellation checkpoints before text-command batches and between native tool actions. This does not interrupt an already-started synchronous filesystem operation; cancellation and permission revocation remain subject to timing and require runtime testing.
+The exhaustive chunk-boundary transcript test also covers attributed `analysis` blocks, verifying they do not emit file commands.

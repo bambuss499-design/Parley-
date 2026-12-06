@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn split_attributed_tags_do_not_execute_their_contents() {
-        let text = "<tool_result id=one>\nparley_file_delete path=x\n</tool_result>\n<think type=private>\nparley_file_delete path=x\n</think>\nparley_file_read path=x\n";
+        let text = "<tool_result id=one>\nparley_file_delete path=x\n</tool_result>\n<think type=private>\nparley_file_delete path=x\n</think>\n<analysis type=private>\nparley_file_delete path=x\n</analysis>\nparley_file_read path=x\n";
         for split in text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())) {
             let mut parser = Watchdog::default();
             let mut commands = parser.feed(&text[..split]);
