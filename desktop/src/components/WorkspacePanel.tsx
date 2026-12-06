@@ -130,7 +130,7 @@ export function WorkspacePanel({
       setSelectedFile(null);
       setEditing(false);
       setSearchOutput(null);
-      onToast('info', 'Folder access revoked — Parley has zero access to PC files.');
+      onToast('info', 'Workspace folder permission revoked.');
     } catch (e) {
       onToast('error', String(e));
     }
@@ -286,7 +286,7 @@ export function WorkspacePanel({
               )}
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Right now, Parley has <strong style={{ color: 'var(--text-primary)' }}>zero access</strong> to your computer files. Pick <strong style={{ color: 'var(--accent-primary)' }}>one single folder</strong> to grant AI read/write/search/create/delete permissions strictly inside that folder — with canonical escape protection blocking everything outside it.
+              No workspace folder is currently granted to file tools. Pick <strong style={{ color: 'var(--accent-primary)' }}>one folder</strong> to enable workspace operations. Choose read-only or full access; keep backups, since undo is not yet available.
             </p>
           </div>
 

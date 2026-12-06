@@ -173,3 +173,4 @@ Native tool outputs and errors are capped before UI activity and private follow-
 Local completed-event UTF-8 and size checks now have an isolated regression test. The streaming transport and dispatch still need native and live integration testing.
 Local and Arena completed SSE lines now use the same tested UTF-8/size predicate; provider-specific event parsing and live behavior still need CI and integration coverage.
 Editor regression coverage now also checks that a successful replacement leaves no Parley temporary file behind.
+Workspace UI no longer makes a blanket claim that the application has zero access to computer files when the workspace grant is absent; it describes the narrower file-tool grant and backup requirement.
