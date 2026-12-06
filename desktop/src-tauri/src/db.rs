@@ -573,6 +573,25 @@ mod command_settings_tests {
     use super::Database;
 
     #[test]
+    fn work_duration_round_trips_without_discarding_messages() {
+        use crate::models::{ChatMessage, Conversation};
+        let directory = std::env::temp_dir().join(format!("parley-duration-{}", uuid::Uuid::new_v4()));
+        let db = Database::open(&directory.join("test.db"), "models").unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
+        let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, created_at: 2 };
+        db.upsert_message(&message).unwrap();
+        assert_eq!(db.list_messages("chat").unwrap()[0].work_duration_ms, None);
+        message.work_duration_ms = Some(1234);
+        db.upsert_message(&message).unwrap();
+        let messages = db.list_messages("chat").unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].work_duration_ms, Some(1234));
+        assert_eq!(messages[0].content, "Hello");
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn text_commands_default_off_and_persist() {
         let directory = std::env::temp_dir().join(format!("parley-settings-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
