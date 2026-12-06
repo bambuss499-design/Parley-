@@ -7,6 +7,11 @@ on:
       - 'arena/**'
   workflow_dispatch:
 
+# Superseded branch builds need not occupy runners while a newer commit waits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/arena/') }}
+
 permissions:
   contents: write
 
