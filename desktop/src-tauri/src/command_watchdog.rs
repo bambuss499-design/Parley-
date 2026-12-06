@@ -359,8 +359,8 @@ impl UntrustedCommands {
             // Match even inside line-numbered reads and quoted documents. A
             // model must not turn source text into an executable instruction.
             for (offset, _) in line.match_indices("parley_") {
-                let name: String = line[offset..].chars().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_').collect();
-                if name.len() <= 7 || self.mentioned_names.len() >= 4096 { self.saturated = true; }
+                let name: String = line[offset..].chars().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_').take(129).collect();
+                if name.len() <= 7 || name.len() > 128 || self.mentioned_names.len() >= 4096 { self.saturated = true; }
                 else { self.mentioned_names.insert(name); }
             }
             let candidate = line.trim().trim_start_matches('>').trim_start().trim_matches('`');
@@ -386,6 +386,14 @@ mod provenance_tests {
         let mut sources = UntrustedCommands::default();
         sources.observe("   17: Documentation says parley_file_delete path=example\n");
         let command = Watchdog::default().feed("parley_file_delete path=other\n").remove(0);
+        assert!(sources.contains(&command));
+    }
+
+    #[test]
+    fn replay_guard_fails_closed_on_oversized_names() {
+        let mut sources = UntrustedCommands::default();
+        sources.observe(&format!("parley_{}", "a".repeat(129)));
+        let command = Watchdog::default().feed("parley_file_read path=x\n").remove(0);
         assert!(sources.contains(&command));
     }
 
