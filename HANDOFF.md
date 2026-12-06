@@ -203,3 +203,4 @@ Snapshot preflight now rejects special files, dangling links and target metadata
 Added a Unix-only regression test for dangling-link mutation rejection; Windows junction and reparse-point behavior still needs native testing.
 Single-quoted user passages now receive the same conservative text-command and native-action restrictions as other recognizable quoted documents; a matching regression case was added.
 Native side effects are also blocked when untrusted conversation content contains a `parley_` command name, reducing one cross-protocol replay path. This broad heuristic may reject benign discussions of the protocol and still cannot establish semantic provenance.
+README includes the conservative native-action block for untrusted `parley_` mentions so users understand why some otherwise legitimate operations require a separate chat.
