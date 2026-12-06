@@ -164,6 +164,7 @@ export interface ChatMessage {
   toolEvents?: ToolExecutionRecord[];
   tokensPerSec: number | null;
   tokenCount: number | null;
+  workDurationMs?: number | null;
   createdAt: number;
 }
 

@@ -115,6 +115,7 @@ export function App() {
     rawContent: string;
     reasoningContent: string;
     toolEvents: ToolExecutionRecord[];
+    startedAt: number;
   } | null>(null);
 
   const pushToast = useCallback(
@@ -271,6 +272,7 @@ export function App() {
                     (ev.error ? `Engine notice: ${ev.error}` : m.content),
                   thinking: combinedThinking,
                   toolEvents: [...cur.toolEvents],
+                  workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
                   tokensPerSec: ev.tokensPerSec,
                   tokenCount: ev.tokenCount,
                 }
@@ -348,6 +350,7 @@ export function App() {
                   ...m,
                   content: finalContent,
                   thinking: finalThinking,
+                  workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
                 }
               : m
           );
@@ -666,6 +669,7 @@ export function App() {
       rawContent: '',
       reasoningContent: '',
       toolEvents: [],
+      startedAt: performance.now(),
     };
     setStreamingMsgId(assistantMsg.id);
     setMessages((prev) => [...prev, assistantMsg]);

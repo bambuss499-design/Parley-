@@ -187,6 +187,8 @@ pub struct ChatMessage {
     pub tool_events: Vec<ToolExecutionRecord>,
     pub tokens_per_sec: Option<f32>,
     pub token_count: Option<u32>,
+    #[serde(default)]
+    pub work_duration_ms: Option<u64>,
     pub created_at: i64,
 }
 

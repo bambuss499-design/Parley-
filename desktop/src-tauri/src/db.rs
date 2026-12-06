@@ -63,6 +63,7 @@ impl Database {
                 tool_events_json TEXT NOT NULL DEFAULT '[]',
                 tokens_per_sec REAL,
                 token_count INTEGER,
+                work_duration_ms INTEGER,
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
             );
@@ -81,6 +82,8 @@ impl Database {
             "ALTER TABLE messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '[]'",
             [],
         );
+
+        let _ = conn.execute("ALTER TABLE messages ADD COLUMN work_duration_ms INTEGER", []);
 
         let db = Self {
             conn: Mutex::new(conn),
@@ -483,7 +486,7 @@ impl Database {
         let mut stmt = conn
             .prepare(
                 "SELECT id, conversation_id, role, content, thinking, images_json,
-                        tool_events_json, tokens_per_sec, token_count, created_at
+                        tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms
                  FROM messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -507,6 +510,7 @@ impl Database {
                     tokens_per_sec: tps.map(|v| v as f32),
                     token_count: tc.map(|v| v as u32),
                     created_at: r.get(9)?,
+                    work_duration_ms: r.get::<_, Option<i64>>(10)?.and_then(|v| u64::try_from(v).ok()),
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -525,15 +529,16 @@ impl Database {
         conn.execute(
             "INSERT INTO messages (
                 id, conversation_id, role, content, thinking, images_json,
-                tool_events_json, tokens_per_sec, token_count, created_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
             ON CONFLICT(id) DO UPDATE SET
                 content = excluded.content,
                 thinking = excluded.thinking,
                 images_json = excluded.images_json,
                 tool_events_json = excluded.tool_events_json,
                 tokens_per_sec = excluded.tokens_per_sec,
-                token_count = excluded.token_count",
+                token_count = excluded.token_count,
+                work_duration_ms = excluded.work_duration_ms",
             params![
                 m.id,
                 m.conversation_id,
@@ -544,7 +549,8 @@ impl Database {
                 tools_json,
                 m.tokens_per_sec.map(|v| v as f64),
                 m.token_count.map(|v| v as i64),
-                m.created_at
+                m.created_at,
+                m.work_duration_ms.and_then(|v| i64::try_from(v).ok())
             ],
         )
         .map_err(|e| e.to_string())?;

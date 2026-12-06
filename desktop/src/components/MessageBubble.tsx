@@ -332,7 +332,7 @@ export function MessageBubble({
         {/* Collapsible Tool Execution Badges (Single-Folder & Web Access) */}
         {message.toolEvents && message.toolEvents.length > 0 && (
           <details className="work-disclosure">
-            <summary>Worked on {message.toolEvents.length} {message.toolEvents.length === 1 ? 'action' : 'actions'}</summary>
+            <summary>{message.workDurationMs != null ? `Worked for ${Math.max(1, Math.round(message.workDurationMs / 1000))}s` : `Worked on ${message.toolEvents.length} ${message.toolEvents.length === 1 ? 'action' : 'actions'}`}</summary>
             <div className="space-y-1.5 mt-2">
               {message.toolEvents.map((ev) => (
                 <ToolActivityCard key={ev.id} record={ev} />
