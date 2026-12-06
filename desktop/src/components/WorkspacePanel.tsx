@@ -63,12 +63,17 @@ export function WorkspacePanel({
     let disposed = false;
     let unlisten: (() => void) | undefined;
     getCurrentWindow().onCloseRequested((event) => {
-      if (editorStatus.current.saving || (editorStatus.current.dirty && !window.confirm('Discard unsaved workspace edits and close Parley?'))) event.preventDefault();
+      if (editorStatus.current.saving) {
+        event.preventDefault();
+        onToast('info', 'Wait for the workspace save to finish before closing.');
+      } else if (editorStatus.current.dirty && !window.confirm('Discard unsaved workspace edits and close Parley?')) {
+        event.preventDefault();
+      }
     }).then((release) => {
       if (disposed) release(); else unlisten = release;
-    }).catch(() => {});
+    }).catch(() => { if (!disposed) onToast('error', 'Could not protect unsaved drafts on window close. Save your work before exiting.'); });
     return () => { disposed = true; unlisten?.(); };
-  }, []);
+  }, [onToast]);
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'dir' | null>(null);
   const [newItemName, setNewItemName] = useState('');

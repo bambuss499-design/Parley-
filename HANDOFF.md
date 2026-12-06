@@ -216,3 +216,4 @@ The native raw-tool fallback guard also rejects textual `reasoning` tags, matchi
 User-pasted reasoning/transcript tags now block command authorization just like other recognizable pasted documents, with a regression case.
 New snapshot manifests include a version, creation timestamp and explicit `prepared` state. This state only indicates a preflight backup, not whether the operation later succeeded; old manifests remain readable as files for manual inspection.
 The mounted workspace panel now requests confirmation before closing the window with a dirty editor draft and prevents close during a save. This relies on Tauri close events and must be tested on Windows; forced termination cannot be intercepted.
+Window-close draft protection now explains when a save is still running and reports listener setup failures rather than silently assuming protection is active.
