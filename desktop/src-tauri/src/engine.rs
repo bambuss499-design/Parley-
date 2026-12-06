@@ -60,6 +60,10 @@ pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("length" | "content_filter"))
 }
 
+pub(crate) fn action_finish_reason(reason: Option<&str>) -> bool {
+    matches!(reason, Some("stop" | "tool_calls" | "function_call"))
+}
+
 pub(crate) fn valid_stream_line(line: &[u8]) -> bool {
     line.len() <= 1024 * 1024 && std::str::from_utf8(line).is_ok()
 }
@@ -82,6 +86,10 @@ mod streaming_tests {
         assert!(!super::incomplete_finish_reason(Some("stop")));
         assert!(!super::incomplete_finish_reason(Some("tool_calls")));
         assert!(!super::incomplete_finish_reason(None));
+        assert!(super::action_finish_reason(Some("stop")));
+        assert!(super::action_finish_reason(Some("tool_calls")));
+        assert!(!super::action_finish_reason(Some("length")));
+        assert!(!super::action_finish_reason(None));
     }
 
     #[test]
@@ -924,6 +932,7 @@ impl EngineManager {
                 let mut round_thinking = String::new();
                 let mut tool_calls: Vec<AccumToolCall> = Vec::new();
                 let mut stream_done = false;
+                let mut action_finished = false;
                 let mut watchdog = crate::command_watchdog::Watchdog::default();
                 let mut commands = Vec::new();
 
@@ -984,7 +993,9 @@ impl EngineManager {
                             }
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
-                                if incomplete_finish_reason(choice.get("finish_reason").and_then(Value::as_str)) {
+                                let finish_reason = choice.get("finish_reason").and_then(Value::as_str);
+                                if action_finish_reason(finish_reason) { action_finished = true; }
+                                if incomplete_finish_reason(finish_reason) {
                                     let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model response was truncated or filtered. No actions in this round were run; retry with a shorter request.".into()) });
                                     return;
                                 }
@@ -1093,6 +1104,11 @@ impl EngineManager {
                 commands.extend(watchdog.finish().into_iter().take(available));
                 if commands_enabled && watchdog.exceeded_limits() {
                     let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The response exceeded the text-command limit. No text commands in this round were run.".into()) });
+                    return;
+                }
+
+                if !action_finished && (!commands.is_empty() || !tool_calls.is_empty() || (!tool_defs.is_empty() && round_content.contains("<tool_call>"))) {
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model did not confirm a complete response. No actions in this round were run.".into()) });
                     return;
                 }
 

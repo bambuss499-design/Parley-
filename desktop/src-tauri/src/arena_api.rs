@@ -114,6 +114,7 @@ pub(crate) async fn stream_chat(
         let mut bytes = response.bytes_stream();
         let mut pending = Vec::new();
         let mut done = false;
+        let mut action_finished = false;
         let mut content = String::new();
         let mut watchdog = crate::command_watchdog::Watchdog::default();
         let mut commands = Vec::new();
@@ -129,7 +130,9 @@ pub(crate) async fn stream_chat(
                 if data.is_empty() { continue; }
                 let event: serde_json::Value = serde_json::from_str(data).map_err(|_| "Arena sent invalid stream data.".to_string())?;
                 if event.get("error").is_some() { return Err("Arena could not complete the request. Check your model and account, then retry.".into()); }
-                if crate::engine::incomplete_finish_reason(event["choices"][0]["finish_reason"].as_str()) {
+                let finish_reason = event["choices"][0]["finish_reason"].as_str();
+                if crate::engine::action_finish_reason(finish_reason) { action_finished = true; }
+                if crate::engine::incomplete_finish_reason(finish_reason) {
                     return Err("Arena response was truncated or filtered. No commands in this round were run; retry with a shorter request.".into());
                 }
                 let delta = &event["choices"][0]["delta"];
@@ -158,6 +161,7 @@ pub(crate) async fn stream_chat(
         commands.extend(watchdog.finish().into_iter().take(available));
         if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands in this round were run.".into()); }
         if commands.is_empty() { return Ok(()); }
+        if !action_finished { return Err("Arena did not confirm a complete response. No commands in this round were run.".into()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
         if session.actions_exhausted() { return Err("The action limit for this response was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
