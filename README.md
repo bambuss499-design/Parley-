@@ -1,6 +1,6 @@
 # Parley
 
-Parley is a work-in-progress chat app for Windows and Android. This branch builds on the existing local-model app; it is **not a finished release**. Windows includes preliminary Arena API key storage, model discovery and a separate API chat. This has not been verified against a live Arena account; Android API chat is not implemented. The text command layer, away mode, ParleyCalls and relay are also not implemented. See [HANDOFF.md](HANDOFF.md) for the detailed status and [DESIGN.md](DESIGN.md) for the design audit.
+Parley is a work-in-progress chat app for Windows and Android. This branch builds on the existing local-model app; it is **not a finished release**. Windows includes preliminary Arena API key storage, model discovery and a separate API chat. This has not been verified against a live Arena account; Android API chat is not implemented. Desktop text commands are experimental and opt-in; away mode, ParleyCalls and the relay are not implemented. See [HANDOFF.md](HANDOFF.md) for the detailed status and [DESIGN.md](DESIGN.md) for the design audit.
 
 ## Windows
 
@@ -8,7 +8,7 @@ The desktop app uses Tauri, Rust and React with a bundled `llama-server` built f
 
 ### Experimental text commands
 
-Text commands are off by default. In Settings, enable **Text commands** and choose a workspace folder to let local or Arena API chats request file actions in that folder. Read-only mode blocks changes; full access can modify files. Arena API requests can send selected file contents to Arena. The app records an activity entry and sends a bounded result back to the model privately. It saves pre-change snapshots in app data, but an undo interface is not yet available. This feature has not yet been verified with a live model and should not be used with valuable data without a separate backup. Commands are conservatively blocked after reading untrusted file or web data. Chats containing images or user-pasted fenced documents cannot authorize them; start a separate text-only chat to confirm file actions.
+Text commands are off by default. In Settings, enable **Text commands** and choose a workspace folder to let local or Arena API chats request file actions in that folder. Read-only mode blocks changes; full access can modify files. Arena API requests can send selected file contents to Arena. The app records an activity entry and sends a bounded result back to the model privately. It saves pre-change snapshots in app data, but an undo interface is not yet available. This feature has not yet been verified with a live model and should not be used with valuable data without a separate backup. Path checks are not hardened against concurrent filesystem changes by other processes. Commands are conservatively blocked after reading untrusted file or web data. Chats containing images or user-pasted fenced documents cannot authorize them; start a separate text-only chat to confirm file actions.
 
 The text-command switch does not disable the existing local model's native tool calls. Configure workspace permissions separately.
 
