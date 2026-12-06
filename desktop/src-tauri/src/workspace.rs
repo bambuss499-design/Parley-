@@ -865,6 +865,7 @@ mod tests {
         assert_eq!(fs::read_to_string(base.join("text")).unwrap(), "changed externally");
         save_editor_file(&base, "text", "changed externally", "edited\r\n").unwrap();
         assert_eq!(fs::read(base.join("text")).unwrap(), b"edited\r\n");
+        assert!(!fs::read_dir(&base).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with(".parley-edit-")));
         fs::write(base.join("binary"), b"a\0b").unwrap();
         assert!(read_editor_file(&base, "binary").is_err());
         fs::write(base.join("invalid"), [0xff]).unwrap();
