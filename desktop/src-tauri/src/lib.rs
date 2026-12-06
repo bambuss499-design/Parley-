@@ -518,6 +518,13 @@ fn ws_delete_entry(state: State<'_, AppState>, rel_path: String) -> Result<Strin
 }
 
 #[tauri::command]
+fn ws_open_snapshots(app: AppHandle) -> Result<(), String> {
+    let path = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable.")?.join("command-snapshots");
+    if !path.is_dir() { return Err("No saved snapshots were found yet.".into()); }
+    open_folder_in_os(&path)
+}
+
+#[tauri::command]
 fn ws_open_in_explorer(state: State<'_, AppState>) -> Result<(), String> {
     let (root, _) = require_workspace_root(&state)?;
     open_folder_in_os(&root)
@@ -811,6 +818,7 @@ pub fn run() {
             ws_move_entry,
             ws_delete_entry,
             ws_open_in_explorer,
+            ws_open_snapshots,
             get_bridge_status,
             send_arena_bridge_prompt,
             cancel_arena_bridge_prompt,

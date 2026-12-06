@@ -138,6 +138,7 @@ export const api = {
   wsDeleteEntry: (relPath: string) =>
     invoke<string>('ws_delete_entry', { relPath }),
   wsOpenInExplorer: () => invoke<void>('ws_open_in_explorer'),
+  wsOpenSnapshots: () => invoke<void>('ws_open_snapshots'),
 
   // Experimental Arena.ai Agent Mode Bridge
   getBridgeStatus: () => invoke<BridgeStatus>('get_bridge_status'),
