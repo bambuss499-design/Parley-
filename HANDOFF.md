@@ -137,3 +137,4 @@ Manual editor saves now require a pre-change snapshot in app data after checking
 Manual editor saves now prevent repeated clicks while in flight and distinguish a successful save from a subsequent preview-refresh failure.
 The manual editor has an explicit cancel action with confirmation for unsaved changes. Other navigation paths still need a full unsaved-draft review.
 The workspace panel now treats unknown workspace modes as read-only and asks before discarding a dirty editor draft when opening another entry, switching/revoking the workspace or deleting an entry. Other app navigation can still unmount the panel and needs review.
+Completed SSE lines are now size-checked before parsing for both providers, and the local stream rejects invalid UTF-8 rather than accepting lossy replacement characters. The existing partial-line checks remain in place.

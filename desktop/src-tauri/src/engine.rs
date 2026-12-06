@@ -820,8 +820,12 @@ impl EngineManager {
                     };
                     buffer.extend_from_slice(&chunk);
 
-                    while let Some(line) = take_stream_line(&mut buffer) {
-
+                    while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
+                        if end > 1024 * 1024 || std::str::from_utf8(&buffer[..end]).is_err() {
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The local model sent invalid or oversized stream data.".into()) });
+                            return;
+                        }
+                        let Some(line) = take_stream_line(&mut buffer) else { break };
                         if !line.starts_with("data:") {
                             continue;
                         }

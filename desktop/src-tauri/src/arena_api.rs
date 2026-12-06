@@ -121,6 +121,7 @@ pub(crate) async fn stream_chat(
             let chunk = chunk.map_err(|_| "Arena connection interrupted. Retry your message.".to_string())?;
             pending.extend_from_slice(&chunk);
             while let Some(pos) = pending.iter().position(|b| *b == b'\n') {
+                if pos > 1024 * 1024 { return Err("Arena sent an oversized stream event.".into()); }
                 let line = std::str::from_utf8(&pending[..pos]).map_err(|_| "Arena sent invalid stream data.".to_string())?.trim().to_owned();
                 pending.drain(..=pos);
                 let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
