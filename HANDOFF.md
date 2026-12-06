@@ -101,3 +101,4 @@ Reasoning tags with attributes are ignored too. An isolated experimental local c
 Snapshot copying now bounds bytes actually read as well as the initial metadata size, and creates a writable backup independently of the source's read-only attributes. Filesystem race concerns otherwise remain.
 Added an oversized-file snapshot rejection test using a sparse test file; it still needs native CI execution.
 Pasted tool transcript tags now make user input ineligible for text-command authorization even if the transcript does not literally contain a command name.
+Corrected the transcript-tag iterator to pass a string slice to the Rust pattern API; grammar-only parsing cannot catch such type errors.
