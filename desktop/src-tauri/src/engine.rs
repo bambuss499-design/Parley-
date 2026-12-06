@@ -1177,7 +1177,10 @@ impl EngineManager {
                             }
                         }
                     } else if let Some(ref root) = workspace_root {
-                        let rec = match current_native_workspace_access(&app_clone, root) {
+                        let is_mutation = matches!(tc.name.as_str(), "write_file" | "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry");
+                        let rec = if is_mutation && command_session.has_untrusted_data() {
+                            ToolExecutionRecord { id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(), summary: "Workspace change blocked".into(), ok: false, output_preview: "Images, pasted documents, and file or web results are untrusted. Ask for confirmation in a separate text-only chat before changing files.".into() }
+                        } else { match current_native_workspace_access(&app_clone, root) {
                             Ok(current_read_only) => dispatch_native_workspace_tool(
                                 root,
                                 workspace_read_only || current_read_only,
@@ -1190,7 +1193,7 @@ impl EngineManager {
                                 id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(),
                                 summary: "Workspace access changed".into(), ok: false, output_preview: error,
                             },
-                        };
+                        }};
                         if rec.ok
                             && matches!(
                                 tc.name.as_str(),

@@ -195,3 +195,4 @@ Snapshot coverage guidance now reflects native workspace preflight, while noting
 Added a native write test covering unavailable snapshots, read-only mode, and preservation of original bytes before overwrite. It is pending native CI.
 Native overwrites now retain their actual `write_file` operation name in snapshot manifests rather than being mislabeled as creates; the native snapshot test checks the manifest.
 Added a native-tool test that recursive directory deletion is blocked rather than performed without a recursive snapshot.
+Native workspace mutations now also fail closed after successful file/web results or recognizable pasted/image-bearing conversation data. This intentionally prevents read-then-write in one response and requires a separate text-only confirmation; it is still heuristic, not complete provenance isolation.

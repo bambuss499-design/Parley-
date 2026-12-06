@@ -35,6 +35,7 @@ impl CommandSession {
         }) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
+    pub fn has_untrusted_data(&self) -> bool { self.external_data_seen }
     pub fn observe_tool_result(&mut self, data: &str) {
         self.external_data_seen = true;
         self.untrusted.observe(data);
