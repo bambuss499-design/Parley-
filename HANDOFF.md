@@ -255,3 +255,4 @@ Added boundary coverage for editor content validation at 2 MiB and rejection of 
 Recognizable XML-like `quote`/`quoted` blocks are now treated as untrusted data by the watchdog, user-paste guard and native raw fallback. Other quotation formats and transformed instructions remain a provenance limitation.
 Recognizable fenced/quoted/transcript material in prior assistant history now blocks subsequent file actions too, rather than only scanning it for literal command names. This may require starting a clean text-only chat after ordinary code examples and remains a heuristic safeguard.
 Renamed the shared chat-content observation method to reflect its use for both user and assistant history; behavior is unchanged.
+The shared protocol prompt and README now reflect that recognizable quoted documents anywhere in prior conversation history can block side effects, not only user-pasted documents.
