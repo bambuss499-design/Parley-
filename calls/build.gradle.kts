@@ -15,11 +15,26 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // CI can inject a persistent release key. Never silently accept a partial configuration.
+    val signingFile = System.getenv("PARLEY_CALLS_KEYSTORE_FILE")
+    val signingPassword = System.getenv("PARLEY_CALLS_KEYSTORE_PASSWORD")
+    val signingAlias = System.getenv("PARLEY_CALLS_KEY_ALIAS")
+    val signingKeyPassword = System.getenv("PARLEY_CALLS_KEY_PASSWORD")
+    val signingValues = listOf(signingFile, signingPassword, signingAlias, signingKeyPassword)
+    require(signingValues.all { it.isNullOrBlank() } || signingValues.all { !it.isNullOrBlank() }) { "Incomplete PARLEY_CALLS release signing configuration" }
+    if (signingValues.all { !it.isNullOrBlank() }) {
+        signingConfigs.create("stableRelease") {
+            storeFile = file(signingFile!!)
+            storePassword = signingPassword
+            keyAlias = signingAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Temporary CI sideload build only; not a stable update key.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("stableRelease") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

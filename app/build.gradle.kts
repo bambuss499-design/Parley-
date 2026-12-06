@@ -52,14 +52,29 @@ android {
         }
     }
 
+    // CI can inject a persistent release key. Never silently accept a partial configuration.
+    val signingFile = System.getenv("PARLEY_APP_KEYSTORE_FILE")
+    val signingPassword = System.getenv("PARLEY_APP_KEYSTORE_PASSWORD")
+    val signingAlias = System.getenv("PARLEY_APP_KEY_ALIAS")
+    val signingKeyPassword = System.getenv("PARLEY_APP_KEY_PASSWORD")
+    val signingValues = listOf(signingFile, signingPassword, signingAlias, signingKeyPassword)
+    require(signingValues.all { it.isNullOrBlank() } || signingValues.all { !it.isNullOrBlank() }) { "Incomplete PARLEY_APP release signing configuration" }
+    if (signingValues.all { !it.isNullOrBlank() }) {
+        signingConfigs.create("stableRelease") {
+            storeFile = file(signingFile!!)
+            storePassword = signingPassword
+            keyAlias = signingAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
         release {
             isMinifyEnabled = false
-            // Signed with debug key for direct sideloading via GitHub Actions builds
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("stableRelease") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

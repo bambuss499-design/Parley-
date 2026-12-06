@@ -73,6 +73,28 @@ jobs:
       - name: Compile Android migration instrumentation tests
         run: ./gradlew compileDebugAndroidTestKotlin --no-daemon --console=plain
 
+      - name: Configure optional persistent release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PARLEY_APP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PARLEY_APP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PARLEY_APP_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PARLEY_APP_KEY_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+            echo "No release signing secrets configured; this CI APK uses the ephemeral debug key and cannot be used for stable updates."
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::All four PARLEY_APP signing secrets must be configured together."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/PARLEY_APP.keystore"
+          echo "PARLEY_APP_KEYSTORE_FILE=$RUNNER_TEMP/PARLEY_APP.keystore" >> "$GITHUB_ENV"
+          echo "PARLEY_APP_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "PARLEY_APP_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "PARLEY_APP_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Build installable arm64-v8a Release APK
         run: |
           set -o pipefail

@@ -44,6 +44,28 @@ jobs:
           cargo build --release --target aarch64-linux-android --manifest-path calls-crypto/Cargo.toml 2>&1 | tee calls-native.log
           mkdir -p calls/src/main/jniLibs/arm64-v8a
           cp calls-crypto/target/aarch64-linux-android/release/libparley_calls_crypto.so calls/src/main/jniLibs/arm64-v8a/
+      - name: Configure optional persistent release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PARLEY_CALLS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PARLEY_CALLS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PARLEY_CALLS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PARLEY_CALLS_KEY_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+            echo "No release signing secrets configured; this CI APK uses the ephemeral debug key and cannot be used for stable updates."
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::All four PARLEY_CALLS signing secrets must be configured together."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/PARLEY_CALLS.keystore"
+          echo "PARLEY_CALLS_KEYSTORE_FILE=$RUNNER_TEMP/PARLEY_CALLS.keystore" >> "$GITHUB_ENV"
+          echo "PARLEY_CALLS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "PARLEY_CALLS_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "PARLEY_CALLS_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
       - name: Test and build companion
         run: |
           chmod +x gradlew
@@ -62,7 +84,7 @@ jobs:
           PYTHON
       - uses: actions/upload-artifact@v6
         with:
-          name: ParleyCalls-debug-signed
+          name: ParleyCalls-Android-apk
           path: calls/build/outputs/apk/release/calls-release.apk
           if-no-files-found: error
           retention-days: 30

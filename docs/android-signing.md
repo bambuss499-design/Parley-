@@ -1,0 +1,5 @@
+# Android signing for releases
+
+CI uses a temporary debug key when signing secrets are absent. Such APKs are for testing only: a later build with a different key cannot update an installed app. They must not be treated as a stable upgrade path.
+
+For each app, create or securely recover its signing keystore outside the repository, retain an offline backup, and configure four GitHub Actions repository secrets. The Parley app uses `PARLEY_APP_KEYSTORE_BASE64`, `PARLEY_APP_KEYSTORE_PASSWORD`, `PARLEY_APP_KEY_ALIAS`, and `PARLEY_APP_KEY_PASSWORD`. The companion uses the same suffixes with the `PARLEY_CALLS_` prefix. The keystore secret is the base64 encoding of the entire keystore file. All four secrets for an app must be present; partial configuration fails the build. Do not commit the keystore or passwords. If a release is intended to upgrade an existing installation, its application ID and signing certificate must match the installed app. In particular, retaining the old Android application ID alone does not make a newly signed APK an upgrade. Back up data and verify an actual upgrade on a test device before distribution.
