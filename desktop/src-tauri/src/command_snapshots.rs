@@ -1,0 +1,57 @@
+//! Pre-mutation backups for command execution. Undo UI is not implemented yet.
+use std::{fs, path::Path};
+use serde_json::{json, Value};
+use crate::workspace::{resolve_in_workspace, validate_chosen_root};
+
+/// Save original files outside the granted workspace before modifying them.
+/// Directories and existing move destinations are rejected until recursive undo exists.
+pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Value) -> Result<(), String> {
+    if !matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir") { return Ok(()); }
+    let root = validate_chosen_root(root)?;
+    fs::create_dir_all(snapshot_base).map_err(|_| "Could not create the snapshot folder.".to_string())?;
+    let base = fs::canonicalize(snapshot_base).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
+    if base.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
+    let field = if tool == "move_entry" { "from_path" } else { "path" };
+    let relative = args.get(field).and_then(Value::as_str).ok_or("Missing workspace path.")?;
+    let (source, clean) = resolve_in_workspace(&root, relative, false)?;
+    if tool == "move_entry" {
+        let to = args.get("to_path").and_then(Value::as_str).ok_or("Missing destination path.")?;
+        let (target, _) = resolve_in_workspace(&root, to, false)?;
+        if target.exists() { return Err("Move destination already exists; choose another path.".into()); }
+    }
+    if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
+        return Err("Only existing files can be changed by this command.".into());
+    }
+    let directory = base.join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
+    if source.is_file() {
+        if let Err(e) = fs::copy(&source, directory.join("original")) {
+            let _ = fs::remove_dir_all(&directory);
+            return Err(format!("Could not save a snapshot: {e}"));
+        }
+    }
+    let manifest = json!({"tool":tool,"path":clean,"destination":args.get("to_path"),"had_file":source.is_file()});
+    if let Err(e) = fs::write(directory.join("manifest.json"), manifest.to_string()) {
+        let _ = fs::remove_dir_all(&directory);
+        return Err(format!("Could not save snapshot metadata: {e}"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn captures_before_edit_and_rejects_nested_storage() {
+        let base = std::env::temp_dir().join(format!("parley-snapshot-test-{}", uuid::Uuid::new_v4()));
+        let workspace = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(workspace.join("a.txt"), "original").unwrap();
+        assert!(before_mutation(&workspace, &workspace.join("snapshots"), "edit_file", &json!({"path":"a.txt"})).is_err());
+        before_mutation(&workspace, &snapshots, "edit_file", &json!({"path":"a.txt"})).unwrap();
+        let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(fs::read_to_string(entry.join("original")).unwrap(), "original");
+        fs::remove_dir_all(base).unwrap();
+    }
+}
