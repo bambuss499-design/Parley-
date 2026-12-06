@@ -156,7 +156,16 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                 result = pending.accept() => result,
             };
             match connection {
-                Ok(connection) => {
+                Ok(mut connection) => {
+                    // The encrypted identity is bound to the pairing, not trusted
+                    // solely from the transport header or relay metadata.
+                    let mut identity = match connection.receive().await { Ok(data) => data, Err(_) => { event(&app, &id, "error", "The phone did not complete pairing.", None); connection.close().await; break; } };
+                    let parsed: Option<serde_json::Value> = serde_json::from_slice(&identity).ok();
+                    zeroize::Zeroize::zeroize(&mut identity);
+                    let identity_device = parsed.as_ref().and_then(|value| value.get("deviceId")).and_then(|value| value.as_str());
+                    if parsed.as_ref().and_then(|value| value.get("type")).and_then(|value| value.as_str()) != Some("identity") || identity_device != Some(device.as_str()) {
+                        event(&app, &id, "error", "The phone identity did not match. Pair again.", None); connection.close().await; break;
+                    }
                     let secret = connection.paired_key().secret_for_secure_storage();
                     let saved = match manager.inner.lock() {
                         Ok(inner) if inner.active_id.as_deref() == Some(&id) => save_key(&room, &secret, &device),

@@ -23,6 +23,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     private var handle = 0L
     private var code = ""
     private var room = ByteArray(0)
+    private var deviceId = ""
     private var fingerprint = ""
     private var localApproved = false
     private var peerApproved = false
@@ -35,6 +36,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         require(validDeviceId(deviceId)) { "Invalid device ID." }
         cancel()
         this.code = code
+        this.deviceId = deviceId
         resuming = false
         room = ByteArray(32) { i -> roomHex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         try { transport.connect(directUrl, relayUrl, roomHex, deviceId) }
@@ -50,6 +52,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
             room = record.copyOfRange(0, 32)
         } finally { record.fill(0) }
         val roomHex = room.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        this.deviceId = deviceId
         resuming = true
         try { transport.connect(directUrl, relayUrl, roomHex, deviceId) }
         catch (error: Exception) { resuming = false; room.fill(0); room = ByteArray(0); throw error }
@@ -136,6 +139,9 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     }
     private fun finishIfApproved() {
         if (!localApproved || !peerApproved || stage != Stage.WAIT_APPROVAL) return
+        val identity = org.json.JSONObject().put("type", "identity").put("deviceId", deviceId).toString().toByteArray(Charsets.UTF_8)
+        val encryptedIdentity = try { CryptoNative.encrypt(handle, identity) } finally { identity.fill(0) }
+        if (encryptedIdentity == null || !transport.sendFrame(encryptedIdentity)) { fail("Connection closed during pairing."); return }
         val secret = CryptoNative.exportSecret(handle) ?: run { fail("Could not save the paired key."); return }
         try {
             require(secret.size == 32 && room.size == 32)
@@ -170,7 +176,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         status(message)
     }
     @Synchronized fun cancel() {
-        transport.close(); releaseHandle(); stage = Stage.IDLE; code = ""; room.fill(0); room = ByteArray(0)
+        transport.close(); releaseHandle(); stage = Stage.IDLE; code = ""; deviceId = ""; room.fill(0); room = ByteArray(0)
         localApproved = false; peerApproved = false; fingerprint = ""; resuming = false
     }
     private fun fail(message: String) { cancel(); main.post { events.failed(message) } }
