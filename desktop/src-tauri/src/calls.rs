@@ -1,8 +1,8 @@
 //! Opt-in, LAN-only pairing prototype. Chat sync and reconnect are not yet wired.
 use std::{net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use parley_calls_crypto::Invitation;
-use serde::Serialize;
+use parley_calls_crypto::{Invitation, PairedKey, Role};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tokio::{net::TcpListener, sync::{oneshot, watch}, time::timeout};
 use tokio_tungstenite::{accept_hdr_async_with_config, tungstenite::{handshake::server::{ErrorResponse, Request, Response}, http::StatusCode, protocol::WebSocketConfig}};
@@ -45,6 +45,32 @@ fn save_key(room: &[u8; 32], secret: &[u8; 32], device: &str) -> Result<(), Stri
     let record = Zeroizing::new(serde_json::json!({"version": 1, "room": hex(room), "device": device, "key": &*encoded}).to_string());
     credential()?.set_password(&record).map_err(|_| "Could not save the pairing in Windows secure storage.".into())
 }
+#[derive(Deserialize)]
+struct StoredPair { version: u8, room: String, device: String, key: String }
+impl Drop for StoredPair { fn drop(&mut self) { zeroize::Zeroize::zeroize(&mut self.key); } }
+fn parse_hex_32(value: &str) -> Option<[u8; 32]> {
+    if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) { return None; }
+    let mut bytes = [0u8; 32];
+    for (index, chunk) in value.as_bytes().chunks_exact(2).enumerate() {
+        bytes[index] = u8::from_str_radix(std::str::from_utf8(chunk).ok()?, 16).ok()?;
+    }
+    Some(bytes)
+}
+#[cfg(target_os = "windows")]
+fn load_key() -> Result<(PairedKey, String, String), String> {
+    let raw = Zeroizing::new(credential()?.get_password().map_err(|_| "No saved pairing was found. Pair a phone first.")?);
+    let stored: StoredPair = serde_json::from_str(&raw).map_err(|_| "Saved pairing is invalid; unpair and pair again.")?;
+    let room = parse_hex_32(&stored.room).ok_or("Saved pairing is invalid; unpair and pair again.")?;
+    if stored.version != 1 || stored.device.len() != 32 || !stored.device.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) { return Err("Saved pairing is invalid; unpair and pair again.".into()); }
+    let decoded = Zeroizing::new(STANDARD.decode(&stored.key).map_err(|_| "Saved pairing is invalid; unpair and pair again.")?);
+    let mut secret: [u8; 32] = decoded.as_slice().try_into().map_err(|_| "Saved pairing is invalid; unpair and pair again.")?;
+    let key = PairedKey::from_secure_storage(Role::Desktop, room, secret);
+    zeroize::Zeroize::zeroize(&mut secret);
+    Ok((key, stored.room.clone(), stored.device.clone()))
+}
+#[cfg(not(target_os = "windows"))]
+fn load_key() -> Result<(PairedKey, String, String), String> { Err("Windows secure storage is unavailable.".into()) }
+
 #[cfg(not(target_os = "windows"))]
 fn save_key(_room: &[u8; 32], _secret: &[u8; 32], _device: &str) -> Result<(), String> { Err("Secure storage unavailable.".into()) }
 
@@ -138,7 +164,9 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                     match saved {
                         Ok(()) => {
                             event(&app, &id, "paired", "Paired. Recent chats are available read-only while connected; reconnect is not available yet.", None);
+                            let key = connection.paired_key().clone();
                             serve_read_only(connection, db.clone(), &mut cancelled).await;
+                            run_paired_listener(listener, key, path.clone(), device, db.clone(), &mut cancelled).await;
                         }
                         Err(_) => {
                             event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None);
@@ -153,6 +181,48 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
         manager.complete_if_current(&id);
     });
     Ok(view)
+}
+
+async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String, device: String, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>) {
+    // Sequential sockets, bounded handshake time and failed attempts limit
+    // resource use. A successful authenticated reconnect resets the counter.
+    let mut failures = 0u8;
+    loop {
+        let accepted = tokio::select! { _ = cancelled.changed() => break, result = listener.accept() => result };
+        let Ok((stream, _)) = accepted else { break };
+        let expected_path = path.clone(); let expected_device = device.clone();
+        let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
+            if request.uri().path() != expected_path || request.uri().query().is_some() || request.headers().get("X-Parley-Device").and_then(|h| h.to_str().ok()) != Some(expected_device.as_str()) {
+                return Err(ErrorResponse::builder().status(StatusCode::FORBIDDEN).body(None).expect("valid response"));
+            }
+            Ok(response)
+        };
+        let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
+        let ws = tokio::select! { _ = cancelled.changed() => break, result = timeout(Duration::from_secs(10), accept_hdr_async_with_config(stream, callback, Some(config))) => result };
+        let Ok(Ok(ws)) = ws else { failures += 1; if failures >= 20 { break; } continue };
+        let connection = tokio::select! { _ = cancelled.changed() => break, result = parley_calls_transport::reconnect_desktop(ws, key.clone()) => result };
+        match connection {
+            Ok(connection) => { failures = 0; serve_read_only(connection, db.clone(), cancelled).await; }
+            Err(_) => { failures += 1; if failures >= 20 { break; } }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_address: String) -> Result<(), String> {
+    let (key, room, device) = load_key()?;
+    let ip: Ipv4Addr = lan_address.trim().parse().map_err(|_| "Enter this computer's private IPv4 address.")?;
+    if !(ip.is_private() || ip.is_link_local()) { return Err("Use a private LAN IPv4 address.".into()); }
+    state.calls.stop();
+    let listener = TcpListener::bind(SocketAddrV4::new(ip, 47822)).await.map_err(|_| "Could not listen on that address. Check the address, firewall, and port.")?;
+    let manager = state.calls.clone(); let db = state.db.clone(); let id = uuid::Uuid::new_v4().to_string();
+    let (cancel, mut cancelled) = watch::channel(false);
+    { let mut inner = manager.inner.lock().map_err(|_| "Could not start the companion connection.")?; inner.active_id = Some(id.clone()); inner.cancel = Some(cancel); }
+    tauri::async_runtime::spawn(async move {
+        run_paired_listener(listener, key, format!("/v1/rooms/{room}"), device, db, &mut cancelled).await;
+        manager.complete_if_current(&id);
+    });
+    Ok(())
 }
 
 // A paired phone may request bounded, text-only snapshots. Mutations, model
