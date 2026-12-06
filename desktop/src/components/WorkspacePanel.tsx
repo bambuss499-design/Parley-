@@ -307,6 +307,7 @@ export function WorkspacePanel({
               {compact && onCloseDrawer && (
                 <button
                   onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
+                  aria-label="Close workspace"
                   className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -378,6 +379,7 @@ export function WorkspacePanel({
           {compact && onCloseDrawer && (
             <button
               onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
+              aria-label="Close workspace"
               className="p-1 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
