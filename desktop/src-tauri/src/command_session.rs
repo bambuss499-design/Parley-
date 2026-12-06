@@ -57,6 +57,22 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn edit_saves_original_before_modification() {
+        let base = std::env::temp_dir().join(format!("parley-edit-test-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("note.txt"), "before").unwrap();
+        let command = Watchdog::default().feed("parley_file_edit path=note.txt old_text=before <<<\nafter\n>>>\n").remove(0);
+        let record = CommandSession::default().dispatch(&command, Some(&root), false, Some(&snapshots));
+        assert!(record.ok);
+        assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "after\n");
+        let snapshot = std::fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(std::fs::read_to_string(snapshot.join("original")).unwrap(), "before");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn images_cannot_authorize_file_commands() {
         let mut session = CommandSession::default();
         session.observe_untrusted_image();
