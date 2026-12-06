@@ -100,7 +100,7 @@ export function WorkspacePanel({
   const handleOpenSnapshots = async () => {
     try {
       await api.wsOpenSnapshots();
-      onToast('info', 'Text-command mutations, manual editor saves and manual file deletions are snapshotted. Folder deletions and native tools are not. Back up files before restoring.');
+      onToast('info', 'Text-command and local native mutations, manual editor saves and file deletions require snapshots. Manual folder deletion does not. Back up files before restoring.');
     } catch (e) {
       onToast('error', String(e));
     }
