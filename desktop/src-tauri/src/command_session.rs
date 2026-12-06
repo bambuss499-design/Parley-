@@ -60,6 +60,21 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn move_rejects_existing_destination_and_preserves_both_files() {
+        let base = std::env::temp_dir().join(format!("parley-move-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("from"), "source").unwrap();
+        std::fs::write(root.join("to"), "destination").unwrap();
+        let command = Watchdog::default().feed("parley_file_move from_path=from to_path=to\n").remove(0);
+        let record = CommandSession::default().dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(!record.ok);
+        assert_eq!(std::fs::read_to_string(root.join("from")).unwrap(), "source");
+        assert_eq!(std::fs::read_to_string(root.join("to")).unwrap(), "destination");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn read_only_blocks_delete_and_move_without_snapshots() {
         let base = std::env::temp_dir().join(format!("parley-read-only-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
