@@ -165,7 +165,7 @@ pub fn workspace_call(command: &Command) -> Result<(&'static str, serde_json::Va
         "parley_file_list" => ("list_dir", &["path"], &["recursive"], None),
         "parley_file_read" => ("read_file", &["path"], &["start_line", "limit"], None),
         "parley_file_search" => ("search_files", &["query"], &["path"], None),
-        "parley_file_create" => ("write_file", &["path"], &[], Some("content")),
+        "parley_file_create" => ("create_file", &["path"], &[], Some("content")),
         "parley_file_edit" => ("edit_file", &["path", "old_text"], &[], Some("new_text")),
         "parley_file_move" => ("move_entry", &["from_path", "to_path"], &[], None),
         "parley_file_delete" => ("delete_entry", &["path"], &[], None),
@@ -214,6 +214,9 @@ mod mapping_tests {
         let written = crate::workspace::execute_workspace_tool(&root, false, "allowed", tool, &args);
         assert!(written.ok);
         assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "hello\n");
+        let duplicate = crate::workspace::execute_workspace_tool(&root, false, "duplicate", tool, &args);
+        assert!(!duplicate.ok);
+        assert_eq!(std::fs::read_to_string(root.join("note.txt")).unwrap(), "hello\n");
         let escape = parser.feed("parley_file_read path=../outside.txt\n").remove(0);
         let (tool, args) = workspace_call(&escape).unwrap();
         assert!(!crate::workspace::execute_workspace_tool(&root, true, "escape", tool, &args).ok);
@@ -225,7 +228,7 @@ mod mapping_tests {
         let mut parser = Watchdog::default();
         let commands = parser.feed("parley_file_create path=\"hello world.txt\" <<<\nhello\n>>>\nparley_file_list path=. recursive=true\n");
         let (tool, args) = workspace_call(&commands[0]).unwrap();
-        assert_eq!(tool, "write_file");
+        assert_eq!(tool, "create_file");
         assert_eq!(args["path"], "hello world.txt");
         assert_eq!(args["content"], "hello\n");
         let (tool, args) = workspace_call(&commands[1]).unwrap();

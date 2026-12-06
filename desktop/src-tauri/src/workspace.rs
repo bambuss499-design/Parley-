@@ -334,6 +334,17 @@ pub fn write_file_in_workspace(
     Ok(format!("Wrote {} bytes to {clean_rel}", content.len()))
 }
 
+/// Create a new file without replacing an existing file or link.
+pub fn create_file_in_workspace(root: &Path, rel_path: &str, content: &str) -> Result<String, String> {
+    use std::io::Write;
+    let canonical_root = validate_chosen_root(root)?;
+    let (target, clean_rel) = resolve_in_workspace(&canonical_root, rel_path, false)?;
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+        .map_err(|e| format!("Could not create '{clean_rel}': {e}"))?;
+    file.write_all(content.as_bytes()).map_err(|e| format!("Could not write '{clean_rel}': {e}"))?;
+    Ok(format!("Created {clean_rel}"))
+}
+
 pub fn edit_file_in_workspace(
     root: &Path,
     rel_path: &str,
@@ -616,7 +627,7 @@ pub fn execute_workspace_tool(
 
     let is_write_tool = matches!(
         tool_name,
-        "write_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
+        "write_file" | "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
     );
 
     if read_only && is_write_tool {
@@ -664,6 +675,11 @@ pub fn execute_workspace_tool(
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(250) as usize;
             read_file_slice(root, p, start, limit)
         }
+        "create_file" => {
+            let p = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            let c = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            create_file_in_workspace(root, p, c)
+        }
         "write_file" => {
             let p = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
             let c = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
@@ -699,6 +715,7 @@ pub fn execute_workspace_tool(
                 "search_files" => format!("Searched {}", target_path),
                 "read_file" => format!("Read {}", target_path),
                 "write_file" => format!("Wrote {}", target_path),
+                "create_file" => format!("Created {}", target_path),
                 "edit_file" => format!("Edited {}", target_path),
                 "create_dir" => format!("Created folder {}", target_path),
                 "move_entry" => format!("Moved {}", target_path),

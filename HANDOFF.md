@@ -71,3 +71,5 @@ The command parser now accepts JSON-quoted argument values (including spaces and
 The command recognizer now has a typed translation for the requested workspace operations. Translation has no side effects and is not wired to the engine; it validates arguments and maps into the existing workspace tools. It does not yet implement snapshots, exactly-once dispatch, hidden result rounds or safe provenance, so no command execution is enabled. CI must verify the Rust mapping tests.
 
 Added an isolated workspace integration test for translated file commands: read-only blocks writes, full access allows an in-sandbox write, and traversal is rejected. It does not enable command execution in the app and has not yet run in CI.
+
+The mapped `parley_file_create` now uses an atomic create-new workspace operation instead of overwriting an existing file. A test checks duplicate creation fails without changing contents. Commands remain unwired pending safety and snapshot work; CI is pending.
