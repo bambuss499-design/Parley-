@@ -398,6 +398,7 @@ impl UntrustedCommands {
             }
         }
     }
+    pub fn has_mentions(&self) -> bool { self.saturated || !self.mentioned_names.is_empty() }
     pub fn contains(&self, command: &Command) -> bool {
         self.saturated || self.mentioned_names.contains(&command.name) || self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
     }

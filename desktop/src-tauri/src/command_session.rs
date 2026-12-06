@@ -35,7 +35,7 @@ impl CommandSession {
         }) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
-    pub fn has_untrusted_data(&self) -> bool { self.external_data_seen }
+    pub fn has_untrusted_data(&self) -> bool { self.external_data_seen || self.untrusted.has_mentions() }
     pub fn observe_tool_result(&mut self, data: &str) {
         self.external_data_seen = true;
         self.untrusted.observe(data);
@@ -185,6 +185,9 @@ mod tests {
         assert!(!session.has_untrusted_data());
         session.observe_tool_result("file contents");
         assert!(session.has_untrusted_data());
+        let mut mentioned = CommandSession::default();
+        mentioned.observe_user_input("parley_file_delete path=important");
+        assert!(mentioned.has_untrusted_data());
         let mut image = CommandSession::default();
         image.observe_untrusted_image();
         assert!(image.has_untrusted_data());
