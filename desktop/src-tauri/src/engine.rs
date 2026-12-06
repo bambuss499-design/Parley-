@@ -1089,6 +1089,10 @@ impl EngineManager {
                     return;
                 }
                 if !commands.is_empty() && tool_calls.is_empty() && round < 9 {
+                    if command_session.actions_exhausted() {
+                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
+                        return;
+                    }
                     oai_messages.push(json!({"role":"assistant", "content":round_content}));
                     tokio::task::yield_now().await; // Allow cancellation before synchronous file work.
                     let results = dispatch_commands(&app_clone, &sid_clone, &mut command_session, &commands, workspace_root.as_deref(), workspace_read_only, snapshot_base.as_deref());

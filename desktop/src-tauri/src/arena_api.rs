@@ -156,6 +156,7 @@ pub(crate) async fn stream_chat(
         if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands in this round were run.".into()); }
         if commands.is_empty() { return Ok(()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
+        if session.actions_exhausted() { return Err("The action limit for this response was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
         tokio::task::yield_now().await; // Allow cancellation before beginning synchronous file work.
         let results = crate::engine::dispatch_commands(&app, stream_id, &mut session, &commands, workspace_root.as_deref(), read_only, snapshots.as_deref());

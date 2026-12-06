@@ -266,3 +266,4 @@ README now reflects the newly added but unverified Windows link-count check and 
 Internal-link regression coverage now also verifies that a file move cannot target a linked directory in snapshot preflight.
 Windows snapshot and mutation preflight now also rejects metadata carrying `FILE_ATTRIBUTE_REPARSE_POINT` (including junctions), not only Rust's symbolic-link flag. This remains uncompiled/unverified in Windows CI and is subject to races between checks and operations.
 The local native stream now stops with an actionable error as soon as the shared action budget is exhausted instead of producing repeated blocked results and further follow-up rounds.
+Both text-command providers now terminate with an actionable error if another batch is requested after the shared forty-action budget is exhausted, preventing redundant follow-up loops.

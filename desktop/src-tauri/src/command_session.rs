@@ -37,6 +37,7 @@ impl CommandSession {
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
     pub fn has_untrusted_data(&self) -> bool { self.external_data_seen || self.untrusted.has_mentions() }
     pub fn mutation_already_done(&self) -> bool { self.mutation_done }
+    pub fn actions_exhausted(&self) -> bool { self.sequence >= MAX_COMMANDS }
     pub fn record_native_mutation(&mut self) { self.mutation_done = true; }
     pub fn reserve_native_action(&mut self) -> bool {
         if self.sequence >= MAX_COMMANDS { return false; }
@@ -151,6 +152,7 @@ mod tests {
         let mut session = CommandSession::default();
         for _ in 0..MAX_COMMANDS { assert!(session.reserve_native_action()); }
         assert!(!session.reserve_native_action());
+        assert!(session.actions_exhausted());
         let command = Watchdog::default().feed("parley_file_read path=x\n").remove(0);
         let result = session.dispatch(&command, None, true, None);
         assert!(!result.ok);
