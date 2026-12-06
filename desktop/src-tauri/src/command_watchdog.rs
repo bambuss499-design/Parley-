@@ -159,7 +159,7 @@ fn parse_line(line: &str) -> Option<Command> {
     let mut body = None;
     while !rest.trim_start_matches(' ').is_empty() {
         rest = rest.trim_start_matches(' ');
-        if rest == "<<<" { body = Some(String::new()); break; }
+        if rest.trim_end_matches(' ') == "<<<" { body = Some(String::new()); break; }
         let eq = rest.find('=')?;
         let key = &rest[..eq];
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') { return None; }
@@ -243,6 +243,14 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
         assert_eq!(parser.feed("\n").len(), 1);
+    }
+
+    #[test]
+    fn multiline_opener_allows_trailing_spaces() {
+        let mut parser = Watchdog::default();
+        let commands = parser.feed("parley_file_create path=x <<<   \nhello\n>>>\n");
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].body.as_deref(), Some("hello\n"));
     }
 
     #[test]

@@ -288,3 +288,4 @@ Native streamed tool-call fragments now reject malformed indices, identifiers an
 Snapshot metadata regression coverage now checks that the preflight manifest records a numeric creation timestamp.
 The workspace integration test now uses a unique temporary directory rather than deleting a fixed-name path at startup, reducing the risk of clobbering unrelated local data during testing.
 Native tool batches now require valid JSON-object arguments for every call before executing any of that round's actions. Malformed arguments no longer silently default to an empty object; provider compatibility and native tests remain unverified.
+The multiline command opener now tolerates trailing spaces while still requiring `<<<` as the final token; a parser test covers it.
