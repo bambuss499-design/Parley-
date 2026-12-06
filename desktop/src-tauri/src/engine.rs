@@ -92,6 +92,12 @@ fn current_command_access(app: &AppHandle, original_root: &Path) -> Result<bool,
     validate_current_command_access(settings.command_protocol_enabled, settings.workspace_dir.as_deref(), &settings.workspace_mode, original_root)
 }
 
+fn current_internet_enabled(app: &AppHandle) -> bool {
+    app.try_state::<crate::AppState>()
+        .and_then(|state| state.db.load_settings(&state.default_model_dir.to_string_lossy()).ok())
+        .map_or(false, |settings| settings.internet_enabled)
+}
+
 fn current_native_workspace_access(app: &AppHandle, original_root: &Path) -> Result<bool, String> {
     let state = app.try_state::<crate::AppState>().ok_or("Settings are unavailable.")?;
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
@@ -1057,7 +1063,7 @@ impl EngineManager {
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
                     let record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
-                        if internet_enabled {
+                        if internet_enabled && current_internet_enabled(&app_clone) {
                             execute_web_tool(&tc.id, &tc.name, &args_val).await
                         } else {
                             ToolExecutionRecord {
