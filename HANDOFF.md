@@ -144,3 +144,4 @@ Workspace preview/tool reads now enforce the 2 MiB limit while reading rather th
 Closing the workspace drawer now also checks for unsaved editor changes. Switching other top-level views can still unmount the panel without that confirmation.
 The editor now warns users that replacement may not preserve all filesystem metadata and recommends a separate backup. The textarea has an accessible label.
 Added a regression test that both preview and editor reads reject files over 2 MiB without reading them in full; native execution remains pending.
+The file preview ignores stale asynchronous open results after a later selection or workspace switch; this avoids showing an earlier file under a newer selection.

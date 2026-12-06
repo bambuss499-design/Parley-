@@ -51,6 +51,7 @@ export function WorkspacePanel({
   const [editOriginal, setEditOriginal] = useState('');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileOpenRequest = useRef(0);
   const currentSelection = useRef({ file: selectedFile, workspace: settings.workspaceDir });
   currentSelection.current = { file: selectedFile, workspace: settings.workspaceDir };
 
@@ -106,6 +107,7 @@ export function WorkspacePanel({
       if (!picked || Array.isArray(picked)) return;
       const clean = await api.setWorkspaceDirectory(picked);
       await onUpdateSettings({ ...settings, workspaceDir: clean });
+      fileOpenRequest.current += 1;
       setRelPath('.');
       setSelectedFile(null);
       setEditing(false);
@@ -122,6 +124,7 @@ export function WorkspacePanel({
       await api.clearWorkspaceDirectory();
       await onUpdateSettings({ ...settings, workspaceDir: null });
       setEntries([]);
+      fileOpenRequest.current += 1;
       setRelPath('.');
       setSelectedFile(null);
       setEditing(false);
@@ -134,6 +137,8 @@ export function WorkspacePanel({
 
   const handleOpenFile = async (entry: WorkspaceEntry) => {
     if (!canLeaveEditor()) return;
+    const request = ++fileOpenRequest.current;
+    const workspace = settings.workspaceDir;
     if (entry.isDir) {
       setRelPath(entry.relPath);
       setSearchOutput(null);
@@ -141,6 +146,7 @@ export function WorkspacePanel({
     }
     try {
       const text = await api.wsReadFile(entry.relPath, 1, 350);
+      if (request !== fileOpenRequest.current || currentSelection.current.workspace !== workspace) return;
       setSelectedFile(entry.relPath);
       setFileContent(text);
       setEditDraft(text);
