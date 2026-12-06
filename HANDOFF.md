@@ -221,3 +221,4 @@ Added async cancellation checkpoints before text-command batches and between nat
 The exhaustive chunk-boundary transcript test also covers attributed `analysis` blocks, verifying they do not emit file commands.
 
 Latest checks after snapshot inspection, close protection and native guard changes: desktop frontend build and extension check pass (Vite chunk warning); Rust grammar parsing passes but no native compilation/test execution has been performed locally. CI was still queued at the previous check; stale pre-concurrency runs were canceled. Latest functionality remains unverified on Windows, with live models, or on Android. Next: native CI fixes and Windows runtime testing, followed by conflict-aware undo and the remaining provider/companion work.
+Manual editor saves now avoid replacing or snapshotting a file when its content is unchanged, after verifying the file still matches the loaded version.

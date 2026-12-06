@@ -336,6 +336,7 @@ pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &s
     if content.as_bytes().contains(&0) { return Err("Binary files cannot be saved from the text editor.".into()); }
     use std::io::Write;
     if read_editor_file(root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
+    if content == expected { return Ok("No changes to save.".into()); }
     let root = validate_chosen_root(root)?;
     let (target, clean) = resolve_in_workspace(&root, rel_path, false)?;
     let parent = target.parent().ok_or("Invalid file path.")?;
