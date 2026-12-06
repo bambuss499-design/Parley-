@@ -55,6 +55,8 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let ancestor = fs::canonicalize(existing).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
     if ancestor.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
     fs::create_dir_all(snapshot_base).map_err(|_| "Could not create the snapshot folder.".to_string())?;
+    let base_metadata = fs::symlink_metadata(snapshot_base).map_err(|_| "Could not inspect the snapshot folder.")?;
+    if base_metadata.file_type().is_symlink() || !base_metadata.is_dir() { return Err("Snapshot storage must be a normal directory.".into()); }
     let base = fs::canonicalize(snapshot_base).map_err(|_| "Could not resolve the snapshot folder.".to_string())?;
     if base.starts_with(&root) { return Err("Snapshots must be outside the workspace.".into()); }
     #[cfg(unix)]
