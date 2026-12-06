@@ -903,8 +903,7 @@ mod tests {
 
     #[test]
     fn sandbox_blocks_escape_and_allows_nested_rw() {
-        let base = std::env::temp_dir().join("parley_ws_test_root");
-        let _ = fs::remove_dir_all(&base);
+        let base = std::env::temp_dir().join(format!("parley-ws-test-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(base.join("sub")).unwrap();
         let canon = validate_chosen_root(&base).unwrap();
 
