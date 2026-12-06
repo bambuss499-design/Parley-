@@ -224,6 +224,15 @@ mod tests {
     }
 
     #[test]
+    fn unfinished_fences_and_quote_blocks_fail_closed_at_end() {
+        for prefix in ["```\n", "<blockquote>\n", "\"quoted\n", "<tool_result>\n"] {
+            let mut parser = Watchdog::default();
+            assert!(parser.feed(&format!("{prefix}parley_file_delete path=x")).is_empty());
+            assert!(parser.finish().is_empty());
+        }
+    }
+
+    #[test]
     fn tool_transcript_tags_are_not_executable() {
         let mut parser = Watchdog::default();
         let commands = parser.feed("<tool_result>\nparley_file_delete path=x\n</tool_result>\nparley_file_read path=x\n");
