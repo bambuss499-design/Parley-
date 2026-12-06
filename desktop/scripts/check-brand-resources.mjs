@@ -46,4 +46,6 @@ assert.match(bg, /#3347D9/i);
 assert.match(fg, /#FFFFFF/i);
 assert.match(fg, /viewportWidth="22"/);
 assert.match(fg, /viewportHeight="22"/);
+assert.match(fg, /M7,6h5\.2a3\.7,3\.7 0 0,1 0,7\.4H10\.2V17L7,14\.2V6z/);
+
 console.log('Windows, extension, favicon and Android launcher resources verified.');

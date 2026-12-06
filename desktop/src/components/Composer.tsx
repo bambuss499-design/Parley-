@@ -195,7 +195,7 @@ export function Composer({
               onClick={onToggleVoiceMic}
               title="Offline Windows Speech dictation"
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition cursor-pointer ${
-                listening ? 'animate-pulse' : 'hover:bg-white/10'
+                listening ? '' : 'hover:bg-white/10'
               }`}
               style={{
                 borderColor: listening
