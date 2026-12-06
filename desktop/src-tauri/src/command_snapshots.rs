@@ -90,6 +90,12 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
         return Err("Only existing files can be changed by this command.".into());
     }
+    #[cfg(unix)]
+    if matches!(tool, "write_file" | "edit_file") && source.is_file() {
+        use std::os::unix::fs::MetadataExt;
+        let metadata = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?;
+        if metadata.nlink() > 1 { return Err("Files with multiple hard links cannot be modified safely.".into()); }
+    }
     let size = if source.is_file() {
         let size = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?.len();
         if size > MAX_SNAPSHOT_BYTES { return Err("The file is too large to snapshot; no changes were made.".into()); }
