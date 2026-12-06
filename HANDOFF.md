@@ -170,3 +170,4 @@ The local model's raw XML-like tool-call fallback is conservatively skipped when
 Added a raw-fallback guard test covering fenced, quoted, blockquote and tool-result output; it remains pending native CI.
 Raw native tool-call fallback now rejects more than 40 parsed calls or a tool-call payload above 1 MiB, consistent with the bounded structured-stream path. Native tool authorization remains separate from text commands.
 Native tool outputs and errors are capped before UI activity and private follow-up, consistent with the existing bounded preview policy; truncated output is not a complete source.
+Local completed-event UTF-8 and size checks now have an isolated regression test. The streaming transport and dispatch still need native and live integration testing.

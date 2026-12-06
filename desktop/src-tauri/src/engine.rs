@@ -56,6 +56,10 @@ pub struct PromptTurn {
 }
 
 // Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
+fn valid_stream_line(line: &[u8]) -> bool {
+    line.len() <= 1024 * 1024 && std::str::from_utf8(line).is_ok()
+}
+
 fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
     let end = buffer.iter().position(|byte| *byte == b'\n')?;
     let line = String::from_utf8_lossy(&buffer[..end]).trim().to_string();
@@ -66,6 +70,13 @@ fn take_stream_line(buffer: &mut Vec<u8>) -> Option<String> {
 #[cfg(test)]
 mod streaming_tests {
     use super::take_stream_line;
+
+    #[test]
+    fn event_validation_rejects_invalid_utf8_and_oversized_lines() {
+        assert!(super::valid_stream_line("data: Γειά".as_bytes()));
+        assert!(!super::valid_stream_line(&[0xff]));
+        assert!(!super::valid_stream_line(&vec![b'x'; 1024 * 1024 + 1]));
+    }
 
     #[test]
     fn sse_line_survives_split_utf8_and_multiple_lines() {
@@ -861,7 +872,7 @@ impl EngineManager {
                     buffer.extend_from_slice(&chunk);
 
                     while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
-                        if end > 1024 * 1024 || std::str::from_utf8(&buffer[..end]).is_err() {
+                        if !valid_stream_line(&buffer[..end]) {
                             let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The local model sent invalid or oversized stream data.".into()) });
                             return;
                         }
