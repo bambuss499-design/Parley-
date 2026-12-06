@@ -27,7 +27,7 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
     Ok(MAX_SNAPSHOT_TOTAL_BYTES - total + incoming)
 }
 
-fn reject_link_components(root: &Path, clean: &str) -> Result<(), String> {
+pub(crate) fn reject_link_components(root: &Path, clean: &str) -> Result<(), String> {
     let mut current = root.to_path_buf();
     for component in Path::new(clean).components() {
         current.push(component.as_os_str());

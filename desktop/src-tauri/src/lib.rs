@@ -531,7 +531,8 @@ fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String)
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
-    let (target, _) = workspace::resolve_in_workspace(&root, &rel_path, false)?;
+    let (target, clean) = workspace::resolve_in_workspace(&root, &rel_path, false)?;
+    command_snapshots::reject_link_components(&root, &clean)?;
     if target.is_file() {
         let snapshots = workspace_snapshot_dir(&app)?;
         command_snapshots::before_mutation(&root, &snapshots, "delete_entry", &serde_json::json!({"path": rel_path}))?;
