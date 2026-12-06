@@ -115,6 +115,21 @@ mod tests {
     }
 
     #[test]
+    fn delete_snapshot_keeps_original_bytes() {
+        let base = std::env::temp_dir().join(format!("parley-delete-snapshot-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), b"keep\0bytes").unwrap();
+        before_mutation(&root, &snapshots, "delete_entry", &json!({"path":"note"})).unwrap();
+        let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(fs::read(entry.join("original")).unwrap(), b"keep\0bytes");
+        let metadata: Value = serde_json::from_slice(&fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(metadata["tool"], "delete_entry");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn captures_before_edit_and_rejects_nested_storage() {
         let base = std::env::temp_dir().join(format!("parley-snapshot-test-{}", uuid::Uuid::new_v4()));
         let workspace = base.join("workspace");
