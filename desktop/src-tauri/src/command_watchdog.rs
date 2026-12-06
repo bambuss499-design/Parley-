@@ -162,11 +162,19 @@ mod tests {
 pub struct UntrustedCommands {
     headers: Vec<(String, BTreeMap<String, String>)>,
     saturated: bool,
+    mentioned_names: std::collections::HashSet<String>,
 }
 
 impl UntrustedCommands {
     pub fn observe(&mut self, text: &str) {
         for line in text.lines() {
+            // Match even inside line-numbered reads and quoted documents. A
+            // model must not turn source text into an executable instruction.
+            for (offset, _) in line.match_indices("parley_") {
+                let name: String = line[offset..].chars().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_').collect();
+                if name.len() <= 7 || self.mentioned_names.len() >= 4096 { self.saturated = true; }
+                else { self.mentioned_names.insert(name); }
+            }
             let candidate = line.trim().trim_start_matches('>').trim_start().trim_matches('`');
             let candidate = if candidate.starts_with('"') && candidate.ends_with('"') && candidate.len() >= 2 {
                 &candidate[1..candidate.len() - 1]
@@ -178,7 +186,7 @@ impl UntrustedCommands {
         }
     }
     pub fn contains(&self, command: &Command) -> bool {
-        self.saturated || self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
+        self.saturated || self.mentioned_names.contains(&command.name) || self.headers.iter().any(|(name, args)| name == &command.name && args == &command.args)
     }
 }
 
@@ -193,7 +201,9 @@ mod provenance_tests {
         let commands = parser.feed("parley_file_delete path=important.txt\nparley_file_read path=secret.txt\nparley_file_read path=other.txt\n");
         assert!(sources.contains(&commands[0]));
         assert!(sources.contains(&commands[1]));
-        assert!(!sources.contains(&commands[2]));
+        // Conservatively block the whole command name, even if the model
+        // rewrites a path while echoing the untrusted source.
+        assert!(sources.contains(&commands[2]));
         sources.observe("parley_file_read path=\"with space.txt\"\n");
         let quoted = parser.feed("parley_file_read path=\"with space.txt\"\n");
         assert!(sources.contains(&quoted[0]));
