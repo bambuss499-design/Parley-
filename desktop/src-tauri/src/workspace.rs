@@ -799,6 +799,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn workspace_reads_and_editor_reject_oversized_files() {
+        let root = std::env::temp_dir().join(format!("parley-read-limit-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let file = fs::File::create(root.join("large")).unwrap();
+        file.set_len(2 * 1024 * 1024 + 1).unwrap();
+        drop(file);
+        assert!(read_editor_file(&root, "large").is_err());
+        assert!(read_file_slice(&root, "large", 1, 1).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn editor_preserves_full_text_and_rejects_stale_or_binary_input() {
         let base = std::env::temp_dir().join(format!("parley-editor-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&base).unwrap();
