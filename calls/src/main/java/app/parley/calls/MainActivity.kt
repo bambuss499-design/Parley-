@@ -85,7 +85,7 @@ private fun CallsApp() {
     var page by remember { mutableStateOf(Page.Pair) }
     var code by remember { mutableStateOf("") }
     var room by remember { mutableStateOf("") }
-    var lan by remember { mutableStateOf("") }
+    var lan by remember { mutableStateOf(preferences.getString("lan_url", "") ?: "") }
     var fingerprint by remember { mutableStateOf("") }
     var pairNotice by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf(false) }
@@ -125,7 +125,7 @@ private fun CallsApp() {
                 }
             }.onFailure { pairNotice = "The computer sent an invalid response." }
         }
-        override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; pairNotice = "Paired. Recent chats are available read-only while connected." }
+        override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; preferences.edit().putString("lan_url", lan).apply(); pairNotice = "Connected. Recent chats are read-only." }
     }) }
     LaunchedEffect(Unit) {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
@@ -157,7 +157,7 @@ private fun CallsApp() {
             when (page) {
                 Page.Pair -> {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
-                    Text("Experimental pairing. Recent chats are read-only while connected; reconnect is not available yet. Compare the confirmation string before approving.")
+                    Text("Experimental pairing. Recent chats are read-only. Compare the confirmation string before approving.")
                     if (paired) Text("A computer is paired. Unpair it in Settings before pairing another.")
                     OutlinedButton(onClick = { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }, enabled = !paired && !pairing) { Text("Scan QR code") }
                     OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, enabled = !paired && !pairing, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
@@ -183,9 +183,10 @@ private fun CallsApp() {
                 Page.Chats -> {
                     Text("Chats", style = MaterialTheme.typography.headlineMedium)
                     Text("Recent text-only snapshots from your computer. Messages and attachments cannot be sent yet.")
-                    if (!connected) Text(if (paired) "Session disconnected. Reconnect is not available yet; unpair on both devices to pair again." else "Pair your computer to see chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!connected) Text(if (paired) "Session disconnected. Start the companion listener on your computer, then reconnect." else "Pair your computer to see chats.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!paired) Button(onClick = { page = Page.Pair }) { Text("Pair a computer") }
                     if (connected) OutlinedButton(onClick = { if (!client.requestChats()) pairNotice = "Could not request chats." }) { Text("Refresh") }
+                    if (paired && !connected) Button(onClick = { try { client.resume(deviceId, lan, relay); pairing = true } catch (error: Exception) { pairNotice = error.message ?: "Could not reconnect." } }, enabled = !pairing && (lan.isNotBlank() || relay.isNotBlank())) { Text("Reconnect") }
                     if (partialChats) Text("Only the first 100 chats are shown.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     chats.forEach { chat ->
                         OutlinedButton(onClick = { selectedChat = chat; chatLines = emptyList(); page = Page.Chat; if (!client.requestChat(chat.id)) pairNotice = "The session is disconnected." }, enabled = connected, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }

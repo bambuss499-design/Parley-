@@ -7,7 +7,7 @@ type Invitation = { id: string; code: string; room: string; lanUrl: string; expi
 type PairEvent = { invitationId: string; state: string; message: string; fingerprint: string | null };
 
 export function CallsPairingPanel() {
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(() => localStorage.getItem('parley.calls.lanAddress') ?? '');
   const [invite, setInvite] = useState<Invitation | null>(null);
   const activeId = useRef<string | null>(null);
   const mounted = useRef(false);
@@ -84,11 +84,13 @@ export function CallsPairingPanel() {
   return (
     <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
       <h2 className="text-lg font-bold">ParleyCalls</h2>
-      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental LAN pairing. Recent chats can be viewed read-only while connected. Reconnect and relay fallback are not available yet. Keep your pairing code private and compare the confirmation string on both devices.</p>
+      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental LAN pairing. Recent chats can be viewed read-only while connected. Reconnect requires starting the listener again after restarting Parley. Relay fallback is not available yet. Keep your pairing code private and compare the confirmation string on both devices.</p>
       <label className="block text-sm" htmlFor="calls-address">This computer’s private IPv4 address</label>
-      <input id="calls-address" value={address} onChange={event => setAddress(event.target.value)} placeholder="192.168.1.10" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+      <input id="calls-address" value={address} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} placeholder="192.168.1.10" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
       <div className="flex flex-wrap gap-2">
         {!invite ? <button className="rounded-lg border px-3 py-2" disabled={busy || !address.trim()} onClick={() => void start()}>Generate pairing code</button> : <button className="rounded-lg border px-3 py-2" onClick={() => void cancel()}>Cancel pairing</button>}
+        {!invite && <button className="rounded-lg border px-3 py-2" disabled={busy || !address.trim()} onClick={async () => { setBusy(true); try { await invoke('calls_resume_connection', { lanAddress: address }); setNotice('Listening for your paired phone on the LAN.'); } catch (error) { setNotice(String(error)); } finally { setBusy(false); } }}>Start paired connection</button>}
+        {!invite && <button className="rounded-lg border px-3 py-2" disabled={busy} onClick={async () => { try { await invoke('calls_cancel_pairing'); setNotice('Companion listener stopped.'); } catch (error) { setNotice(String(error)); } }}>Stop listening</button>}
         <button className="rounded-lg border px-3 py-2" disabled={busy} onClick={() => void unpair()}>Unpair</button>
       </div>
       {invite && <div className="space-y-2">

@@ -26,6 +26,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     private var fingerprint = ""
     private var localApproved = false
     private var peerApproved = false
+    private var resuming = false
 
     private fun status(message: String) { main.post { events.status(message) } }
     @Synchronized fun begin(code: String, roomHex: String, deviceId: String, directUrl: String?, relayUrl: String?) {
@@ -34,23 +35,53 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         require(validDeviceId(deviceId)) { "Invalid device ID." }
         cancel()
         this.code = code
+        resuming = false
         room = ByteArray(32) { i -> roomHex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
         try { transport.connect(directUrl, relayUrl, roomHex, deviceId) }
         catch (error: Exception) { this.code = ""; room.fill(0); room = ByteArray(0); throw error }
         status("Connecting to your computer…")
+    }
+    @Synchronized fun resume(deviceId: String, directUrl: String?, relayUrl: String?) {
+        require(validDeviceId(deviceId)) { "Invalid device ID." }
+        cancel()
+        val record = store.get("pairing") ?: throw IllegalStateException("No saved pairing was found.")
+        try {
+            require(record.size == 64) { "Saved pairing is invalid. Unpair and pair again." }
+            room = record.copyOfRange(0, 32)
+        } finally { record.fill(0) }
+        val roomHex = room.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        resuming = true
+        try { transport.connect(directUrl, relayUrl, roomHex, deviceId) }
+        catch (error: Exception) { resuming = false; room.fill(0); room = ByteArray(0); throw error }
+        status("Reconnecting to your computer…")
     }
     @Synchronized override fun connected(direct: Boolean) {
         if (stage == Stage.PAIRED) return
         releaseHandle()
         localApproved = false; peerApproved = false; fingerprint = ""
         try {
-            handle = CryptoNative.start(code, room, false)
-            if (handle == 0L) { fail("Could not start secure pairing."); return }
-            val message = CryptoNative.outbound(handle) ?: run { fail("Could not start secure pairing."); return }
-            stage = Stage.WAIT_PAIR
-            if (!transport.sendFrame(byteArrayOf(1) + message)) { fail("Connection closed during pairing."); return }
-            status(if (direct) "Connected over LAN. Checking pairing code…" else "Connected through relay. Checking pairing code…")
-        } catch (_: LinkageError) { fail("The secure pairing library is unavailable on this device.") }
+            if (resuming) {
+                val record = store.get("pairing") ?: run { fail("No saved pairing was found."); return }
+                try {
+                    if (record.size != 64 || !record.copyOfRange(0, 32).contentEquals(room)) { fail("Saved pairing is invalid. Unpair and pair again."); return }
+                    val secret = record.copyOfRange(32, 64)
+                    try { handle = CryptoNative.restore(room, secret, false) } finally { secret.fill(0) }
+                } finally { record.fill(0) }
+                if (handle == 0L) { fail("Could not load the saved pairing."); return }
+                val challenge = CryptoNative.beginReconnect(handle) ?: run { fail("Could not authenticate the connection."); return }
+                stage = Stage.WAIT_RECONNECT
+                if (!transport.sendFrame(byteArrayOf(4) + challenge)) { fail("Connection closed during reconnect."); return }
+                status(if (direct) "Connected over LAN. Authenticating…" else "Connected through relay. Authenticating…")
+            } else {
+                handle = CryptoNative.start(code, room, false)
+                if (handle == 0L) { fail("Could not start secure pairing."); return }
+                val message = CryptoNative.outbound(handle) ?: run { fail("Could not start secure pairing."); return }
+                stage = Stage.WAIT_PAIR
+                if (!transport.sendFrame(byteArrayOf(1) + message)) { fail("Connection closed during pairing."); return }
+                status(if (direct) "Connected over LAN. Checking pairing code…" else "Connected through relay. Checking pairing code…")
+            }
+        } catch (_: Exception) { fail("Could not load or start secure pairing.") }
+        catch (_: LinkageError) { fail("The secure pairing library is unavailable on this device.") }
     }
     @Synchronized override fun frame(bytes: ByteArray) {
         try {
@@ -69,10 +100,16 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
                     if (bytes.size != 65 || bytes[0] != 5.toByte()) { fail("Unexpected connection response."); return }
                     val proof = CryptoNative.finishInitiator(handle, bytes.copyOfRange(1, 65)) ?: run { fail("Connection authentication failed."); return }
                     if (!transport.sendFrame(byteArrayOf(6) + proof)) { fail("Connection closed during pairing."); return }
-                    stage = Stage.WAIT_APPROVAL
-                    val value = fingerprint
-                    main.post { events.compareFingerprint(value) }
-                    status("Compare the confirmation string on both devices before approving.")
+                    if (resuming) {
+                        stage = Stage.PAIRED
+                        resuming = false
+                        main.post { events.paired() }
+                    } else {
+                        stage = Stage.WAIT_APPROVAL
+                        val value = fingerprint
+                        main.post { events.compareFingerprint(value) }
+                        status("Compare the confirmation string on both devices before approving.")
+                    }
                 }
                 Stage.WAIT_APPROVAL -> {
                     val plain = CryptoNative.decrypt(handle, bytes) ?: run { fail("Could not authenticate the other device."); return }
@@ -134,7 +171,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     }
     @Synchronized fun cancel() {
         transport.close(); releaseHandle(); stage = Stage.IDLE; code = ""; room.fill(0); room = ByteArray(0)
-        localApproved = false; peerApproved = false; fingerprint = ""
+        localApproved = false; peerApproved = false; fingerprint = ""; resuming = false
     }
     private fun fail(message: String) { cancel(); main.post { events.failed(message) } }
     private fun releaseHandle() { if (handle != 0L) { CryptoNative.destroy(handle); handle = 0 } }
