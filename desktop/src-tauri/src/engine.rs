@@ -1094,7 +1094,7 @@ impl EngineManager {
                     let args_val: Value =
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
-                    let record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
+                    let mut record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
                         if internet_enabled && current_internet_enabled(&app_clone) {
                             execute_web_tool(&tc.id, &tc.name, &args_val).await
                         } else {
@@ -1141,6 +1141,9 @@ impl EngineManager {
                         }
                     };
 
+                    if record.output_preview.chars().count() > 600 {
+                        record.output_preview = record.output_preview.chars().take(600).collect::<String>() + "…";
+                    }
                     if matches!(tc.name.as_str(), "list_dir" | "read_file" | "search_files" | "web_search" | "fetch_webpage") && record.ok {
                         command_session.observe_tool_result(&record.output_preview);
                     } else {
