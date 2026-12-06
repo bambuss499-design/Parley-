@@ -1,0 +1,204 @@
+name: Build Luai Windows Desktop (.exe)
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    env:
+      LLAMA_CPP_TAG: "b12905"
+      LLAMA_WIN_ZIP: "llama-b12905-bin-win-vulkan-x64.zip"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Download llama.cpp Vulkan Windows x64 engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/ggml-org/llama.cpp/releases/download/$env:LLAMA_CPP_TAG/$env:LLAMA_WIN_ZIP"
+          $zipPath = Join-Path $env:RUNNER_TEMP $env:LLAMA_WIN_ZIP
+          $extractDir = Join-Path $env:RUNNER_TEMP "llama-win-extract"
+          $targetEngineDir = Join-Path $PWD "desktop\src-tauri\resources\engine"
+
+          Write-Host "Downloading $url ..."
+          Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+          if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
+          Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+
+          New-Item -ItemType Directory -Force -Path $targetEngineDir | Out-Null
+          Remove-Item -Path (Join-Path $targetEngineDir ".gitkeep") -ErrorAction SilentlyContinue
+
+          $serverExe = Get-ChildItem -Path $extractDir -Filter "llama-server.exe" -Recurse | Select-Object -First 1
+          if (-not $serverExe) {
+            throw "llama-server.exe not found inside $env:LLAMA_WIN_ZIP"
+          }
+          $binRoot = $serverExe.Directory.FullName
+          Copy-Item -Path (Join-Path $binRoot "llama-server.exe") -Destination $targetEngineDir -Force
+          Get-ChildItem -Path $binRoot -Filter "*.dll" | Copy-Item -Destination $targetEngineDir -Force
+          Get-ChildItem -Path $binRoot -Filter "LICENSE*" | Copy-Item -Destination $targetEngineDir -Force
+
+          Write-Host "Bundled engine files:"
+          Get-ChildItem -Path $targetEngineDir | Format-Table Name, Length
+
+      - name: Install frontend dependencies & verify TypeScript/Vite build
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify extension manifest & bundled resources match
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -Path "desktop\extension\*" -Destination "desktop\src-tauri\resources\extension\" -Force
+          $manifest = Get-Content "desktop\src-tauri\resources\extension\manifest.json" -Raw | ConvertFrom-Json
+          foreach ($k in $manifest.icons.PSObject.Properties) {
+            $p = Join-Path "desktop\src-tauri\resources\extension" $k.Value
+            if (-not (Test-Path $p)) { throw "Missing manifest icon: $p" }
+          }
+          foreach ($k in $manifest.action.default_icon.PSObject.Properties) {
+            $p = Join-Path "desktop\src-tauri\resources\extension" $k.Value
+            if (-not (Test-Path $p)) { throw "Missing action default_icon: $p" }
+          }
+          Write-Host "Verified extension manifest & icons cleanly."
+
+      - name: Run Rust unit tests (workspace containment & backend)
+        shell: pwsh
+        working-directory: desktop\src-tauri
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cargo test 2>&1 | Tee-Object -FilePath ..\..\tauri-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Tauri Windows Desktop Installer (.exe)
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $ErrorActionPreference = 'Continue'
+          npx tauri build --bundles nsis 2>&1 | Tee-Object -FilePath ..\tauri-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Annotate build failure tail
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path "tauri-build.log") {
+            $matches = Select-String -Path "tauri-build.log" -Pattern "^error(\[.*\])?:|FAILED|panicked|fatal error|failures:" -Context 0,10
+            if (-not $matches -or $matches.Count -eq 0) {
+              $snippet = Get-Content "tauri-build.log" | Select-Object -Last 50
+            } else {
+              $snippet = $matches | Select-Object -First 8 | ForEach-Object { @($_.Line) + $_.Context.PostContext }
+            }
+            $msg = ($snippet -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
+            Write-Output "::error title=tauri-build.log::$msg"
+          } else {
+            Write-Output "::error title=tauri-build.log::tauri-build.log was not created"
+          }
+
+      - name: Package NSIS Setup.exe and Standalone Portable.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $distDir = Join-Path $PWD "dist-win"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+
+          $setupExe = Get-ChildItem -Path "desktop\src-tauri\target\release\bundle\nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $setupExe) {
+            throw "NSIS installer *-setup.exe was not generated"
+          }
+          $outSetup = Join-Path $distDir "Luai-Desktop-v1.0.0-x64-Setup.exe"
+          Copy-Item -Path $setupExe.FullName -Destination $outSetup -Force
+
+          $mainExe = Get-ChildItem -Path "desktop\src-tauri\target\release\*.exe" | Where-Object { $_.Name -match "^(luai-desktop|Luai)\.exe$" } | Select-Object -First 1
+          if (-not $mainExe) {
+            $mainExe = Get-ChildItem -Path "desktop\src-tauri\target\release\*.exe" | Where-Object { $_.Name -notmatch "uninstall" } | Select-Object -First 1
+          }
+          if (-not $mainExe) {
+            throw "Release executable not found in desktop/src-tauri/target/release"
+          }
+
+          $portableStage = Join-Path $env:RUNNER_TEMP "luai-portable-stage\Luai"
+          if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
+          $portableEngine = Join-Path $portableStage "engine"
+          $portableExt = Join-Path $portableStage "extension"
+          New-Item -ItemType Directory -Force -Path $portableEngine | Out-Null
+          New-Item -ItemType Directory -Force -Path $portableExt | Out-Null
+
+          Copy-Item -Path $mainExe.FullName -Destination (Join-Path $portableStage "Luai.exe") -Force
+          Copy-Item -Path "desktop\src-tauri\resources\engine\*" -Destination $portableEngine -Force
+          Copy-Item -Path "desktop\src-tauri\resources\extension\*" -Destination $portableExt -Force
+          $readmeLines = @(
+            "Luai Desktop v1.0.0 - Portable Windows x64 Edition",
+            "==================================================",
+            "1. Extract this entire Luai folder anywhere on your PC (e.g. D:\Apps\Luai).",
+            "2. Keep engine\ and extension\ folders next to Luai.exe.",
+            "3. Double-click Luai.exe to launch.",
+            "4. Open Models & Folder to pick a model storage directory, Workspace to grant single-folder AI access, and Experimental to install the Arena Agent browser bridge."
+          )
+          $readmeLines -join "`r`n" | Set-Content -Path (Join-Path $portableStage "README-PORTABLE.txt") -Encoding UTF8
+
+          $outPortable = Join-Path $distDir "Luai-Desktop-v1.0.0-x64-Portable.zip"
+          Compress-Archive -Path $portableStage -DestinationPath $outPortable -CompressionLevel Optimal -Force
+
+          $outExtZip = Join-Path $distDir "Luai-Arena-Extension.zip"
+          Compress-Archive -Path "desktop\extension\*" -DestinationPath $outExtZip -CompressionLevel Optimal -Force
+
+          Get-ChildItem -Path $distDir | Format-Table Name, Length
+
+      - name: Upload Windows deliverables as workflow artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: Luai-Desktop-v1.0.0-Windows-x64
+          path: |
+            dist-win/Luai-Desktop-v1.0.0-x64-Setup.exe
+            dist-win/Luai-Desktop-v1.0.0-x64-Portable.zip
+            dist-win/Luai-Arena-Extension.zip
+          retention-days: 30
+
+      - name: Publish Windows GitHub Prerelease
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $tag = "win-v1.0.0-b$env:GITHUB_RUN_NUMBER-$shortSha"
+          gh release create $tag `
+            dist-win/Luai-Desktop-v1.0.0-x64-Setup.exe `
+            dist-win/Luai-Desktop-v1.0.0-x64-Portable.zip `
+            dist-win/Luai-Arena-Extension.zip `
+            --target "$env:GITHUB_SHA" `
+            --title "Luai Windows Desktop v1.0.0 ($tag)" `
+            --notes "Windows 10/11 x64 Desktop Edition (NSIS Installer + Portable ZIP) built from commit $env:GITHUB_SHA. Includes Vulkan Hybrid llama.cpp engine tuned for NVIDIA GTX 1050 2GB + 16GB DDR4 RAM, user-selectable model install directory, Vision + Thinking GGUF catalog, and Frutiger Aero Prism UI." `
+            --prerelease

@@ -1,0 +1,9 @@
+# Ignored desktop build artifacts & downloaded engine binaries
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/resources/engine/*.exe
+src-tauri/resources/engine/*.dll
+src-tauri/resources/engine/LICENSE*
+*.log
+Luai-Arena-Extension.zip

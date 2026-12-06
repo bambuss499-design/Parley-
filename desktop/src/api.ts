@@ -1,0 +1,209 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type {
+  AppSettings,
+  BridgeCompleteEvent,
+  BridgeStatus,
+  BridgeStreamEvent,
+  ChatDeltaEvent,
+  ChatDoneEvent,
+  ChatMessage,
+  ChatToolEvent,
+  Conversation,
+  CuratedModel,
+  DiskSpaceInfo,
+  DownloadProgressEvent,
+  EngineStatus,
+  HardwareProfile,
+  LocalModelEntry,
+  PersonalityPreset,
+  PromptTurn,
+  SpeechListenResult,
+  WorkspaceEntry,
+} from './types';
+
+export const api = {
+  getCuratedModels: () => invoke<CuratedModel[]>('get_curated_models'),
+  getHardwareProfile: () => invoke<HardwareProfile>('get_hardware_profile'),
+  getDiskInfo: (path: string) => invoke<DiskSpaceInfo>('get_disk_info', { path }),
+  getSettings: () => invoke<AppSettings>('get_settings'),
+  saveSettings: (settings: AppSettings) => invoke<void>('save_settings', { settings }),
+  setModelDirectory: (dir: string) =>
+    invoke<LocalModelEntry[]>('set_model_directory', { dir }),
+  scanLocalModels: () => invoke<LocalModelEntry[]>('scan_local_models'),
+  openModelsFolder: () => invoke<void>('open_models_folder'),
+  deleteLocalModel: (modelPath: string, mmprojPath: string | null) =>
+    invoke<void>('delete_local_model', { modelPath, mmprojPath }),
+  importExternalGguf: (
+    sourceModelPath: string,
+    sourceMmprojPath: string | null,
+    copyIntoModelDir: boolean
+  ) =>
+    invoke<LocalModelEntry>('import_external_gguf', {
+      sourceModelPath,
+      sourceMmprojPath,
+      copyIntoModelDir,
+    }),
+  startModelDownload: (params: {
+    modelId: string;
+    modelUrl: string;
+    modelFilename: string;
+    mmprojUrl: string | null;
+    mmprojFilename: string | null;
+  }) => invoke<void>('start_model_download', params),
+  cancelModelDownload: (modelId: string) =>
+    invoke<void>('cancel_model_download', { modelId }),
+  getEngineStatus: () => invoke<EngineStatus>('get_engine_status'),
+  getEngineLogs: () => invoke<string[]>('get_engine_logs'),
+  loadModel: (params: {
+    modelPath: string;
+    mmprojPath: string | null;
+    modelName: string;
+    supportsThinking: boolean;
+  }) => invoke<EngineStatus>('load_model', params),
+  unloadModel: () => invoke<void>('unload_model'),
+  sendChatStream: (params: {
+    streamId: string;
+    systemPrompt: string;
+    history: PromptTurn[];
+    enableThinking: boolean;
+    temperature: number;
+    topP: number;
+    topK: number;
+    repeatPenalty: number;
+    maxTokens: number;
+  }) => invoke<void>('send_chat_stream', params),
+  cancelChatStream: (streamId: string) =>
+    invoke<void>('cancel_chat_stream', { streamId }),
+  listPersonalities: () => invoke<PersonalityPreset[]>('list_personalities'),
+  savePersonality: (preset: PersonalityPreset) =>
+    invoke<void>('save_personality', { preset }),
+  deletePersonality: (id: string) => invoke<void>('delete_personality', { id }),
+  listConversations: () => invoke<Conversation[]>('list_conversations'),
+  createConversation: (conv: Conversation) =>
+    invoke<void>('create_conversation', { conv }),
+  updateConversationMeta: (params: {
+    id: string;
+    title: string | null;
+    personalityId: string | null;
+    lastPreview: string | null;
+    updatedAt: number;
+  }) => invoke<void>('update_conversation_meta', params),
+  deleteConversation: (id: string) =>
+    invoke<void>('delete_conversation', { id }),
+  listMessages: (conversationId: string) =>
+    invoke<ChatMessage[]>('list_messages', { conversationId }),
+  saveMessage: (message: ChatMessage) =>
+    invoke<void>('save_message', { message }),
+  deleteMessagesFrom: (conversationId: string, createdAtInclusive: number) =>
+    invoke<void>('delete_messages_from', {
+      conversationId,
+      createdAtInclusive,
+    }),
+  exportMarkdownFile: (path: string, content: string) =>
+    invoke<void>('export_markdown_file', { path, content }),
+  readImageAsDataUrl: (path: string) =>
+    invoke<string>('read_image_as_data_url', { path }),
+  listenSpeechOnce: (timeoutSecs = 8) =>
+    invoke<SpeechListenResult>('listen_speech_once', { timeoutSecs }),
+  getWindowsTtsVoices: () => invoke<string[]>('get_windows_tts_voices'),
+
+  // Strictly scoped single-folder workspace commands
+  setWorkspaceDirectory: (dir: string) =>
+    invoke<string>('set_workspace_directory', { dir }),
+  clearWorkspaceDirectory: () => invoke<void>('clear_workspace_directory'),
+  wsListDir: (relPath: string, recursive = false) =>
+    invoke<WorkspaceEntry[]>('ws_list_dir', { relPath, recursive }),
+  wsSearchFiles: (query: string, relPath = '.') =>
+    invoke<string>('ws_search_files', { query, relPath }),
+  wsReadFile: (relPath: string, startLine = 1, limit = 250) =>
+    invoke<string>('ws_read_file', { relPath, startLine, limit }),
+  wsWriteFile: (relPath: string, content: string) =>
+    invoke<string>('ws_write_file', { relPath, content }),
+  wsEditFile: (relPath: string, oldText: string, newText: string) =>
+    invoke<string>('ws_edit_file', { relPath, oldText, newText }),
+  wsCreateDir: (relPath: string) =>
+    invoke<string>('ws_create_dir', { relPath }),
+  wsMoveEntry: (fromPath: string, toPath: string) =>
+    invoke<string>('ws_move_entry', { fromPath, toPath }),
+  wsDeleteEntry: (relPath: string) =>
+    invoke<string>('ws_delete_entry', { relPath }),
+  wsOpenInExplorer: () => invoke<void>('ws_open_in_explorer'),
+
+  // Experimental Arena.ai Agent Mode Bridge
+  getBridgeStatus: () => invoke<BridgeStatus>('get_bridge_status'),
+  sendArenaBridgePrompt: (params: {
+    promptId: string;
+    conversationId: string;
+    text: string;
+    images: string[];
+  }) => invoke<void>('send_arena_bridge_prompt', params),
+  cancelArenaBridgePrompt: (promptId: string) =>
+    invoke<void>('cancel_arena_bridge_prompt', { promptId }),
+  exportArenaExtensionFolder: (targetParentDir: string) =>
+    invoke<string>('export_arena_extension_folder', { targetParentDir }),
+  exportArenaExtensionZip: (destZipPath: string) =>
+    invoke<string>('export_arena_extension_zip', { destZipPath }),
+  openArenaWebsite: () => invoke<void>('open_arena_website'),
+};
+
+export const events = {
+  onEngineStatus: (cb: (status: EngineStatus) => void): Promise<UnlistenFn> =>
+    listen<EngineStatus>('engine-status', (e) => cb(e.payload)),
+  onDownloadProgress: (
+    cb: (ev: DownloadProgressEvent) => void
+  ): Promise<UnlistenFn> =>
+    listen<DownloadProgressEvent>('download-progress', (e) => cb(e.payload)),
+  onChatDelta: (cb: (ev: ChatDeltaEvent) => void): Promise<UnlistenFn> =>
+    listen<ChatDeltaEvent>('chat-delta', (e) => cb(e.payload)),
+  onChatTool: (cb: (ev: ChatToolEvent) => void): Promise<UnlistenFn> =>
+    listen<ChatToolEvent>('chat-tool', (e) => cb(e.payload)),
+  onChatDone: (cb: (ev: ChatDoneEvent) => void): Promise<UnlistenFn> =>
+    listen<ChatDoneEvent>('chat-done', (e) => cb(e.payload)),
+  onWorkspaceChanged: (cb: () => void): Promise<UnlistenFn> =>
+    listen('workspace-changed', () => cb()),
+  onBridgeStatus: (cb: (st: BridgeStatus) => void): Promise<UnlistenFn> =>
+    listen<BridgeStatus>('bridge-status', (e) => cb(e.payload)),
+  onBridgeStream: (cb: (ev: BridgeStreamEvent) => void): Promise<UnlistenFn> =>
+    listen<BridgeStreamEvent>('bridge-stream', (e) => cb(e.payload)),
+  onBridgeComplete: (cb: (ev: BridgeCompleteEvent) => void): Promise<UnlistenFn> =>
+    listen<BridgeCompleteEvent>('bridge-complete', (e) => cb(e.payload)),
+};
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let val = bytes;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val >= 100 ? val.toFixed(0) : val >= 10 ? val.toFixed(1) : val.toFixed(2)} ${units[idx]}`;
+}
+
+export function formatMb(mb: number): string {
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb} MB`;
+}
+
+export function formatEta(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const m = Math.floor(seconds / 60);
+  const s = Math.round(seconds % 60);
+  if (m < 60) return `${m}m ${s}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
+}
+
+export function uid(prefix = 'id'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function isImagePath(path: string): boolean {
+  return /\.(png|jpe?g|webp|gif|bmp)$/i.test(path);
+}

@@ -1,0 +1,871 @@
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::Mutex;
+use tokio::task::AbortHandle;
+
+use crate::hardware::compute_launch_plan;
+use crate::models::{AppSettings, EngineStatus, HardwareProfile, LaunchPlan};
+use crate::web::{execute_web_tool, openai_web_tool_definitions};
+use crate::workspace::{
+    display_clean_path, execute_workspace_tool, openai_tool_definitions, ToolExecutionRecord,
+};
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatDeltaEvent {
+    pub stream_id: String,
+    pub content_delta: String,
+    pub thinking_delta: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatDoneEvent {
+    pub stream_id: String,
+    pub cancelled: bool,
+    pub tokens_per_sec: Option<f32>,
+    pub token_count: Option<u32>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatToolEvent {
+    pub stream_id: String,
+    pub record: ToolExecutionRecord,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptTurn {
+    pub role: String,
+    pub content: String,
+    pub images: Vec<String>,
+}
+
+pub struct EngineManager {
+    child: Mutex<Option<Child>>,
+    status: Mutex<EngineStatus>,
+    logs: Mutex<VecDeque<String>>,
+    active_abort: Mutex<Option<AbortHandle>>,
+}
+
+impl Default for EngineManager {
+    fn default() -> Self {
+        Self {
+            child: Mutex::new(None),
+            status: Mutex::new(EngineStatus {
+                phase: "unloaded".into(),
+                model_path: None,
+                model_name: None,
+                has_vision: false,
+                supports_thinking: false,
+                port: None,
+                backend_label: "Idle".into(),
+                strategy_label: "No model loaded".into(),
+                message: "Choose or download an unrestricted GGUF model to begin".into(),
+            }),
+            logs: Mutex::new(VecDeque::with_capacity(300)),
+            active_abort: Mutex::new(None),
+        }
+    }
+}
+
+pub fn resolve_engine_dir(app: &AppHandle) -> Option<PathBuf> {
+    let exe_name = if cfg!(windows) {
+        "llama-server.exe"
+    } else {
+        "llama-server"
+    };
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("engine"));
+            candidates.push(dir.join("resources").join("engine"));
+            candidates.push(dir.to_path_buf());
+        }
+    }
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("resources").join("engine"));
+        candidates.push(res.join("engine"));
+        candidates.push(res);
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("engine"),
+    );
+
+    candidates.into_iter().find(|dir| dir.join(exe_name).exists())
+}
+
+fn find_free_port(preferred: u16) -> Result<u16, String> {
+    if preferred > 0 {
+        if let Ok(l) = TcpListener::bind(("127.0.0.1", preferred)) {
+            return Ok(l.local_addr().map_err(|e| e.to_string())?.port());
+        }
+    }
+    let l = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    Ok(l.local_addr().map_err(|e| e.to_string())?.port())
+}
+
+impl EngineManager {
+    pub async fn get_status(&self) -> EngineStatus {
+        self.status.lock().await.clone()
+    }
+
+    pub async fn get_logs(&self) -> Vec<String> {
+        self.logs.lock().await.iter().cloned().collect()
+    }
+
+    async fn push_log(&self, line: String) {
+        let mut guard = self.logs.lock().await;
+        if guard.len() >= 280 {
+            guard.pop_front();
+        }
+        guard.push_back(line);
+    }
+
+    async fn set_status(&self, app: &AppHandle, st: EngineStatus) {
+        *self.status.lock().await = st.clone();
+        let _ = app.emit("engine-status", st);
+    }
+
+    pub async fn unload(&self, app: &AppHandle) {
+        self.cancel_stream().await;
+        let mut child_guard = self.child.lock().await;
+        if let Some(mut child) = child_guard.take() {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
+        self.set_status(
+            app,
+            EngineStatus {
+                phase: "unloaded".into(),
+                model_path: None,
+                model_name: None,
+                has_vision: false,
+                supports_thinking: false,
+                port: None,
+                backend_label: "Idle".into(),
+                strategy_label: "Ejected".into(),
+                message: "Model ejected from RAM & VRAM".into(),
+            },
+        )
+        .await;
+    }
+
+    pub async fn shutdown_blocking(&self) {
+        let mut guard = self.child.lock().await;
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
+    }
+
+    pub async fn cancel_stream(&self) {
+        if let Some(handle) = self.active_abort.lock().await.take() {
+            handle.abort();
+        }
+    }
+
+    async fn spawn_server_process(
+        self: &Arc<Self>,
+        engine_dir: &Path,
+        model_path: &Path,
+        mmproj_path: Option<&Path>,
+        port: u16,
+        plan: &LaunchPlan,
+    ) -> Result<Child, String> {
+        let bin = engine_dir.join(if cfg!(windows) {
+            "llama-server.exe"
+        } else {
+            "llama-server"
+        });
+        if !bin.exists() {
+            return Err(format!(
+                "Native llama-server binary not found at {}",
+                bin.display()
+            ));
+        }
+
+        let ngl_arg = match plan.n_gpu_layers {
+            -1 => "auto".to_string(),
+            -2 => "all".to_string(),
+            n => n.to_string(),
+        };
+
+        let mut cmd = Command::new(&bin);
+        cmd.current_dir(engine_dir)
+            .arg("--model")
+            .arg(model_path)
+            .arg("--host")
+            .arg("127.0.0.1")
+            .arg("--port")
+            .arg(port.to_string())
+            .arg("--ctx-size")
+            .arg(plan.ctx_size.to_string())
+            .arg("--threads")
+            .arg(plan.threads.to_string())
+            .arg("--batch-size")
+            .arg(plan.batch_size.to_string())
+            .arg("--ubatch-size")
+            .arg(plan.ubatch_size.to_string())
+            .arg("--n-gpu-layers")
+            .arg(&ngl_arg)
+            .arg("--flash-attn")
+            .arg(&plan.flash_attn)
+            .arg("--jinja")
+            .arg("--reasoning-format")
+            .arg("deepseek")
+            .arg("--no-warmup")
+            .arg("--load-mode")
+            .arg("mmap")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        if !plan.use_kv_offload {
+            cmd.arg("--no-kv-offload");
+        }
+        if plan.use_fit && plan.n_gpu_layers == -1 {
+            cmd.arg("--fit")
+                .arg("on")
+                .arg("--fit-target")
+                .arg(plan.fit_target_mib.to_string())
+                .arg("--fit-ctx")
+                .arg(plan.ctx_size.min(4096).to_string());
+        } else {
+            cmd.arg("--fit").arg("off");
+        }
+
+        if let Some(mm) = mmproj_path {
+            cmd.arg("--mmproj").arg(mm);
+            if !plan.use_mmproj_offload || plan.n_gpu_layers == 0 {
+                cmd.arg("--no-mmproj-offload");
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed launching llama-server: {e}"))?;
+
+        if let Some(stdout) = child.stdout.take() {
+            let mgr = Arc::clone(self);
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stdout).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    mgr.push_log(line).await;
+                }
+            });
+        }
+
+        if let Some(stderr) = child.stderr.take() {
+            let mgr = Arc::clone(self);
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stderr).lines();
+                while let Ok(Some(line)) = reader.next_line().await {
+                    mgr.push_log(line).await;
+                }
+            });
+        }
+
+        Ok(child)
+    }
+
+    async fn wait_until_ready(&self, port: u16) -> Result<(), String> {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let url = format!("http://127.0.0.1:{port}/health");
+
+        for _ in 0..180 {
+            {
+                let mut guard = self.child.lock().await;
+                if let Some(child) = guard.as_mut() {
+                    if let Ok(Some(exit)) = child.try_wait() {
+                        return Err(format!("llama-server exited early ({exit})"));
+                    }
+                } else {
+                    return Err("Engine stopped while starting".into());
+                }
+            }
+            if let Ok(resp) = client.get(&url).send().await {
+                if resp.status().is_success() {
+                    return Ok(());
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+        }
+        Err("Timed out waiting for local model server to warm up".into())
+    }
+
+    pub async fn load_model(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        model_path: PathBuf,
+        mmproj_path: Option<PathBuf>,
+        model_name: String,
+        supports_thinking: bool,
+        hw: &HardwareProfile,
+        settings: &AppSettings,
+    ) -> Result<EngineStatus, String> {
+        if !model_path.exists() {
+            return Err(format!("Model file missing: {}", model_path.display()));
+        }
+
+        self.unload(app).await;
+        self.logs.lock().await.clear();
+
+        let Some(engine_dir) = resolve_engine_dir(app) else {
+            return Err(
+                "Bundled llama-server engine not found. Reinstall Luai Desktop or verify resources/engine/."
+                    .into(),
+            );
+        };
+
+        let model_bytes = std::fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0);
+        let mmproj_bytes = mmproj_path
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p).ok())
+            .map(|m| m.len())
+            .unwrap_or(0);
+
+        let mut plan = compute_launch_plan(model_bytes, mmproj_bytes, hw, settings);
+        let has_vision = mmproj_path.is_some();
+
+        self.set_status(
+            app,
+            EngineStatus {
+                phase: "loading".into(),
+                model_path: Some(model_path.to_string_lossy().to_string()),
+                model_name: Some(model_name.clone()),
+                has_vision,
+                supports_thinking,
+                port: None,
+                backend_label: if plan.n_gpu_layers == 0 {
+                    "AVX2 CPU".into()
+                } else {
+                    "Vulkan Hybrid".into()
+                },
+                strategy_label: plan.strategy_label.clone(),
+                message: format!("Loading {model_name} ({})…", plan.strategy_label),
+            },
+        )
+        .await;
+
+        let port = find_free_port(settings.api_bridge_port)?;
+        let child = self
+            .spawn_server_process(&engine_dir, &model_path, mmproj_path.as_deref(), port, &plan)
+            .await?;
+        *self.child.lock().await = Some(child);
+
+        let mut wait_res = self.wait_until_ready(port).await;
+        let mut fallback_note: Option<String> = None;
+
+        // Self-healing fallback: if GPU/Vulkan offload failed (e.g. VRAM busy), retry safely in CPU AVX2 mode
+        if wait_res.is_err() && plan.n_gpu_layers != 0 {
+            self.push_log("[Luai Tuner] Vulkan GPU allocation failed; falling back to 16 GB DDR4 AVX2 CPU mode".into()).await;
+            {
+                let mut guard = self.child.lock().await;
+                if let Some(mut c) = guard.take() {
+                    let _ = c.kill().await;
+                    let _ = c.wait().await;
+                }
+            }
+            plan.n_gpu_layers = 0;
+            plan.use_kv_offload = false;
+            plan.use_mmproj_offload = false;
+            plan.use_fit = false;
+            plan.strategy_label = format!("Safe CPU Fallback · {} threads · DDR4 RAM", plan.threads);
+            fallback_note = Some("VRAM busy — running safely on CPU + DDR4 RAM".into());
+
+            let retry_child = self
+                .spawn_server_process(&engine_dir, &model_path, mmproj_path.as_deref(), port, &plan)
+                .await?;
+            *self.child.lock().await = Some(retry_child);
+            wait_res = self.wait_until_ready(port).await;
+        }
+
+        if let Err(err) = wait_res {
+            let tail = self
+                .get_logs()
+                .await
+                .into_iter()
+                .rev()
+                .take(8)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" | ");
+            let full_err = if tail.is_empty() {
+                err
+            } else {
+                format!("{err} — {tail}")
+            };
+            let st = EngineStatus {
+                phase: "error".into(),
+                model_path: Some(model_path.to_string_lossy().to_string()),
+                model_name: Some(model_name),
+                has_vision,
+                supports_thinking,
+                port: None,
+                backend_label: "Error".into(),
+                strategy_label: plan.strategy_label,
+                message: full_err.clone(),
+            };
+            self.set_status(app, st).await;
+            return Err(full_err);
+        }
+
+        let ready_status = EngineStatus {
+            phase: "ready".into(),
+            model_path: Some(model_path.to_string_lossy().to_string()),
+            model_name: Some(model_name.clone()),
+            has_vision,
+            supports_thinking,
+            port: Some(port),
+            backend_label: if plan.n_gpu_layers == 0 {
+                "AVX2 CPU".into()
+            } else {
+                "Vulkan Hybrid".into()
+            },
+            strategy_label: plan.strategy_label.clone(),
+            message: fallback_note.unwrap_or_else(|| {
+                format!(
+                    "{model_name} ready · {}{}",
+                    plan.strategy_label,
+                    if has_vision { " · Vision On" } else { "" }
+                )
+            }),
+        };
+        self.set_status(app, ready_status.clone()).await;
+        Ok(ready_status)
+    }
+
+    pub async fn start_chat_stream(
+        self: &Arc<Self>,
+        app: AppHandle,
+        stream_id: String,
+        system_prompt: String,
+        history: Vec<PromptTurn>,
+        enable_thinking: bool,
+        temperature: f32,
+        top_p: f32,
+        top_k: i32,
+        repeat_penalty: f32,
+        max_tokens: u32,
+        workspace_root: Option<PathBuf>,
+        workspace_read_only: bool,
+        internet_enabled: bool,
+    ) -> Result<(), String> {
+        self.cancel_stream().await;
+
+        let status = self.status.lock().await.clone();
+        let Some(port) = status.port else {
+            return Err("No local model is currently loaded".into());
+        };
+        if status.phase != "ready" {
+            return Err("Model is still loading".into());
+        }
+
+        // Assemble capability-aware system prompt
+        let mut full_system = system_prompt.trim().to_string();
+        let mut tool_defs: Vec<Value> = Vec::new();
+
+        if let Some(ref root) = workspace_root {
+            if let Value::Array(arr) = openai_tool_definitions(workspace_read_only) {
+                tool_defs.extend(arr);
+            }
+            let folder_note = format!(
+                "\n\n[Workspace Access — Scoped Strictly to User-Selected Folder]\nYou have {} access ONLY inside this folder: `{}`.\nUse relative paths (`.` for folder root) with list_dir, search_files, read_file{}. You cannot access any other folder on the PC.",
+                if workspace_read_only { "read-only" } else { "full read/write/edit/delete" },
+                display_clean_path(root),
+                if workspace_read_only {
+                    ""
+                } else {
+                    ", write_file, edit_file, create_dir, move_entry, and delete_entry"
+                }
+            );
+            full_system.push_str(&folder_note);
+        }
+
+        if internet_enabled {
+            tool_defs.extend(openai_web_tool_definitions());
+            full_system.push_str(
+                "\n\n[Internet Access Enabled]\nYou may call `web_search` and `fetch_webpage` whenever current facts, documentation, or live links are needed.",
+            );
+        }
+
+        let mut oai_messages: Vec<Value> = Vec::new();
+        if !full_system.trim().is_empty() {
+            oai_messages.push(json!({
+                "role": "system",
+                "content": full_system
+            }));
+        }
+
+        for turn in history {
+            if turn.images.is_empty() {
+                oai_messages.push(json!({
+                    "role": turn.role,
+                    "content": turn.content
+                }));
+            } else {
+                let mut parts: Vec<Value> = Vec::new();
+                for img in turn.images {
+                    parts.push(json!({
+                        "type": "image_url",
+                        "image_url": { "url": img }
+                    }));
+                }
+                let txt = if turn.content.trim().is_empty() {
+                    "Analyze this image carefully."
+                } else {
+                    turn.content.as_str()
+                };
+                parts.push(json!({
+                    "type": "text",
+                    "text": txt
+                }));
+                oai_messages.push(json!({
+                    "role": turn.role,
+                    "content": parts
+                }));
+            }
+        }
+
+        let model_label = status.model_name.unwrap_or_else(|| "luai-local".into());
+        let endpoint = format!("http://127.0.0.1:{port}/v1/chat/completions");
+        let app_clone = app.clone();
+        let sid_clone = stream_id.clone();
+
+        let join = tokio::spawn(async move {
+            let client = reqwest::Client::new();
+            let mut last_tps: Option<f32> = None;
+            let mut last_tokens: Option<u32> = None;
+
+            for round in 0..10 {
+                let mut payload = json!({
+                    "model": model_label,
+                    "messages": oai_messages,
+                    "stream": true,
+                    "temperature": temperature,
+                    "top_p": top_p,
+                    "top_k": top_k,
+                    "repeat_penalty": repeat_penalty,
+                    "max_tokens": max_tokens,
+                    "timings_per_token": true,
+                    "chat_template_kwargs": {
+                        "enable_thinking": enable_thinking
+                    }
+                });
+                if !tool_defs.is_empty() {
+                    payload["tools"] = Value::Array(tool_defs.clone());
+                }
+
+                let resp_res = client.post(&endpoint).json(&payload).send().await;
+                let resp = match resp_res {
+                    Ok(r) if r.status().is_success() => r,
+                    Ok(r) => {
+                        let code = r.status().as_u16();
+                        let body = r.text().await.unwrap_or_default();
+                        let _ = app_clone.emit(
+                            "chat-done",
+                            ChatDoneEvent {
+                                stream_id: sid_clone,
+                                cancelled: false,
+                                tokens_per_sec: last_tps,
+                                token_count: last_tokens,
+                                error: Some(format!("Engine returned HTTP {code}: {body}")),
+                            },
+                        );
+                        return;
+                    }
+                    Err(e) => {
+                        let _ = app_clone.emit(
+                            "chat-done",
+                            ChatDoneEvent {
+                                stream_id: sid_clone,
+                                cancelled: false,
+                                tokens_per_sec: last_tps,
+                                token_count: last_tokens,
+                                error: Some(format!("Failed contacting local server: {e}")),
+                            },
+                        );
+                        return;
+                    }
+                };
+
+                #[derive(Default)]
+                struct AccumToolCall {
+                    id: String,
+                    name: String,
+                    arguments: String,
+                }
+
+                let mut stream = resp.bytes_stream();
+                let mut buffer = String::new();
+                let mut round_content = String::new();
+                let mut round_thinking = String::new();
+                let mut tool_calls: Vec<AccumToolCall> = Vec::new();
+
+                while let Some(chunk_res) = stream.next().await {
+                    let Ok(chunk) = chunk_res else {
+                        break;
+                    };
+                    buffer.push_str(&String::from_utf8_lossy(&chunk));
+
+                    while let Some(nl_pos) = buffer.find('\n') {
+                        let line = buffer[..nl_pos].trim().to_string();
+                        buffer.drain(..=nl_pos);
+
+                        if !line.starts_with("data:") {
+                            continue;
+                        }
+                        let data = line.trim_start_matches("data:").trim();
+                        if data.is_empty() || data == "[DONE]" {
+                            continue;
+                        }
+
+                        if let Ok(v) = serde_json::from_str::<Value>(data) {
+                            if let Some(timings) = v.get("timings") {
+                                if let Some(tps) = timings.get("predicted_per_second").and_then(|x| x.as_f64()) {
+                                    last_tps = Some(tps as f32);
+                                }
+                                if let Some(n) = timings.get("predicted_n").and_then(|x| x.as_u64()) {
+                                    last_tokens = Some(n as u32);
+                                }
+                            }
+
+                            if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                                let delta = choice.get("delta").unwrap_or(&Value::Null);
+                                let content_delta = delta
+                                    .get("content")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let thinking_delta = delta
+                                    .get("reasoning_content")
+                                    .and_then(|x| x.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+
+                                if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
+                                    for tc in tcs {
+                                        let idx = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0) as usize;
+                                        while tool_calls.len() <= idx {
+                                            tool_calls.push(AccumToolCall::default());
+                                        }
+                                        if let Some(id) = tc.get("id").and_then(|s| s.as_str()) {
+                                            if !id.is_empty() {
+                                                tool_calls[idx].id = id.to_string();
+                                            }
+                                        }
+                                        if let Some(func) = tc.get("function") {
+                                            if let Some(n) = func.get("name").and_then(|s| s.as_str()) {
+                                                tool_calls[idx].name.push_str(n);
+                                            }
+                                            if let Some(a) = func.get("arguments").and_then(|s| s.as_str()) {
+                                                tool_calls[idx].arguments.push_str(a);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if !content_delta.is_empty() {
+                                    round_content.push_str(&content_delta);
+                                }
+                                if !thinking_delta.is_empty() {
+                                    round_thinking.push_str(&thinking_delta);
+                                }
+
+                                if !content_delta.is_empty() || !thinking_delta.is_empty() {
+                                    let _ = app_clone.emit(
+                                        "chat-delta",
+                                        ChatDeltaEvent {
+                                            stream_id: sid_clone.clone(),
+                                            content_delta,
+                                            thinking_delta,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Fallback extraction if model emitted raw <tool_call>{...}</tool_call> text
+                if tool_calls.is_empty() && !tool_defs.is_empty() && round_content.contains("<tool_call>") {
+                    let mut scan = round_content.as_str();
+                    let mut idx = 0usize;
+                    while let Some(s) = scan.find("<tool_call>") {
+                        let rest = &scan[s + "<tool_call>".len()..];
+                        let Some(e) = rest.find("</tool_call>") else {
+                            break;
+                        };
+                        let json_blob = rest[..e].trim();
+                        if let Ok(parsed) = serde_json::from_str::<Value>(json_blob) {
+                            if let Some(name) = parsed.get("name").and_then(|v| v.as_str()) {
+                                let args_str = parsed
+                                    .get("arguments")
+                                    .map(|v| if v.is_string() { v.as_str().unwrap_or("{}").to_string() } else { v.to_string() })
+                                    .unwrap_or_else(|| "{}".into());
+                                tool_calls.push(AccumToolCall {
+                                    id: format!("call_{round}_{idx}"),
+                                    name: name.to_string(),
+                                    arguments: args_str,
+                                });
+                                idx += 1;
+                            }
+                        }
+                        scan = &rest[e + "</tool_call>".len()..];
+                    }
+                }
+
+                if tool_calls.is_empty() {
+                    break;
+                }
+
+                // Record assistant tool_calls turn in OpenAI history
+                let mut oai_tcs = Vec::new();
+                for (i, tc) in tool_calls.iter_mut().enumerate() {
+                    if tc.id.is_empty() {
+                        tc.id = format!("call_{round}_{i}");
+                    }
+                    oai_tcs.push(json!({
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {
+                            "name": tc.name,
+                            "arguments": tc.arguments
+                        }
+                    }));
+                }
+
+                oai_messages.push(json!({
+                    "role": "assistant",
+                    "content": if round_content.is_empty() { Value::Null } else { json!(round_content) },
+                    "tool_calls": oai_tcs
+                }));
+
+                // Execute each tool call strictly within scope & feed back results
+                let mut mutated_workspace = false;
+                for tc in &tool_calls {
+                    let args_val: Value =
+                        serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+
+                    let record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
+                        if internet_enabled {
+                            execute_web_tool(&tc.id, &tc.name, &args_val).await
+                        } else {
+                            ToolExecutionRecord {
+                                id: tc.id.clone(),
+                                tool_name: tc.name.clone(),
+                                target_path: String::new(),
+                                summary: "Internet Access is disabled".into(),
+                                ok: false,
+                                output_preview: "Enable Internet Access in Luai to search or fetch live web pages.".into(),
+                            }
+                        }
+                    } else if let Some(ref root) = workspace_root {
+                        let rec = execute_workspace_tool(
+                            root,
+                            workspace_read_only,
+                            &tc.id,
+                            &tc.name,
+                            &args_val,
+                        );
+                        if rec.ok
+                            && matches!(
+                                tc.name.as_str(),
+                                "write_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
+                            )
+                        {
+                            mutated_workspace = true;
+                        }
+                        rec
+                    } else {
+                        ToolExecutionRecord {
+                            id: tc.id.clone(),
+                            tool_name: tc.name.clone(),
+                            target_path: String::new(),
+                            summary: "No workspace folder granted".into(),
+                            ok: false,
+                            output_preview: "Ask the user to pick a folder via 'Grant Folder Access' first.".into(),
+                        }
+                    };
+
+                    let tool_result_text = if record.ok {
+                        record.output_preview.clone()
+                    } else {
+                        format!("ERROR: {}", record.output_preview)
+                    };
+
+                    let _ = app_clone.emit(
+                        "chat-tool",
+                        ChatToolEvent {
+                            stream_id: sid_clone.clone(),
+                            record,
+                        },
+                    );
+
+                    oai_messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": tool_result_text
+                    }));
+                }
+
+                if mutated_workspace {
+                    let _ = app_clone.emit("workspace-changed", true);
+                }
+
+                // Add newline separator before next assistant stream round if prior content appeared
+                if !round_content.trim().is_empty() {
+                    let _ = app_clone.emit(
+                        "chat-delta",
+                        ChatDeltaEvent {
+                            stream_id: sid_clone.clone(),
+                            content_delta: "\n\n".into(),
+                            thinking_delta: String::new(),
+                        },
+                    );
+                }
+            }
+
+            let _ = app_clone.emit(
+                "chat-done",
+                ChatDoneEvent {
+                    stream_id: sid_clone,
+                    cancelled: false,
+                    tokens_per_sec: last_tps,
+                    token_count: last_tokens,
+                    error: None,
+                },
+            );
+        });
+
+        *self.active_abort.lock().await = Some(join.abort_handle());
+        Ok(())
+    }
+}
