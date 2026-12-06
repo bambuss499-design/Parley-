@@ -192,6 +192,24 @@ mod raw_fallback_tests {
 
 pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
+fn dispatch_native_workspace_tool(root: &Path, read_only: bool, snapshots: Option<&Path>, id: &str, tool: &str, args: &Value) -> ToolExecutionRecord {
+    let snapshot_tool = match tool {
+        "write_file" => Some("create_file"),
+        "edit_file" | "create_dir" | "move_entry" | "delete_entry" => Some(tool),
+        _ => None,
+    };
+    if let Some(snapshot_tool) = snapshot_tool {
+        if !read_only {
+            let result = snapshots.ok_or_else(|| "Snapshot storage is unavailable; no changes were made.".to_string())
+                .and_then(|base| crate::command_snapshots::before_mutation(root, base, snapshot_tool, args));
+            if let Err(error) = result {
+                return ToolExecutionRecord { id: id.to_owned(), tool_name: tool.to_owned(), target_path: String::new(), summary: "Workspace change blocked".into(), ok: false, output_preview: error };
+            }
+        }
+    }
+    execute_workspace_tool(root, read_only, id, tool, args)
+}
+
 pub(crate) fn dispatch_commands(
     app: &AppHandle, stream_id: &str, session: &mut crate::command_session::CommandSession,
     commands: &[crate::command_watchdog::Command], root: Option<&Path>, read_only: bool, snapshots: Option<&Path>,
@@ -1124,9 +1142,10 @@ impl EngineManager {
                         }
                     } else if let Some(ref root) = workspace_root {
                         let rec = match current_native_workspace_access(&app_clone, root) {
-                            Ok(current_read_only) => execute_workspace_tool(
+                            Ok(current_read_only) => dispatch_native_workspace_tool(
                                 root,
                                 workspace_read_only || current_read_only,
+                                snapshot_base.as_deref(),
                                 &tc.id,
                                 &tc.name,
                                 &args_val,
