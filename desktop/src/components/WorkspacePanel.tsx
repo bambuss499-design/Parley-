@@ -264,7 +264,7 @@ export function WorkspacePanel({
               <h2 className="text-lg font-bold">Single-Folder PC Access</h2>
               {compact && onCloseDrawer && (
                 <button
-                  onClick={onCloseDrawer}
+                  onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
                   className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -327,7 +327,7 @@ export function WorkspacePanel({
           </div>
           {compact && onCloseDrawer && (
             <button
-              onClick={onCloseDrawer}
+              onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
               className="p-1 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
