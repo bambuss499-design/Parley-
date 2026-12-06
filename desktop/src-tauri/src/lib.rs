@@ -1,9 +1,6 @@
 mod arena_api;
-#[allow(dead_code)]
 mod command_session;
-#[allow(dead_code)]
 mod command_snapshots;
-#[allow(dead_code)]
 mod command_watchdog;
 mod bridge;
 mod db;
