@@ -1,0 +1,134 @@
+//! Incremental syntax recognizer only. It deliberately does not execute commands.
+//! A caller must establish assistant-output provenance and enforce workspace policy.
+use std::collections::BTreeMap;
+
+const MAX_LINE: usize = 16 * 1024;
+const MAX_BODY: usize = 256 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Command {
+    pub name: String,
+    pub args: BTreeMap<String, String>,
+    pub body: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Watchdog {
+    pending: String,
+    fence: Option<(char, usize)>,
+    block: Option<Command>,
+    disabled: bool,
+}
+
+impl Watchdog {
+    /// Feed only new assistant text, never replayed text or user/tool/source content.
+    /// An unterminated command or multiline body is never returned.
+    pub fn feed(&mut self, chunk: &str) -> Vec<Command> {
+        if self.disabled { return Vec::new(); }
+        let mut emitted = Vec::new();
+        for segment in chunk.split_inclusive('\n') {
+            self.pending.push_str(segment);
+            if self.pending.len() > MAX_LINE {
+                self.disabled = true;
+                self.pending.clear();
+                self.block = None;
+                break;
+            }
+            if !segment.ends_with('\n') { continue; }
+            let line = std::mem::take(&mut self.pending);
+            let line = line.trim_end_matches(['\r', '\n']);
+            if let Some(command) = self.block.as_mut() {
+                if line == ">>>" {
+                    emitted.push(self.block.take().expect("block exists"));
+                } else {
+                    let body = command.body.as_mut().expect("body exists");
+                    if body.len() + line.len() + 1 > MAX_BODY {
+                        self.disabled = true;
+                        self.block = None;
+                        break;
+                    }
+                    body.push_str(line);
+                    body.push('\n');
+                }
+                continue;
+            }
+            let trimmed = line.trim_start();
+            // Fences with up to three leading spaces follow Markdown conventions.
+            if line.len() - trimmed.len() <= 3 {
+                if let Some(ch) = trimmed.chars().next().filter(|ch| *ch == '`' || *ch == '~') {
+                    let len = trimmed.chars().take_while(|c| *c == ch).count();
+                    if len >= 3 {
+                        match self.fence {
+                            None => self.fence = Some((ch, len)),
+                            Some((open, count)) if open == ch && len >= count && trimmed[len..].trim().is_empty() => self.fence = None,
+                            _ => {}
+                        }
+                        continue;
+                    }
+                }
+            }
+            if self.fence.is_some() || line != trimmed { continue; }
+            if let Some(mut command) = parse_line(line) {
+                if command.body.is_some() {
+                    command.body = Some(String::new());
+                    self.block = Some(command);
+                } else {
+                    emitted.push(command);
+                }
+            }
+        }
+        emitted
+    }
+}
+
+fn parse_line(line: &str) -> Option<Command> {
+    let mut words = line.split_ascii_whitespace();
+    let name = words.next()?;
+    if !name.starts_with("parley_") || name.len() <= 7 || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_' || b.is_ascii_digit()) { return None; }
+    let mut args = BTreeMap::new();
+    let mut body = None;
+    for word in words {
+        if word == "<<<" {
+            if words.next().is_some() { return None; }
+            body = Some(String::new());
+            break;
+        }
+        let (key, value) = word.split_once('=')?;
+        if key.is_empty() || value.is_empty() || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') || args.insert(key.to_owned(), value.to_owned()).is_some() { return None; }
+    }
+    Some(Command { name: name.to_owned(), args, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_chunks_and_multiline_are_emitted_once() {
+        let text = "parley_write path=a.txt <<<\nhello\nworld\n>>>\n";
+        for split in text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())) {
+            let mut parser = Watchdog::default();
+            let mut found = parser.feed(&text[..split]);
+            found.extend(parser.feed(&text[split..]));
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].args.get("path").unwrap(), "a.txt");
+            assert_eq!(found[0].body.as_deref(), Some("hello\nworld\n"));
+            assert!(parser.feed("").is_empty());
+        }
+    }
+
+    #[test]
+    fn ignores_quoted_fenced_indented_and_unterminated_content() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
+        assert_eq!(parser.feed("\n").len(), 1);
+    }
+
+    #[test]
+    fn rejects_oversized_or_invalid_commands() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("parley_read path=x path=y\n").is_empty());
+        assert!(parser.feed(&"a".repeat(MAX_LINE + 1)).is_empty());
+        assert!(parser.feed("\nparley_read path=x\n").is_empty());
+    }
+}
