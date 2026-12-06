@@ -49,6 +49,7 @@ export function WorkspacePanel({
   const [fileContent, setFileContent] = useState('');
   const [editDraft, setEditDraft] = useState('');
   const [editOriginal, setEditOriginal] = useState('');
+  const [editWorkspace, setEditWorkspace] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileOpenRequest = useRef(0);
@@ -163,6 +164,7 @@ export function WorkspacePanel({
       const original = await api.wsReadEditorFile(selectedFile);
       if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
       setEditOriginal(original);
+      setEditWorkspace(workspace);
       setEditDraft(original);
       setEditing(true);
     } catch (e) {
@@ -173,6 +175,10 @@ export function WorkspacePanel({
   const handleSaveEdit = async () => {
     if (!selectedFile || isReadOnly || !settings.workspaceDir || saving) return;
     const workspace = settings.workspaceDir;
+    if (workspace !== editWorkspace) {
+      onToast('error', 'The workspace changed. Copy your draft and reopen the file before saving.');
+      return;
+    }
     setSaving(true);
     try {
       await api.wsSaveEditorFile(workspace, selectedFile, editOriginal, editDraft);
