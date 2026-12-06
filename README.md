@@ -1,3 +1,13 @@
+# Parley (work in progress)
+
+This branch transitions the existing desktop and Android applications to Parley. The redesign and migration are not complete; see [HANDOFF.md](HANDOFF.md) for the current status and remaining milestones. Do not treat the branch artifacts as a finished release.
+
+The desktop now copies the previous desktop database on first launch into its new app-data directory, using a SQLite online backup. It leaves the old database and model files in place. Back up your data before testing; installed and portable migrations have not been tested on a real Windows machine. Android still uses its original application ID and data locations; changing those safely requires a separately tested export/import path. The Arena API provider, command protocol, ParleyCalls and relay do not exist yet.
+
+The imported application documentation below describes the original app and may not reflect the redesign in progress.
+
+---
+
 # Luai — Private, Unrestricted Local AI (Windows PC & Android)
 
 **Luai** is a 100% offline, private, unrestricted local AI suite built in two native editions:

@@ -21,3 +21,7 @@ No Parley release artifacts, companion app, relay deployment, signing configurat
 ## CI status at latest update
 
 Baseline Windows and Android builds at commit `4ed6503` passed. The Android build at `9ef41da` failed its old theme test; commit `596c3e7` updated that test to check the new palette and its subsequent CI result must be checked. Newer Windows builds are in progress; check their logs and the database migration tests before shipping. No release was published for this branch.
+
+## CI update
+
+The Windows workflow at commit `1c1a0de` passed, including the Rust tests, Tauri installer build and packaging: https://github.com/bambuss499-design/Parley-/actions/runs/47701836024. This verifies the automated build and unit tests, not actual migration or UI on Windows. The Android workflow at `596c3e7` passed the JVM test step including the corrected theme test, and its APK build was still running when last checked: https://github.com/bambuss499-design/Parley-/actions/runs/47701702810. The newer Android build at `1c1a0de` was still running: https://github.com/bambuss499-design/Parley-/actions/runs/47701836053. Check all latest results before making a release.
