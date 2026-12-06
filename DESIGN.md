@@ -25,3 +25,11 @@ Android now has an initial token palette, system theme detection, locally bundle
 The desktop message and composer transition now removes the main message bubbles, adds names and times, limits reading width and uses a round send/stop control. The Android voice overlay now uses a flat disc and a single audio-reactive ring rather than continuous animation. These are partial passes, not a complete screen audit.
 
 The Android chat has a first flat-message pass with names and timestamps, bundled code font and the theme-aware logo; desktop navigation now uses sentence-case group labels, keyboard-selectable chats and the specified sidebar width. Individual components still require visual and accessibility auditing and this does not complete milestone 1.
+
+## Remaining source audit (not a visual sign-off)
+
+- Spacing/layout: desktop settings and model screens still use legacy cards and dense toolbars; Android model and personality sheets need phone-width review. The requested desktop maximum-width three-column layout is only partially implemented.
+- Color/icons: desktop model, personality and workspace components still include hard-coded status colors and personality emoji; Android personality controls also show emoji. Review against the token and no-emoji rules without deleting saved personality data.
+- Copy/type: legacy labels, titles and helper text remain in desktop and Android screens. Check code and message typography on the built apps, including font fallback and contrast.
+- Details/motion: interactive disclosures, focus order, screen readers, reduced motion, streaming and drawer behavior require manual testing in light and dark. No screenshots or real-device audit have been performed.
+- ParleyCalls: no screens exist yet, so no audit can be performed.
