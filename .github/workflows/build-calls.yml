@@ -1,0 +1,41 @@
+name: Build ParleyCalls Android APK
+on:
+  push:
+    branches: [main, 'arena/**']
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build-calls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Install Android SDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-calls-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: ${{ runner.os }}-calls-gradle-
+      - name: Test and build companion
+        run: |
+          chmod +x gradlew
+          ./gradlew :calls:testDebugUnitTest :calls:assembleRelease --no-daemon --console=plain
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ParleyCalls-debug-signed
+          path: calls/build/outputs/apk/release/calls-release.apk
+          if-no-files-found: error
+          retention-days: 30
