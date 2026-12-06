@@ -63,6 +63,20 @@ class LegacyDataMigrationTest {
         old.close()
     }
 
+    @Test fun corruptSourceDoesNotCreateDestination() {
+        val source = context.getDatabasePath("luai_local.db")
+        source.writeText("not a sqlite database")
+        var failed = false
+        try {
+            LegacyDataMigration.migrate(context)
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals("not a sqlite database", source.readText())
+        assertFalse(context.getDatabasePath("parley.db").exists())
+    }
+
     @Test fun freshInstallDoesNotCreateFiles() {
         LegacyDataMigration.migrate(context)
         assertFalse(context.getDatabasePath("parley.db").exists())
