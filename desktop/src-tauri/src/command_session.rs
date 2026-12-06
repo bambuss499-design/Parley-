@@ -74,6 +74,22 @@ impl CommandSession {
 mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
+    #[cfg(unix)]
+    #[test]
+    fn symlink_to_outside_cannot_be_read_by_a_command() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-link-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(base.join("outside"), "secret").unwrap();
+        symlink(base.join("outside"), root.join("link")).unwrap();
+        let command = Watchdog::default().feed("parley_file_read path=link\n").remove(0);
+        let record = CommandSession::default().dispatch(&command, Some(&root), true, None);
+        assert!(!record.ok);
+        assert!(!record.output_preview.contains("secret"));
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn mutation_cannot_escape_workspace() {
         let base = std::env::temp_dir().join(format!("parley-escape-{}", uuid::Uuid::new_v4()));
