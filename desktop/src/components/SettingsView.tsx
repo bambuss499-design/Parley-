@@ -496,7 +496,7 @@ export function SettingsView({
                 <span>Chosen PC Folder</span>
               </div>
               <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                {settings.workspaceDir ?? 'None selected (zero PC file access)'}
+                {settings.workspaceDir ?? 'No workspace folder selected'}
               </div>
             </div>
             <span
@@ -507,9 +507,9 @@ export function SettingsView({
               }}
             >
               {settings.workspaceDir
-                ? settings.workspaceMode === 'read_only'
-                  ? 'Read-Only'
-                  : 'Scoped Full'
+                ? settings.workspaceMode === 'full'
+                  ? 'Scoped Full'
+                  : 'Read-Only'
                 : 'Locked'}
             </span>
           </div>
