@@ -145,3 +145,5 @@ Closing the workspace drawer now also checks for unsaved editor changes. Switchi
 The editor now warns users that replacement may not preserve all filesystem metadata and recommends a separate backup. The textarea has an accessible label.
 Added a regression test that both preview and editor reads reject files over 2 MiB without reading them in full; native execution remains pending.
 The file preview ignores stale asynchronous open results after a later selection or workspace switch; this avoids showing an earlier file under a newer selection.
+
+Latest local verification after the workspace editor changes: TypeScript/Vite build and extension validation pass (Vite retains the large-chunk warning). Rust source has only been grammar-parsed; native compilation, editor behavior on Windows, and full live streaming tests are still outstanding. Last CI check showed the newest visible Windows/Android jobs queued and older revisions canceled; no new success can be claimed. Next: allow a current build to finish, fix any native errors, test editor replacement and command streaming on Windows, and implement reviewed conflict-aware undo rather than restoring blindly.
