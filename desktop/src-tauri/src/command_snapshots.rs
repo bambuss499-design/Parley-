@@ -184,6 +184,19 @@ mod tests {
     }
 
     #[test]
+    fn move_snapshot_rejects_existing_destination() {
+        let base = std::env::temp_dir().join(format!("parley-move-exists-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("source"), "source").unwrap();
+        fs::write(root.join("destination"), "keep").unwrap();
+        assert!(before_mutation(&root, &base.join("snapshots"), "move_entry", &json!({"from_path":"source", "to_path":"destination"})).is_err());
+        assert_eq!(fs::read_to_string(root.join("source")).unwrap(), "source");
+        assert_eq!(fs::read_to_string(root.join("destination")).unwrap(), "keep");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn move_snapshot_records_destination_and_original() {
         let base = std::env::temp_dir().join(format!("parley-move-snapshot-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");

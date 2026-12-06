@@ -239,3 +239,4 @@ Legacy workspace write, edit and move IPC actions now also require snapshot pref
 Manual workspace IPC actions now share one snapshot-storage path resolver, including the manual inspection action.
 Added a snapshot test for move destination metadata and original-file preservation without performing a move. The manifest is preflight-only and cannot establish the later post-state.
 README now documents the shared forty-action response budget as well as the one-successful-mutation limit and capped follow-up rounds.
+Added direct preflight coverage for refusing an existing move destination while leaving both files unchanged.
