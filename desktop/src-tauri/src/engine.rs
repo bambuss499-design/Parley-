@@ -585,7 +585,7 @@ impl EngineManager {
         let key = crate::arena_api::api_key()?;
         let mut session = crate::command_session::CommandSession::default();
         for turn in &history {
-            session.observe_untrusted(&turn.content);
+            if turn.role == "user" { session.observe_user_input(&turn.content); } else { session.observe_untrusted(&turn.content); }
             if !turn.images.is_empty() { session.observe_untrusted_image(); }
         }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
@@ -679,7 +679,7 @@ impl EngineManager {
 
         let mut command_session = crate::command_session::CommandSession::default();
         for turn in &history {
-            command_session.observe_untrusted(&turn.content);
+            if turn.role == "user" { command_session.observe_user_input(&turn.content); } else { command_session.observe_untrusted(&turn.content); }
             if !turn.images.is_empty() { command_session.observe_untrusted_image(); }
         }
         let snapshot_base = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
