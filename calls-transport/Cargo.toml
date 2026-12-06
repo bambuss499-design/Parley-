@@ -1,0 +1,11 @@
+[package]
+name = "parley-calls-transport"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+parley-calls-crypto = { path = "../calls-crypto" }
+tokio = { version = "1", features = ["io-util", "time", "macros", "rt"] }
+tokio-tungstenite = "0.26"
+futures-util = { version = "0.3", features = ["sink"] }

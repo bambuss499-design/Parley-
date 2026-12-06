@@ -19,3 +19,5 @@ third_party/
 
 /calls-crypto/target/
 /calls/src/main/jniLibs/
+
+/calls-transport/target/
