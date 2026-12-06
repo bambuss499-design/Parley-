@@ -188,3 +188,4 @@ Snapshot-inspection buttons share one error-handling path; manual recovery remai
 Snapshot inspection messaging now explicitly states that native tools and manual deletes are not covered, and that a snapshot does not prove an operation succeeded.
 Manual file deletion now requires a pre-change snapshot; recursive folder deletion and native tools are still not snapshotted. The snapshot notice was updated. Undo UI is still absent, and concurrent filesystem changes can race checks.
 Added a binary-file delete snapshot regression test to verify raw original bytes and operation metadata are retained before deletion.
+Documentation now distinguishes manual file deletion (snapshotted) from recursive directory deletion and native tools (not snapshotted).
