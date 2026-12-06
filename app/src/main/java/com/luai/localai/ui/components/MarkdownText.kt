@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.luai.localai.ui.theme.parleyMono
 import com.luai.localai.ui.theme.LocalLuaiPalette
 import kotlinx.coroutines.delay
 
@@ -147,7 +148,7 @@ private fun CodeCard(
                 color = accent,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = parleyMono
             )
             Row(
                 modifier = Modifier
@@ -177,7 +178,7 @@ private fun CodeCard(
         Text(
             text = code,
             color = Color(0xFFE6EDF3),
-            fontFamily = FontFamily.Monospace,
+            fontFamily = parleyMono,
             fontSize = 13.sp,
             lineHeight = 19.sp,
             modifier = Modifier
@@ -286,7 +287,7 @@ private fun parseInlineStyles(
                     val inner = text.substring(i + 1, end)
                     pushStyle(
                         SpanStyle(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = parleyMono,
                             background = codeBg,
                             color = codeColor,
                             fontSize = 14.sp

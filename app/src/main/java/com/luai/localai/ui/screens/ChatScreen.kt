@@ -91,12 +91,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +108,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.luai.localai.R
 import com.luai.localai.model.ChatMessage
 import com.luai.localai.model.EnginePhase
 import com.luai.localai.model.MessageRole
@@ -233,11 +236,10 @@ fun LuaiMainScreen(viewModel: MainViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Parley",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = palette.textPrimary
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ParleyMark(28)
+                            Text(text = "Parley", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+                        }
                         Text(
                             text = "100% Local",
                             color = palette.accentSecondary,
@@ -264,7 +266,7 @@ fun LuaiMainScreen(viewModel: MainViewModel) {
                     ) {
                         Icon(Icons.Rounded.EditNote, contentDescription = null, tint = palette.accentPrimary)
                         Text(
-                            text = "New Local Chat",
+                            text = "New chat",
                             color = palette.textPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.5.sp
@@ -715,7 +717,7 @@ fun LuaiMainScreen(viewModel: MainViewModel) {
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(palette.prideGradient.take(3)))
+                                .background(palette.accentPrimary)
                         ) {
                             Icon(
                                 Icons.Rounded.GraphicEq,
@@ -899,28 +901,18 @@ private fun EmptyChatHero(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Glossy Frutiger Aero × Pride prism emblem
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(palette.prideGradient))
-                .border(2.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("✦", fontSize = 32.sp, color = Color.White)
-        }
+        ParleyMark(72)
 
         Spacer(Modifier.height(14.dp))
 
         Text(
-            text = "Private. Unrestricted. Yours.",
+            text = "Start a conversation",
             style = MaterialTheme.typography.headlineMedium,
             color = palette.textPrimary
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Runs 100% locally with voice, vision & custom personas",
+            text = "Choose a model and send a message.",
             color = palette.textSecondary,
             fontSize = 13.5.sp
         )
@@ -1014,7 +1006,7 @@ private fun EmptyChatHero(
 
         TextButton(onClick = onOpenPersonalities) {
             Text(
-                text = "Customize AI Personality →",
+                text = "Customize personality",
                 color = palette.accentPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
@@ -1024,137 +1016,67 @@ private fun EmptyChatHero(
 }
 
 @Composable
-private fun MessageItem(
-    message: ChatMessage,
-    onSpeak: () -> Unit
-) {
+private fun ParleyMark(size: Int) {
+    val palette = LocalLuaiPalette.current
+    Box(
+        modifier = Modifier.size(size.dp).clip(RoundedCornerShape(percent = 27)).background(palette.accentPrimary),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(if (palette.isDark) Color(0xFF0B1022) else Color.White),
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun MessageItem(message: ChatMessage, onSpeak: () -> Unit) {
     val palette = LocalLuaiPalette.current
     val clipboard = LocalClipboardManager.current
-
-    if (message.role == MessageRole.USER) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 310.dp)
-                    .clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(palette.userBubbleStart, palette.userBubbleEnd)
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
-                    .padding(13.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (message.imagePaths.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        message.imagePaths.forEach { imgPath ->
-                            LocalThumbImage(
-                                path = imgPath,
-                                modifier = Modifier
-                                    .size(92.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                            )
-                        }
-                    }
-                }
-                if (message.content.isNotBlank()) {
-                    Text(
-                        text = message.content,
-                        color = palette.userBubbleText,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+    val context = LocalContext.current
+    val isUser = message.role == MessageRole.USER
+    var showThinking by remember(message.id) { mutableStateOf(false) }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        if (isUser) {
+            Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(palette.codeBackground), contentAlignment = Alignment.Center) {
+                Text("Y", color = palette.textSecondary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+        } else ParleyMark(28)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (isUser) "You" else "Parley", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(message.createdAt)), color = palette.textSecondary, fontSize = 12.sp)
+            }
+            if (message.imagePaths.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    message.imagePaths.forEach { path -> LocalThumbImage(path, Modifier.size(92.dp).clip(RoundedCornerShape(10.dp))) }
                 }
             }
-        }
-    } else {
-        var showThinking by remember { mutableStateOf(false) }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .frutigerGlass(palette, RoundedCornerShape(22.dp))
-                .padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (message.thinking.isNotBlank()) {
+            if (!isUser && message.thinking.isNotBlank()) {
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.accentPrimary.copy(alpha = 0.12f))
-                        .clickable { showThinking = !showThinking }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { showThinking = !showThinking }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = palette.accentPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = if (showThinking) "Hide reasoning" else "Show local reasoning",
-                        color = palette.accentPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Icon(
-                        if (showThinking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = palette.accentPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Icon(if (showThinking) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                    Text("Reasoning", color = palette.textSecondary, fontSize = 12.sp)
                 }
                 AnimatedVisibility(visible = showThinking) {
-                    Text(
-                        text = message.thinking,
-                        color = palette.textSecondary,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.glassSurface.copy(alpha = 0.45f))
-                            .padding(10.dp)
-                    )
+                    Text(message.thinking, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
                 }
             }
-
-            MarkdownText(
-                markdown = message.content,
-                textColor = palette.textPrimary
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onSpeak,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "Read aloud",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { clipboard.setText(AnnotatedString(message.content)) },
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.ContentCopy,
-                        contentDescription = "Copy reply",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
+            if (isUser) {
+                if (message.content.isNotBlank()) Text(message.content, color = palette.textPrimary, style = MaterialTheme.typography.bodyLarge)
+            } else {
+                MarkdownText(markdown = message.content, textColor = palette.textPrimary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onSpeak, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Read aloud", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = { clipboard.setText(AnnotatedString(message.content)) }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy reply", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
@@ -1162,44 +1084,19 @@ private fun MessageItem(
 }
 
 @Composable
-private fun StreamingAssistantBubble(
-    thinking: String,
-    answer: String,
-    isCurrentlyThinking: Boolean
-) {
+private fun StreamingAssistantBubble(thinking: String, answer: String, isCurrentlyThinking: Boolean) {
     val palette = LocalLuaiPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .frutigerGlass(palette, RoundedCornerShape(22.dp), elevated = true, prismBorder = true)
-            .padding(15.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (thinking.isNotBlank()) {
-            Text(
-                text = if (isCurrentlyThinking) "Thinking locally..." else "Local reasoning",
-                color = palette.accentPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = thinking,
-                color = palette.textSecondary,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp
-            )
-        }
-        if (answer.isNotBlank()) {
-            MarkdownText(
-                markdown = "$answer ▌",
-                textColor = palette.textPrimary
-            )
-        } else if (!isCurrentlyThinking) {
-            Text(
-                text = "Generating locally... ▌",
-                color = palette.textSecondary,
-                fontSize = 14.sp
-            )
+    var showThinking by remember { mutableStateOf(false) }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ParleyMark(28)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Parley", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (thinking.isNotBlank()) {
+                Text(if (showThinking) "Hide reasoning" else "Show reasoning", color = palette.textSecondary, fontSize = 12.sp, modifier = Modifier.clickable { showThinking = !showThinking })
+                if (showThinking) Text(thinking, color = palette.textSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+            if (answer.isNotBlank()) MarkdownText(markdown = answer, textColor = palette.textPrimary)
+            else Text(if (isCurrentlyThinking) "Thinking…" else "Generating…", color = palette.textSecondary, fontSize = 14.sp)
         }
     }
 }

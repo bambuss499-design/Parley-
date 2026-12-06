@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.luai.localai.data.UserSettings
 import com.luai.localai.model.ThemeStyle
+import com.luai.localai.ui.theme.parleyMono
 import com.luai.localai.ui.theme.LocalLuaiPalette
 import com.luai.localai.ui.theme.frutigerGlass
 import com.luai.localai.ui.theme.paletteFor
@@ -233,7 +234,7 @@ fun SettingsSheet(
                     Text(
                         text = systemInfo,
                         color = palette.textSecondary,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = parleyMono,
                         fontSize = 11.sp,
                         lineHeight = 15.sp
                     )

@@ -78,6 +78,7 @@ fun paletteFor(style: ThemeStyle, systemDark: Boolean = false): LuaiPalette {
     )
 }
 
+val parleyMono = FontFamily(Font(R.font.geist_mono))
 private val headingFont = FontFamily(Font(R.font.bricolage_grotesque, FontWeight.SemiBold), Font(R.font.bricolage_grotesque, FontWeight.Bold))
 private val uiFont = FontFamily(Font(R.font.geist, FontWeight.Normal), Font(R.font.geist, FontWeight.Medium), Font(R.font.geist, FontWeight.SemiBold))
 
