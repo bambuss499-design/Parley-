@@ -235,3 +235,4 @@ The snapshot copy now also respects the remaining estimated storage budget if a 
 Snapshot capacity tests now include existing saved bytes and verify that the returned remaining allowance accounts for them.
 Added a snapshot entry-count boundary regression test using temporary empty directories; no user snapshots are removed by the application quota check.
 README documents the non-destructive approximate snapshot quota and manual cleanup requirement. Concurrent snapshot operations can still race the capacity check.
+Legacy workspace write, edit and move IPC actions now also require snapshot preflight; moving directories or replacing an existing destination through these actions is blocked until safe recursive recovery exists. These APIs are not currently used by the workspace panel, and require native CI/runtime verification.

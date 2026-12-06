@@ -464,6 +464,7 @@ fn ws_create_file(app: AppHandle, state: State<'_, AppState>, rel_path: String, 
 
 #[tauri::command]
 fn ws_write_file(
+    app: AppHandle,
     state: State<'_, AppState>,
     rel_path: String,
     content: String,
@@ -472,11 +473,14 @@ fn ws_write_file(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
+    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    command_snapshots::before_mutation(&root, &snapshots, "write_file", &serde_json::json!({"path": rel_path}))?;
     write_file_in_workspace(&root, &rel_path, &content)
 }
 
 #[tauri::command]
 fn ws_edit_file(
+    app: AppHandle,
     state: State<'_, AppState>,
     rel_path: String,
     old_text: String,
@@ -486,6 +490,8 @@ fn ws_edit_file(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
+    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    command_snapshots::before_mutation(&root, &snapshots, "edit_file", &serde_json::json!({"path": rel_path}))?;
     edit_file_in_workspace(&root, &rel_path, &old_text, &new_text)
 }
 
@@ -500,6 +506,7 @@ fn ws_create_dir(state: State<'_, AppState>, rel_path: String) -> Result<String,
 
 #[tauri::command]
 fn ws_move_entry(
+    app: AppHandle,
     state: State<'_, AppState>,
     from_path: String,
     to_path: String,
@@ -508,6 +515,8 @@ fn ws_move_entry(
     if ro {
         return Err("Workspace is in Read-Only mode".into());
     }
+    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    command_snapshots::before_mutation(&root, &snapshots, "move_entry", &serde_json::json!({"from_path": from_path, "to_path": to_path}))?;
     move_entry_in_workspace(&root, &from_path, &to_path)
 }
 
