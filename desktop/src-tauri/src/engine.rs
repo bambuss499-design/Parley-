@@ -60,7 +60,12 @@ pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
 }
 
 pub(crate) fn malformed_stream_delta(delta: &Value) -> bool {
-    !delta.is_null() && !delta.is_object()
+    if delta.is_null() { return false; }
+    let Some(fields) = delta.as_object() else { return true; };
+    for name in ["content", "reasoning_content", "role"] {
+        if fields.get(name).map_or(false, |value| !value.is_null() && !value.is_string()) { return true; }
+    }
+    fields.get("tool_calls").map_or(false, |value| !value.is_null() && !value.is_array())
 }
 
 pub(crate) fn unexpected_post_finish_delta(finished: bool, delta: &Value) -> bool {
@@ -103,6 +108,9 @@ mod streaming_tests {
         assert!(!super::malformed_stream_delta(&json!({})));
         assert!(!super::malformed_stream_delta(&Value::Null));
         assert!(super::malformed_stream_delta(&json!("invalid")));
+        assert!(super::malformed_stream_delta(&json!({"content":false})));
+        assert!(super::malformed_stream_delta(&json!({"tool_calls":{}})));
+        assert!(!super::malformed_stream_delta(&json!({"content":"valid", "tool_calls":[]})));
         assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
         assert!(!super::unexpected_post_finish_delta(true, &json!({})));
         assert!(super::unexpected_post_finish_delta(true, &json!({"content":"x"})));

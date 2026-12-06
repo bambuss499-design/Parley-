@@ -283,3 +283,4 @@ The action-completion predicate test now explicitly covers unknown provider fini
 Snapshot-inspection messaging now also reminds users that preflight backups may correspond to failed operations; no automatic restore is offered.
 Both providers now reject non-object, non-null stream deltas before dispatching actions; shared predicate tests cover valid empty and invalid scalar deltas. Malformed-event handling still needs provider integration testing.
 Moved the stream-line helper comment back to the helper after adding shared completion predicates; no behavior changed.
+Stream delta validation now rejects invalid content/reasoning/role types and non-array tool-call payloads instead of silently dropping them; shared predicate tests were extended.
