@@ -56,10 +56,20 @@ export class RelayRoom {
     }
   }
 
+  // A relay session is a pair, not a persistent mailbox. Closing both ends
+  // ensures a reconnect starts a fresh authenticated session rather than
+  // sending readiness into an existing encrypted stream.
+  closeSession(socket, code, reason) {
+    for (const peer of this.ctx.getWebSockets()) {
+      if (peer === socket) continue;
+      try { peer.close(code, reason); } catch { /* already closed */ }
+    }
+    try { socket.close(code, reason); } catch { /* already closed */ }
+  }
   async webSocketClose(socket, code) {
-    try { socket.close(code === 1000 || code === 1001 ? code : 1000, 'Closed'); } catch { /* already closed */ }
+    this.closeSession(socket, code === 1000 || code === 1001 ? code : 1000, 'Peer disconnected');
   }
   async webSocketError(socket) {
-    try { socket.close(1011, 'Connection error'); } catch { /* already closed */ }
+    this.closeSession(socket, 1011, 'Connection error');
   }
 }

@@ -49,3 +49,12 @@ test('readiness is announced only when both peers are present', () => {
   announceReady([peer(), peer()]);
   assert.deepEqual(received, [[...READY], [...READY]]);
 });
+
+test('disconnect closes the other end so reconnect uses a fresh session', async () => {
+  const closed = [];
+  const first = { close: (code, reason) => closed.push(['first', code, reason]) };
+  const second = { close: (code, reason) => closed.push(['second', code, reason]) };
+  const relay = new RelayRoom({ getWebSockets: () => [first, second] });
+  await relay.webSocketClose(first, 1000);
+  assert.deepEqual(closed, [['second', 1000, 'Peer disconnected'], ['first', 1000, 'Peer disconnected']]);
+});
