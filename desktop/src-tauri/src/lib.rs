@@ -442,9 +442,10 @@ fn ws_read_editor_file(state: State<'_, AppState>, rel_path: String) -> Result<S
 }
 
 #[tauri::command]
-fn ws_save_editor_file(state: State<'_, AppState>, rel_path: String, expected: String, content: String) -> Result<String, String> {
+fn ws_save_editor_file(state: State<'_, AppState>, workspace_dir: String, rel_path: String, expected: String, content: String) -> Result<String, String> {
     let (root, ro) = require_workspace_root(&state)?;
     if ro { return Err("Workspace is in Read-Only mode".into()); }
+    if validate_chosen_root(Path::new(&workspace_dir))? != root { return Err("The workspace changed. Reopen the file before saving.".into()); }
     workspace::save_editor_file(&root, &rel_path, &expected, &content)
 }
 

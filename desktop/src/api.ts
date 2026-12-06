@@ -124,8 +124,8 @@ export const api = {
   wsReadFile: (relPath: string, startLine = 1, limit = 250) =>
     invoke<string>('ws_read_file', { relPath, startLine, limit }),
   wsReadEditorFile: (relPath: string) => invoke<string>('ws_read_editor_file', { relPath }),
-  wsSaveEditorFile: (relPath: string, expected: string, content: string) =>
-    invoke<string>('ws_save_editor_file', { relPath, expected, content }),
+  wsSaveEditorFile: (workspaceDir: string, relPath: string, expected: string, content: string) =>
+    invoke<string>('ws_save_editor_file', { workspaceDir, relPath, expected, content }),
   wsWriteFile: (relPath: string, content: string) =>
     invoke<string>('ws_write_file', { relPath, content }),
   wsEditFile: (relPath: string, oldText: string, newText: string) =>

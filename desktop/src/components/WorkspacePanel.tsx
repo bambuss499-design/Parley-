@@ -158,10 +158,10 @@ export function WorkspacePanel({
   };
 
   const handleSaveEdit = async () => {
-    if (!selectedFile || isReadOnly) return;
+    if (!selectedFile || isReadOnly || !settings.workspaceDir) return;
     try {
       const workspace = settings.workspaceDir;
-      await api.wsSaveEditorFile(selectedFile, editOriginal, editDraft);
+      await api.wsSaveEditorFile(workspace, selectedFile, editOriginal, editDraft);
       const reloaded = await api.wsReadFile(selectedFile, 1, 350);
       if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
       setFileContent(reloaded);
