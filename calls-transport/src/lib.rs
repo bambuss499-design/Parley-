@@ -19,10 +19,15 @@ async fn send<S: AsyncRead + AsyncWrite + Unpin>(socket: &mut WebSocketStream<S>
     timeout(IO_TIMEOUT, socket.send(Message::Binary(data.into()))).await.map_err(|_| "Connection timed out")?.map_err(|_| "Connection closed")
 }
 async fn receive<S: AsyncRead + AsyncWrite + Unpin>(socket: &mut WebSocketStream<S>, duration: Duration) -> Result<Vec<u8>> {
-    match timeout(duration, socket.next()).await.map_err(|_| "Connection timed out")? {
-        Some(Ok(Message::Binary(data))) if !data.is_empty() && data.len() <= MAX_FRAME => Ok(data.to_vec()),
-        _ => Err("Invalid or closed connection"),
-    }
+    timeout(duration, async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Binary(data))) if !data.is_empty() && data.len() <= MAX_FRAME => return Ok(data.to_vec()),
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                _ => return Err("Invalid or closed connection"),
+            }
+        }
+    }).await.map_err(|_| "Connection timed out")?
 }
 fn exact<'a>(frame: &'a [u8], tag: u8, length: usize) -> Result<&'a [u8]> {
     if frame.len() != length + 1 || frame[0] != tag { return Err("Unexpected pairing frame"); }
@@ -97,7 +102,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> SecureConnection<S> {
         send(&mut self.socket, frame).await
     }
     pub async fn receive(&mut self) -> Result<Vec<u8>> {
-        let frame = receive(&mut self.socket, IO_TIMEOUT).await?;
+        let frame = receive(&mut self.socket, Duration::from_secs(300)).await?;
         self.session.decrypt(&frame)
     }
     pub async fn close(mut self) { let _ = self.socket.close(None).await; }
