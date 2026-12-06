@@ -295,3 +295,4 @@ Latest local check after the Markdown quote and safety-copy changes: `npm run bu
 Added a focused regression test for the blank-line boundary that ends a lazy Markdown quote; execution remains blocked through its continuation.
 Added Unix regression coverage that snapshot quota inspection rejects a symlinked backup instead of traversing it. CI query after `b9ca68d` showed Windows `14a2701` in progress and newer builds pending; this is not native verification.
 Added a separate Unix regression for symlinked snapshot record directories. Rust grammar parsing still passes, but does not establish native compilation.
+Workspace mutation dispatch now requires all required string arguments rather than silently substituting empty strings; this prevents a malformed native write from erasing a file. Regression coverage checks missing, null and numeric content. Preflight may still leave a prepared snapshot for rejected arguments.

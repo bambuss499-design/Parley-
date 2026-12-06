@@ -702,6 +702,23 @@ pub fn execute_workspace_tool(
         };
     }
 
+    // Never coerce missing or mistyped mutation fields to empty strings. In
+    // particular, a missing content field must not erase an existing file.
+    let required_strings: &[&str] = match tool_name {
+        "write_file" | "create_file" => &["path", "content"],
+        "edit_file" => &["path", "old_text", "new_text"],
+        "create_dir" | "delete_entry" => &["path"],
+        "move_entry" => &["from_path", "to_path"],
+        _ => &[],
+    };
+    if required_strings.iter().any(|key| args.get(*key).and_then(Value::as_str).is_none()) {
+        return ToolExecutionRecord {
+            id: call_id.to_string(), tool_name: tool_name.to_string(), target_path,
+            summary: format!("Blocked invalid arguments for {tool_name}"), ok: false,
+            output_preview: "Required tool arguments are missing or have the wrong type. No changes were made.".into(),
+        };
+    }
+
     let res: Result<String, String> = match tool_name {
         "list_dir" => {
             let p = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
@@ -811,6 +828,19 @@ pub fn execute_workspace_tool(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_write_content_never_erases_a_file() {
+        let root = std::env::temp_dir().join(format!("parley-invalid-write-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "keep").unwrap();
+        for args in [json!({"path":"note"}), json!({"path":"note", "content":null}), json!({"path":"note", "content":42})] {
+            let result = execute_workspace_tool(&root, false, "one", "write_file", &args);
+            assert!(!result.ok);
+            assert_eq!(fs::read_to_string(root.join("note")).unwrap(), "keep");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn unicode_tool_preview_only_marks_real_truncation() {
