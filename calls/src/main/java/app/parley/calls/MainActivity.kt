@@ -1,6 +1,17 @@
 package app.parley.calls
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -98,7 +109,7 @@ private fun CallsApp() {
                     Button(onClick = { page = Page.Pair }) { Text("Pair a computer") }
                 }
                 Page.Chat -> { Text("Chat", style = MaterialTheme.typography.headlineMedium); Text("Pair your computer before opening a chat."); Button(onClick = { page = Page.Pair }) { Text("Pair a computer") } }
-                Page.Call -> { Text("Call", style = MaterialTheme.typography.headlineMedium); Text("Calls are unavailable until encrypted pairing and chat sync are ready."); Button(onClick = { page = Page.Pair }) { Text("Pair a computer") } }
+                Page.Call -> VoiceCheck(onEnd = { page = Page.Settings })
                 Page.Settings -> {
                     Text("Settings", style = MaterialTheme.typography.headlineMedium)
                     Text("Relay fallback", style = MaterialTheme.typography.titleMedium)
@@ -113,11 +124,49 @@ private fun CallsApp() {
                         } else notice = "Enter an HTTPS URL without credentials, query or fragment."
                     }) { Text("Save") }
                     if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Voice", style = MaterialTheme.typography.titleMedium)
+                    Text("Test speech on this device. This does not start a call or send a transcript.")
+                    OutlinedButton(onClick = { page = Page.Call }) { Text("Check voice") }
                     Text("Paired computer", style = MaterialTheme.typography.titleMedium)
                     Text("Not paired")
                     OutlinedButton(onClick = {}, enabled = false) { Text("Unpair") }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceCheck(onEnd: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var caption by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Tap the microphone to check speech recognition.") }
+    var voice by remember { mutableStateOf<VoiceSession?>(null) }
+    DisposableEffect(context) {
+        val session = VoiceSession(context, { text, _ -> caption = text }, { text -> status = text })
+        voice = session
+        onDispose { session.close(); voice = null }
+    }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice?.listen() else status = "Microphone permission is needed to recognize speech."
+    }
+    Text("Voice check", style = MaterialTheme.typography.headlineMedium)
+    Text("Local test only. No call or chat is connected.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(112.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .clickable {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
+                else microphone.launch(Manifest.permission.RECORD_AUDIO)
+            }.semantics { contentDescription = "Start listening or interrupt speech" }, contentAlignment = Alignment.Center) {
+            Text("Speak", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if (caption.isBlank()) "Your live caption appears here." else caption, style = MaterialTheme.typography.bodyLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { voice?.mute() }) { Text("Mute") }
+        OutlinedButton(onClick = { voice?.speak(caption) }, enabled = caption.isNotBlank()) { Text("Read caption") }
+        Button(onClick = onEnd) { Text("End") }
     }
 }

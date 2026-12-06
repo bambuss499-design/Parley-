@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
+import android.os.Handler
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -19,6 +20,11 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var closed = false
+    private val main = Handler(Looper.getMainLooper())
+    private fun status(message: String) {
+        if (Looper.myLooper() == Looper.getMainLooper()) onStatus(message)
+        else main.post { if (!closed) onStatus(message) }
+    }
 
     init {
         tts = TextToSpeech(app) { status ->
@@ -27,8 +33,8 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
                 val local = engine?.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == Locale.getDefault().language }
                 if (local != null) engine?.voice = local else engine?.language = Locale.getDefault()
                 ttsReady = engine != null
-                onStatus(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
-            } else if (!closed) onStatus("Text to speech is unavailable. Check your device voice settings.")
+                status(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
+            } else if (!closed) status("Text to speech is unavailable. Check your device voice settings.")
         }
     }
 
@@ -38,15 +44,15 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
         tts?.stop() // Explicit barge-in cancels queued speech.
         recognizer?.destroy()
         recognizer = null
-        if (!SpeechRecognizer.isRecognitionAvailable(app)) { onStatus("Speech recognition is unavailable on this device."); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) { status("Speech recognition is unavailable on this device."); return }
         val offline = SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
         val listener = object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { onStatus(if (offline) "Listening on device" else "Listening; recognition may use the network") }
+            override fun onReadyForSpeech(params: Bundle?) { status(if (offline) "Listening on device" else "Listening; recognition may use the network") }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { onStatus("Processing speech") }
-            override fun onError(error: Int) { onStatus("Speech recognition stopped. Check microphone permission or try again.") }
+            override fun onEndOfSpeech() { status("Processing speech") }
+            override fun onError(error: Int) { status("Speech recognition stopped. Check microphone permission or try again.") }
             override fun onResults(results: Bundle?) { onCaption(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty(), true) }
             override fun onPartialResults(results: Bundle?) { onCaption(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty(), false) }
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -59,17 +65,17 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             })
-        } catch (_: Exception) { recognizer?.destroy(); recognizer = null; onStatus("Could not start recognition. Check microphone permission and retry.") }
+        } catch (_: Exception) { recognizer?.destroy(); recognizer = null; status("Could not start recognition. Check microphone permission and retry.") }
     }
 
     fun speak(text: String) {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (!ttsReady || closed) { onStatus("Text to speech is not ready."); return }
+        if (!ttsReady || closed) { status("Text to speech is not ready."); return }
         recognizer?.cancel()
         tts?.stop()
         sentenceChunks(text).forEach { sentence -> tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) }
     }
-    fun mute() { recognizer?.cancel(); tts?.stop(); onStatus("Muted") }
+    fun mute() { recognizer?.cancel(); tts?.stop(); status("Muted") }
     fun close() { closed = true; recognizer?.destroy(); recognizer = null; tts?.stop(); tts?.shutdown(); tts = null }
 }
 
