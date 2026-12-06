@@ -310,6 +310,14 @@ async fn unload_model(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
 }
 
 #[tauri::command]
+async fn send_arena_api_stream(
+    app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
+    system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
+) -> Result<(), String> {
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens).await
+}
+
+#[tauri::command]
 async fn send_chat_stream(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -751,6 +759,7 @@ pub fn run() {
             load_model,
             unload_model,
             send_chat_stream,
+            send_arena_api_stream,
             cancel_chat_stream,
             set_workspace_directory,
             clear_workspace_directory,

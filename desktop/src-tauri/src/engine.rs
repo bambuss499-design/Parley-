@@ -489,6 +489,41 @@ impl EngineManager {
         Ok(ready_status)
     }
 
+    pub async fn start_arena_api_stream(
+        self: &Arc<Self>, app: AppHandle, stream_id: String, model: String,
+        system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
+    ) -> Result<(), String> {
+        let model = model.trim().to_owned();
+        if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
+            return Err("Choose an Arena model in settings.".into());
+        }
+        let key = crate::arena_api::api_key()?;
+        let mut messages = Vec::new();
+        if !system_prompt.trim().is_empty() { messages.push(json!({"role":"system", "content": system_prompt})); }
+        for turn in history {
+            if turn.role != "user" && turn.role != "assistant" { return Err("Invalid chat role.".into()); }
+            if turn.images.is_empty() {
+                messages.push(json!({"role": turn.role, "content": turn.content}));
+            } else {
+                let mut parts = vec![json!({"type":"text", "text":turn.content})];
+                for image in turn.images {
+                    if !image.starts_with("data:image/") || image.len() > 20_000_000 {
+                        return Err("Use a supported local image smaller than 20 MB.".into());
+                    }
+                    parts.push(json!({"type":"image_url", "image_url":{"url":image}}));
+                }
+                messages.push(json!({"role":turn.role, "content":parts}));
+            }
+        }
+        self.cancel_stream().await;
+        let join = tokio::spawn(async move {
+            let result = crate::arena_api::stream_chat(app.clone(), &stream_id, key, model, messages, max_tokens).await;
+            let _ = app.emit("chat-done", ChatDoneEvent { stream_id, cancelled: false, tokens_per_sec: None, token_count: None, error: result.err() });
+        });
+        *self.active_abort.lock().await = Some(join.abort_handle());
+        Ok(())
+    }
+
     pub async fn start_chat_stream(
         self: &Arc<Self>,
         app: AppHandle,
