@@ -831,6 +831,15 @@ mod tests {
     }
 
     #[test]
+    fn workspace_readers_reject_directories() {
+        let root = std::env::temp_dir().join(format!("parley-read-dir-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(root.join("sub")).unwrap();
+        assert!(read_editor_file(&root, "sub").is_err());
+        assert!(read_file_slice(&root, "sub", 1, 10).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn workspace_reads_and_editor_reject_oversized_files() {
         let root = std::env::temp_dir().join(format!("parley-read-limit-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();

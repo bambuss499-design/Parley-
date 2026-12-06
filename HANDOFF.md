@@ -162,3 +162,4 @@ The top-level workspace panel now remains mounted while another view is active, 
 Editor drafts retain the workspace in which they were opened; a changed grant now blocks saving and tells the user to copy the draft before reopening, even when the new workspace contains an identically named file.
 CI concurrency now leaves an in-progress build running and replaces only superseded pending builds. This allows a native result while work continues; the completed revision still must be compared with current HEAD.
 Preview, editor and search reads now reject non-regular files before opening them, avoiding straightforward blocking on special files; concurrent replacement races remain possible.
+Added a portable regression test that preview and editor reads reject directories. Platform-specific special-file and race testing remains outstanding.
