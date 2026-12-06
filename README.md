@@ -12,6 +12,8 @@ Text commands are off by default. In Settings, enable **Text commands** and choo
 
 The text-command switch does not disable the existing local model's native tool calls. Configure workspace permissions separately.
 
+Workspace browsing and search are bounded and may omit results. The manual editor accepts UTF-8 files up to 2 MiB, checks for changes before saving, and stores a pre-save snapshot, but it has no undo interface. Saving replaces the file and may not preserve all filesystem metadata. Keep an independent backup and avoid simultaneous external edits. Native tools are a separate path and have not yet received the same snapshot protections.
+
 ### Experimental browser bridge
 
 Parley Bridge uses your signed-in Arena tab in Agent Mode. It types prompts into that tab and streams the response into Parley. The bridge is experimental and requires an open, signed-in tab; it is not an API connection. Export the extension from the Experimental screen, enable developer mode in your browser's extensions page, choose **Load unpacked**, and select the extracted folder. The Manifest V3 extension targets Chrome-compatible browsers including Edge, Brave and Opera. Keep the tab in Agent Mode. The desktop bridge listens on `127.0.0.1:47821`.
