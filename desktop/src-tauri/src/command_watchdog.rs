@@ -512,6 +512,15 @@ mod mapping_tests {
     }
 
     #[test]
+    fn command_mapping_requires_expected_fields_and_body() {
+        let mut parser = Watchdog::default();
+        for line in ["parley_file_create path=x\n", "parley_file_edit path=x <<<\nnew\n>>>\n", "parley_file_list path=. recursive=maybe\n", "parley_file_read path=x limit=-1\n", "parley_file_search path=.\n", "parley_file_move from_path=x\n", "parley_file_delete path=x <<<\nbody\n>>>\n"] {
+            let command = parser.feed(line).remove(0);
+            assert!(workspace_call(&command).is_err(), "{line}");
+        }
+    }
+
+    #[test]
     fn maps_workspace_commands_and_rejects_extra_arguments() {
         let mut parser = Watchdog::default();
         let commands = parser.feed("parley_file_create path=\"hello world.txt\" <<<\nhello\n>>>\nparley_file_list path=. recursive=true\n");
