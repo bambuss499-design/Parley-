@@ -128,19 +128,10 @@ export function App() {
     []
   );
 
-  // Sync theme, acrylic blur, and bokeh glow to CSS root variables
+  // System follows changes to the operating system preference in CSS.
   useEffect(() => {
-    if (!settings) return;
-    document.documentElement.setAttribute('data-theme', settings.themeId);
-    document.documentElement.style.setProperty(
-      '--glass-blur',
-      `${settings.glassBlur}px`
-    );
-    document.documentElement.style.setProperty(
-      '--bokeh-opacity',
-      String(settings.bokehIntensity)
-    );
-  }, [settings]);
+    document.documentElement.setAttribute('data-theme', settings?.themeId ?? 'system');
+  }, [settings?.themeId]);
 
   // Initial bootstrap load
   useEffect(() => {
@@ -898,22 +889,6 @@ export function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col aero-canvas relative overflow-hidden">
-      {/* Drifting Frutiger Aero Prism Bokeh Orbs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div
-          className="aero-orb absolute -top-28 -left-20 w-[440px] h-[440px] rounded-full blur-3xl"
-          style={{ background: 'var(--orb-1)' }}
-        />
-        <div
-          className="aero-orb absolute top-1/4 -right-24 w-[480px] h-[480px] rounded-full blur-3xl [animation-delay:-6s]"
-          style={{ background: 'var(--orb-2)' }}
-        />
-        <div
-          className="aero-orb absolute -bottom-32 left-1/3 w-[520px] h-[520px] rounded-full blur-3xl [animation-delay:-12s]"
-          style={{ background: 'var(--orb-3)' }}
-        />
-      </div>
-
       {/* Custom Frameless Title Bar */}
       <TitleBar
         sidebarOpen={sidebarOpen}
@@ -923,7 +898,7 @@ export function App() {
         workspaceDir={settings?.workspaceDir ?? null}
         internetEnabled={settings?.internetEnabled ?? true}
         bridgeStatus={bridgeStatus}
-        themeId={settings?.themeId ?? 'midnight-prism'}
+        themeId={settings?.themeId ?? 'system'}
         onCycleTheme={handleCycleTheme}
         onNavigate={setActiveTab}
       />

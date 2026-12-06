@@ -160,13 +160,13 @@ impl Database {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| fallback_model_dir.to_string());
 
-        let stored_theme = self
-            .get_kv(&conn, "theme_id")
-            .unwrap_or_else(|| "midnight-prism".into());
-        let theme_id = if stored_theme == "aero_prism" {
-            "midnight-prism".into()
-        } else {
-            stored_theme
+        // Map legacy values without modifying settings until the user saves.
+        let stored_theme = self.get_kv(&conn, "theme_id").unwrap_or_else(|| "system".into());
+        let theme_id = match stored_theme.as_str() {
+            "light" | "dark" | "system" => stored_theme.clone(),
+            "aqua-sky" | "aero_prism" => "light".into(),
+            "midnight-prism" | "emerald-aurora" | "amber-sunset" => "dark".into(),
+            _ => "system".into(),
         };
 
         Ok(AppSettings {

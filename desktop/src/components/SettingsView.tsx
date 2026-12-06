@@ -493,7 +493,7 @@ export function SettingsView({
         >
           <h2 className="text-sm font-bold flex items-center gap-2">
             <Palette className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-            <span>Frutiger Aero Glass & Theme</span>
+            <span>Appearance</span>
           </h2>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -531,32 +531,7 @@ export function SettingsView({
             })}
           </div>
 
-          <div className="grid grid-cols-2 gap-4 text-xs pt-1">
-            <label className="space-y-1">
-              <span>Acrylic Glass Blur ({settings.glassBlur}px)</span>
-              <input
-                type="range"
-                min={0}
-                max={28}
-                step={2}
-                value={settings.glassBlur}
-                onChange={(e) => patch({ glassBlur: Number(e.target.value) })}
-                className="w-full accent-cyan-400"
-              />
-            </label>
-            <label className="space-y-1">
-              <span>Bokeh Glow ({Math.round(settings.bokehIntensity * 100)}%)</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.bokehIntensity}
-                onChange={(e) => patch({ bokehIntensity: Number(e.target.value) })}
-                className="w-full accent-cyan-400"
-              />
-            </label>
-          </div>
+
         </section>
 
         <section

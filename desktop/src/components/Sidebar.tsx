@@ -141,7 +141,7 @@ export function Sidebar({
 
   return (
     <aside
-      className="w-[280px] shrink-0 h-full flex flex-col border-r z-20"
+      className="w-[272px] shrink-0 h-full flex flex-col border-r z-20"
       style={{
         borderColor: 'var(--glass-border)',
         background: 'var(--glass-bg)',
@@ -174,7 +174,7 @@ export function Sidebar({
             ) : (
               <>
                 <Plus className="w-4 h-4 stroke-[2.4]" />
-                <span>New Private Chat</span>
+                <span>New chat</span>
               </>
             )}
           </button>

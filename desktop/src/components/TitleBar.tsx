@@ -11,7 +11,6 @@ import {
   Minus,
   Palette,
   PanelLeft,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type {
@@ -109,24 +108,11 @@ export function TitleBar({
         </button>
 
         <div className="flex items-center gap-2 pointer-events-none">
-          <div className="w-6 h-6 rounded-lg flex items-center justify-center aero-gloss shadow-md"
-            style={{ background: 'var(--accent-gradient)' }}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-slate-950" />
-          </div>
-          <span className="font-bold tracking-tight text-sm" style={{ color: 'var(--text-primary)' }}>
-            Luai
-          </span>
-          <span
-            className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md border"
-            style={{
-              borderColor: 'var(--glass-border)',
-              color: 'var(--accent-primary)',
-              background: 'var(--glass-bg-soft)',
-            }}
-          >
-            PC Studio
-          </span>
+          <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true">
+            <rect width="22" height="22" rx="6" fill="var(--accent-primary)" />
+            <path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)" />
+          </svg>
+          <span className="parley-wordmark" style={{ color: 'var(--text-primary)' }}>Parley</span>
         </div>
       </div>
 

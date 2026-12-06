@@ -1,0 +1,35 @@
+/* Transitional aliases let existing feature screens use the new palette. */
+:root, :root[data-theme="light"], :root[data-theme="system"] {
+  color-scheme: light;
+  --bg: #F1F3F7; --surface: #FFFFFF; --sunk: #E7EBF2; --line: #D6DCE7; --line-soft: #E4E8F0;
+  --fg: #141A26; --fg-2: #434E66; --fg-3: #65718A; --accent: #3347D9; --on-accent: #FFFFFF;
+  --accent-soft: #E3E7FC; --accent-line: #B7C0F3; --ok: #17794F; --bad: #B02A2A;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E121A; --surface: #141924; --sunk: #1B2131; --line: #283044; --line-soft: #1F2638;
+  --fg: #E8ECF5; --fg-2: #B0BAD0; --fg-3: #8893AB; --accent: #8392FF; --on-accent: #0B1022;
+  --accent-soft: #222A55; --accent-line: #3A4690; --ok: #4CC38A; --bad: #F0707A;
+}
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] {
+  color-scheme: dark;
+  --bg: #0E121A; --surface: #141924; --sunk: #1B2131; --line: #283044; --line-soft: #1F2638;
+  --fg: #E8ECF5; --fg-2: #B0BAD0; --fg-3: #8893AB; --accent: #8392FF; --on-accent: #0B1022;
+  --accent-soft: #222A55; --accent-line: #3A4690; --ok: #4CC38A; --bad: #F0707A;
+} }
+:root {
+  font-family: Geist, sans-serif; font-size: 14px;
+  --bg-base: var(--bg); --bg-gradient: var(--bg); --glass-bg: var(--surface); --glass-bg-elevated: var(--surface);
+  --glass-bg-soft: var(--sunk); --glass-border: var(--line); --glass-border-strong: var(--accent-line); --glass-specular: transparent;
+  --text-primary: var(--fg); --text-secondary: var(--fg-2); --text-muted: var(--fg-3);
+  --accent-primary: var(--accent); --accent-secondary: var(--accent); --accent-gradient: var(--accent); --user-bubble: var(--surface);
+  --code-bg: var(--sunk); --shadow-glass: none; --glass-blur: 0px;
+}
+h1, h2, h3, .parley-wordmark { font-family: 'Bricolage Grotesque Variable', sans-serif; font-weight: 700; }
+code, pre { font-family: 'Geist Mono', monospace; }
+.aero-glass, .aero-glass-elevated { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+.aero-gloss::before { display: none; }
+.aero-btn-primary, [data-theme="light"] .aero-btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.aero-btn-primary:hover:not(:disabled), .aero-btn-primary:active:not(:disabled) { transform: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

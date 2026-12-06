@@ -6,49 +6,12 @@ export type NavTab =
   | 'experimental'
   | 'settings';
 
-export type ThemeId =
-  | 'midnight-prism'
-  | 'aqua-sky'
-  | 'emerald-aurora'
-  | 'amber-sunset';
-
-export interface AeroThemeMeta {
-  id: ThemeId;
-  name: string;
-  subtitle: string;
-  isLight: boolean;
-  swatches: [string, string, string];
-}
-
+export type ThemeId = 'light' | 'dark' | 'system';
+export interface AeroThemeMeta { id: ThemeId; name: string; subtitle: string; isLight: boolean; swatches: [string, string, string]; }
 export const AERO_THEMES: AeroThemeMeta[] = [
-  {
-    id: 'midnight-prism',
-    name: 'Midnight Prism',
-    subtitle: 'Obsidian glass · Cyan & Mint glow',
-    isLight: false,
-    swatches: ['#080D1B', '#00D4FF', '#00E5B0'],
-  },
-  {
-    id: 'aqua-sky',
-    name: 'Aqua Sky Aero',
-    subtitle: 'Daylight frosted glass · Pure Frutiger Aero',
-    isLight: true,
-    swatches: ['#E7F4FF', '#0078E7', '#00BFA6'],
-  },
-  {
-    id: 'emerald-aurora',
-    name: 'Emerald Aurora',
-    subtitle: 'Deep pine glass · Bioluminescent teal',
-    isLight: false,
-    swatches: ['#061311', '#14E6B8', '#8BF5A5'],
-  },
-  {
-    id: 'amber-sunset',
-    name: 'Amber Prism',
-    subtitle: 'Nocturnal plum · Solar gold & coral',
-    isLight: false,
-    swatches: ['#130A18', '#FFB347', '#FF5D9E'],
-  },
+  { id: 'light', name: 'Light', subtitle: 'Use the light theme', isLight: true, swatches: ['#F1F3F7', '#FFFFFF', '#3347D9'] },
+  { id: 'dark', name: 'Dark', subtitle: 'Use the dark theme', isLight: false, swatches: ['#0E121A', '#141924', '#8392FF'] },
+  { id: 'system', name: 'System', subtitle: 'Follow your device setting', isLight: true, swatches: ['#F1F3F7', '#141924', '#3347D9'] },
 ];
 
 export interface CuratedModel {
