@@ -151,3 +151,4 @@ The text editor now refuses NUL-containing save content as well as binary/NUL-co
 Workspace search now bounds actual per-file reads even if a file grows after directory metadata was collected; files above 512 KiB are skipped as before.
 Directory enumeration now considers at most 5,000 entries per directory before sorting and returning at most 500 total. Very large directories can therefore yield a partial listing; a paginated UI would be needed for complete browsing.
 File-search and model-facing directory results now explicitly warn that bounded traversal can be incomplete, rather than implying no match proves absence. The workspace browser itself still needs visible pagination/limits.
+Bounded-search and directory warnings are placed first so truncated private command results retain them; the wording no longer assumes a misleading exact depth count.

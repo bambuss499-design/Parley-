@@ -523,11 +523,11 @@ pub fn search_in_workspace(
         }
     }
 
-    let note = "Search is limited to the first 500 entries, 5 directory levels and files up to 512 KiB; results may be incomplete.";
+    let note = "Search is depth-limited, scans at most 500 entries and skips files above 512 KiB; results may be incomplete.";
     if hits.is_empty() {
         Ok(format!("No matches found for '{q}'. {note}"))
     } else {
-        Ok(format!("{}\n{note}", hits.join("\n")))
+        Ok(format!("{note}\n{}", hits.join("\n")))
     }
 }
 
@@ -714,7 +714,7 @@ pub fn execute_workspace_tool(
                         .collect::<Vec<_>>()
                         .join("\n")
                 };
-                format!("{listing}\nListing is bounded and may be incomplete.")
+                format!("Listing is bounded and may be incomplete.\n{listing}")
             })
         }
         "search_files" => {
