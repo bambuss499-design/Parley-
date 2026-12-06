@@ -182,3 +182,4 @@ Latest local verification: desktop frontend production build and bridge-resource
 Settings now describes the absent workspace grant without claiming all PC file access is impossible, and shows unrecognized access modes as read-only to match backend enforcement.
 Added an IPC action to open the existing app-data snapshot folder without creating it if no snapshots exist. No restore logic is exposed yet; snapshots may represent failed or incomplete operations and cannot safely be applied automatically.
 The workspace panel can now open the saved snapshot directory for manual inspection and warns that some snapshots may correspond to failed operations. This is not an undo feature; users must compare and back up current files before any manual recovery.
+Snapshot inspection remains available even after a workspace grant is revoked; the button opens only an existing app-data folder and does not restore anything automatically.

@@ -298,6 +298,14 @@ export function WorkspacePanel({
             <span>Grant Access to 1 Folder…</span>
           </button>
 
+          <button
+            onClick={() => void api.wsOpenSnapshots().then(() => onToast('info', 'Snapshots may include unsuccessful operations. Inspect the manifest and back up current files before restoring anything.')).catch((e) => onToast('error', String(e)))}
+            className="w-full py-2 px-4 rounded-xl text-xs border cursor-pointer"
+            style={{ borderColor: 'var(--glass-border)' }}
+          >
+            Open snapshots
+          </button>
+
           <div
             className="text-[11px] flex items-center justify-center gap-1.5 pt-1"
             style={{ color: 'var(--text-muted)' }}
