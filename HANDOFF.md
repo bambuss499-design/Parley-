@@ -127,3 +127,4 @@ User input beginning with an ASCII double quote is now treated as a recognizable
 Correction: the preceding note was committed after the edit script failed; this commit applies the ASCII quotation guard.
 The quotation guard test now includes an ASCII double-quoted user passage.
 Workspace grant handling now treats any mode other than explicit `full` as read-only, including native tools and manual workspace actions. This is independent of the text-command switch and avoids accidental writes for malformed persisted modes.
+Started the next workspace-safety job: added complete, bounded UTF-8 editor reads and compare-before-save helpers. They are not wired to the UI yet. This comparison is not an atomic transaction against other processes and the existing editor still needs its corrupting line-numbered preview save replaced before use.

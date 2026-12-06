@@ -315,6 +315,29 @@ pub fn read_file_slice(
     Ok(out)
 }
 
+/// Read a complete UTF-8 text file for the manual editor, without lossy conversion.
+pub fn read_editor_file(root: &Path, rel_path: &str) -> Result<String, String> {
+    use std::io::Read;
+    let root = validate_chosen_root(root)?;
+    let (target, clean) = resolve_in_workspace(&root, rel_path, false)?;
+    let file = fs::File::open(&target).map_err(|e| format!("Could not open '{clean}': {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(2 * 1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|e| format!("Could not read '{clean}': {e}"))?;
+    if bytes.len() > 2 * 1024 * 1024 { return Err("File is too large for the editor (2 MB limit).".into()); }
+    if bytes.contains(&0) { return Err("Binary files cannot be edited as text.".into()); }
+    String::from_utf8(bytes).map_err(|_| "This file is not valid UTF-8 and cannot be edited as text.".into())
+}
+
+/// Avoid overwriting a file that changed since the editor loaded it.
+pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &str) -> Result<String, String> {
+    if content.len() > 2 * 1024 * 1024 { return Err("File is too large for the editor (2 MB limit).".into()); }
+    if read_editor_file(root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
+    let root = validate_chosen_root(root)?;
+    let (target, clean) = resolve_in_workspace(&root, rel_path, false)?;
+    fs::write(target, content).map_err(|e| format!("Could not save '{clean}': {e}"))?;
+    Ok(format!("Saved {clean}"))
+}
+
 pub fn write_file_in_workspace(
     root: &Path,
     rel_path: &str,
