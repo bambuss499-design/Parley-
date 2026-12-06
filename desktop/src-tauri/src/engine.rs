@@ -761,7 +761,17 @@ impl EngineManager {
                         if data == "[DONE]" { stream_done = true; break; }
                         if data.is_empty() { continue; }
 
-                        if let Ok(v) = serde_json::from_str::<Value>(data) {
+                        let v = match serde_json::from_str::<Value>(data) {
+                            Ok(value) => value,
+                            Err(_) => {
+                                let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                                    stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
+                                    token_count: last_tokens, error: Some("The local model sent invalid stream data. Retry your message.".into()),
+                                });
+                                return;
+                            }
+                        };
+                        {
                             if let Some(timings) = v.get("timings") {
                                 if let Some(tps) = timings.get("predicted_per_second").and_then(|x| x.as_f64()) {
                                     last_tps = Some(tps as f32);
