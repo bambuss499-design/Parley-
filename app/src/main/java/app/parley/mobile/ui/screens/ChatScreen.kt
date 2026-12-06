@@ -355,7 +355,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                     )
                     DrawerActionRow(
                         icon = Icons.Rounded.Psychology,
-                        label = "Personalities (${activePersonality.emoji} ${activePersonality.name})",
+                        label = "Personalities (${activePersonality.name})",
                         onClick = {
                             scope.launch { drawerState.close() }
                             showPersonalitiesSheet = true
@@ -413,7 +413,6 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(activePersonality.emoji, fontSize = 14.sp)
                             Text(
                                 text = activePersonality.name,
                                 color = palette.textPrimary,

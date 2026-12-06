@@ -292,8 +292,8 @@ export function ChatView({
                     background: 'var(--glass-bg)',
                   }}
                 >
-                  <span>{activePersonality?.emoji ?? '💠'}</span>
                   <select
+                    aria-label="Personality"
                     value={activePersonality?.id ?? 'unrestricted'}
                     onChange={(e) => onChangePersonality(e.target.value)}
                     className="bg-transparent outline-none text-xs font-medium cursor-pointer"
@@ -305,7 +305,7 @@ export function ChatView({
                         value={p.id}
                         className="bg-slate-900 text-slate-100"
                       >
-                        {p.emoji} {p.name}
+                        {p.name}
                       </option>
                     ))}
                   </select>
