@@ -503,9 +503,10 @@ pub fn search_in_workspace(
         let Ok((abs, _)) = resolve_in_workspace(&canonical_root, &entry.rel_path, false) else {
             continue;
         };
-        let Ok(bytes) = fs::read(&abs) else {
-            continue;
-        };
+        use std::io::Read;
+        let Ok(file) = fs::File::open(&abs) else { continue };
+        let mut bytes = Vec::new();
+        if file.take(512 * 1024 + 1).read_to_end(&mut bytes).is_err() || bytes.len() > 512 * 1024 { continue; }
         if bytes.iter().take(1024).any(|&b| b == 0) {
             continue;
         }
