@@ -107,9 +107,9 @@ private fun CallsApp() {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
     }
     val client = remember { PairClient(context, object : PairClient.Events {
-        override fun status(message: String) { pairNotice = message; if (message.contains("ended", true) && !message.contains("Trying the relay")) { pairing = false; connected = false; sending = false } }
+        override fun status(message: String) { pairNotice = message; if (message.contains("ended", true) && !message.contains("Trying the relay")) { pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false } }
         override fun compareFingerprint(value: String) { fingerprint = value }
-        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; fingerprint = "" }
+        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = "" }
         override fun received(json: String) {
             runCatching {
                 val data = org.json.JSONObject(json)
