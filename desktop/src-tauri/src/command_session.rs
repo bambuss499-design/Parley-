@@ -60,6 +60,23 @@ mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
     #[test]
+    fn read_only_blocks_delete_and_move_without_snapshots() {
+        let base = std::env::temp_dir().join(format!("parley-read-only-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("original"), "keep").unwrap();
+        let mut parser = Watchdog::default();
+        let delete = parser.feed("parley_file_delete path=original\n").remove(0);
+        let moving = parser.feed("parley_file_move from_path=original to_path=renamed\n").remove(0);
+        let mut session = CommandSession::default();
+        assert!(!session.dispatch(&delete, Some(&root), true, Some(&base.join("snapshots"))).ok);
+        assert!(!session.dispatch(&moving, Some(&root), true, Some(&base.join("snapshots"))).ok);
+        assert_eq!(std::fs::read_to_string(root.join("original")).unwrap(), "keep");
+        assert!(!base.join("snapshots").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn at_most_one_file_mutation_per_response() {
         let base = std::env::temp_dir().join(format!("parley-one-write-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
