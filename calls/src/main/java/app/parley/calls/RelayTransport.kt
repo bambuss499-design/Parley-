@@ -67,6 +67,9 @@ class RelayTransport(private val events: Events) {
         })
     }
 
+    /** Abort a stalled handshake so the ordinary LAN-to-relay fallback can run. */
+    @Synchronized fun failCurrent() { socket?.cancel() }
+
     /** Pairing messages or already-encrypted application frames only. */
     @Synchronized fun sendFrame(bytes: ByteArray): Boolean = open && bytes.size in 1..(256 * 1024) && socket?.send(bytes.toByteString()) == true
     @Synchronized fun close() { generation++; open = false; socket?.close(1000, "Closed"); socket = null }

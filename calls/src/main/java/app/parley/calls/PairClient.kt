@@ -6,7 +6,7 @@ import android.os.Looper
 import java.security.SecureRandom
 
 /** Pairing protocol for a single invitation. The screen must ask the person to
- * compare fingerprints before calling approve(). Not wired to the app yet. */
+ * compare fingerprints before calling approve(). */
 class PairClient(context: Context, private val events: Events) : RelayTransport.Events {
     interface Events {
         fun status(message: String)
@@ -28,6 +28,18 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     private var localApproved = false
     private var peerApproved = false
     private var resuming = false
+    private var handshakeEpoch = 0L
+
+    private fun armHandshakeTimeout() {
+        val epoch = ++handshakeEpoch
+        main.postDelayed({
+            synchronized(this) {
+                if (epoch == handshakeEpoch && (stage == Stage.WAIT_PAIR || stage == Stage.WAIT_RECONNECT)) {
+                    transport.failCurrent()
+                }
+            }
+        }, 15_000)
+    }
 
     private fun status(message: String) { main.post { events.status(message) } }
     @Synchronized fun begin(code: String, roomHex: String, deviceId: String, directUrl: String?, relayUrl: String?) {
@@ -73,6 +85,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
                 if (handle == 0L) { fail("Could not load the saved pairing."); return }
                 val challenge = CryptoNative.beginReconnect(handle) ?: run { fail("Could not authenticate the connection."); return }
                 stage = Stage.WAIT_RECONNECT
+                armHandshakeTimeout()
                 if (!transport.sendFrame(byteArrayOf(4) + challenge)) { fail("Connection closed during reconnect."); return }
                 status(if (direct) "Connected over LAN. Authenticating…" else "Connected through relay. Authenticating…")
             } else {
@@ -80,6 +93,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
                 if (handle == 0L) { fail("Could not start secure pairing."); return }
                 val message = CryptoNative.outbound(handle) ?: run { fail("Could not start secure pairing."); return }
                 stage = Stage.WAIT_PAIR
+                armHandshakeTimeout()
                 if (!transport.sendFrame(byteArrayOf(1) + message)) { fail("Connection closed during pairing."); return }
                 status(if (direct) "Connected over LAN. Checking pairing code…" else "Connected through relay. Checking pairing code…")
             }
@@ -97,12 +111,14 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
                     fingerprint = CryptoNative.fingerprint(handle) ?: run { fail("Could not verify pairing."); return }
                     val challenge = CryptoNative.beginReconnect(handle) ?: run { fail("Could not authenticate connection."); return }
                     stage = Stage.WAIT_RECONNECT
+                    armHandshakeTimeout()
                     if (!transport.sendFrame(byteArrayOf(3) + proof) || !transport.sendFrame(byteArrayOf(4) + challenge)) fail("Connection closed during pairing.")
                 }
                 Stage.WAIT_RECONNECT -> {
                     if (bytes.size != 65 || bytes[0] != 5.toByte()) { fail("Unexpected connection response."); return }
                     val proof = CryptoNative.finishInitiator(handle, bytes.copyOfRange(1, 65)) ?: run { fail("Connection authentication failed."); return }
                     if (!transport.sendFrame(byteArrayOf(6) + proof)) { fail("Connection closed during pairing."); return }
+                    handshakeEpoch++
                     if (resuming) {
                         stage = Stage.PAIRED
                         resuming = false
@@ -171,11 +187,13 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     }
     @Synchronized override fun disconnected(message: String) {
         val wasPaired = stage == Stage.PAIRED
+        handshakeEpoch++
         releaseHandle(); stage = Stage.IDLE
         if (wasPaired) { transport.close(); code = "" }
         status(message)
     }
     @Synchronized fun cancel() {
+        handshakeEpoch++
         transport.close(); releaseHandle(); stage = Stage.IDLE; code = ""; deviceId = ""; room.fill(0); room = ByteArray(0)
         localApproved = false; peerApproved = false; fingerprint = ""; resuming = false
     }
