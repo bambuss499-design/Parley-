@@ -194,8 +194,7 @@ pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 fn dispatch_native_workspace_tool(root: &Path, read_only: bool, snapshots: Option<&Path>, id: &str, tool: &str, args: &Value) -> ToolExecutionRecord {
     let snapshot_tool = match tool {
-        "write_file" => Some("create_file"),
-        "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry" => Some(tool),
+        "write_file" | "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry" => Some(tool),
         _ => None,
     };
     if let Some(snapshot_tool) = snapshot_tool {
@@ -228,6 +227,8 @@ mod native_snapshot_tests {
         assert!(dispatch_native_workspace_tool(&root, false, Some(&snapshots), "three", "write_file", &args).ok);
         let entry = std::fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
         assert_eq!(std::fs::read_to_string(entry.join("original")).unwrap(), "before");
+        let manifest: Value = serde_json::from_slice(&std::fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["tool"], "write_file");
         assert_eq!(std::fs::read_to_string(root.join("note")).unwrap(), "after");
         std::fs::remove_dir_all(base).unwrap();
     }

@@ -8,7 +8,7 @@ const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 /// Save original files outside the granted workspace before modifying them.
 /// Directories and existing move destinations are rejected until recursive undo exists.
 pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Value) -> Result<(), String> {
-    if !matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir") { return Ok(()); }
+    if !matches!(tool, "write_file" | "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir") { return Ok(()); }
     let root = validate_chosen_root(root)?;
     // Check the closest existing ancestor before creating any directories so
     // an invalid snapshot path cannot itself mutate the chosen workspace.
@@ -34,7 +34,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
         }
         if !target.parent().map_or(false, Path::is_dir) { return Err("Create the destination folder before moving a file.".into()); }
     }
-    if matches!(tool, "create_file" | "create_dir") && !source.parent().map_or(false, Path::is_dir) {
+    if matches!(tool, "write_file" | "create_file" | "create_dir") && !source.parent().map_or(false, Path::is_dir) {
         return Err("Create the parent folder first.".into());
     }
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {

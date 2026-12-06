@@ -193,3 +193,4 @@ Local native workspace mutations now require the same pre-change snapshot prefli
 The native snapshot guard also covers an explicitly named `create_file` call, even though it is not normally advertised in the native tool schema, and marks successful creations as workspace changes.
 Snapshot coverage guidance now reflects native workspace preflight, while noting that native tool provenance remains separate and manual recursive folder deletion is not covered.
 Added a native write test covering unavailable snapshots, read-only mode, and preservation of original bytes before overwrite. It is pending native CI.
+Native overwrites now retain their actual `write_file` operation name in snapshot manifests rather than being mislabeled as creates; the native snapshot test checks the manifest.
