@@ -151,6 +151,18 @@ mod private_result_tests {
     }
 }
 
+// Raw XML-like tool calls have no structured provenance. Avoid interpreting
+// them in responses containing recognizable quoted or fenced material.
+fn may_parse_raw_tool_fallback(content: &str) -> bool {
+    !content.lines().any(|line| {
+        let line = line.trim_start();
+        let lower = line.to_ascii_lowercase();
+        line.contains("```") || line.contains("~~~") || line.starts_with('>')
+            || line.starts_with('\"') || line.starts_with('\'') || line.starts_with('“')
+            || lower.contains("<blockquote") || lower.contains("<tool_result") || lower.contains("<tool_response")
+    })
+}
+
 pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) fn dispatch_commands(
@@ -1003,7 +1015,7 @@ impl EngineManager {
                 }
 
                 // Fallback extraction if model emitted raw <tool_call>{...}</tool_call> text
-                if tool_calls.is_empty() && !tool_defs.is_empty() && round_content.contains("<tool_call>") {
+                if tool_calls.is_empty() && !tool_defs.is_empty() && may_parse_raw_tool_fallback(&round_content) && round_content.contains("<tool_call>") {
                     let mut scan = round_content.as_str();
                     let mut idx = 0usize;
                     while let Some(s) = scan.find("<tool_call>") {
