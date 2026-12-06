@@ -1,6 +1,6 @@
 # Parley
 
-Parley is a work-in-progress chat app for Windows and Android. This branch builds on the existing local-model app; it is **not a finished release**. The Arena API provider, text command layer, away mode, ParleyCalls and relay are not implemented yet. See [HANDOFF.md](HANDOFF.md) for the detailed status and [DESIGN.md](DESIGN.md) for the design audit.
+Parley is a work-in-progress chat app for Windows and Android. This branch builds on the existing local-model app; it is **not a finished release**. Arena API key storage and model discovery are available in Windows settings, but API chat and provider selection are not implemented yet. The text command layer, away mode, ParleyCalls and relay are also not implemented. See [HANDOFF.md](HANDOFF.md) for the detailed status and [DESIGN.md](DESIGN.md) for the design audit.
 
 ## Windows
 
