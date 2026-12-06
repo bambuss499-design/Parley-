@@ -119,6 +119,7 @@ private fun CodeCard(
     accent: Color
 ) {
     val clipboard = LocalClipboardManager.current
+    val palette = LocalParleyPalette.current
     var copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
@@ -133,12 +134,12 @@ private fun CodeCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .border(1.dp, palette.glassBorder, RoundedCornerShape(16.dp))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(palette.glassSurface)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -164,12 +165,12 @@ private fun CodeCard(
                 Icon(
                     imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                     contentDescription = "Copy code",
-                    tint = Color.White.copy(alpha = 0.8f),
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = if (copied) "Copied" else "Copy",
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = palette.textSecondary,
                     fontSize = 11.sp
                 )
             }
@@ -177,7 +178,7 @@ private fun CodeCard(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = code,
-            color = Color(0xFFE6EDF3),
+            color = palette.textPrimary,
             fontFamily = parleyMono,
             fontSize = 13.sp,
             lineHeight = 19.sp,
