@@ -1,49 +1,36 @@
-# Parley (work in progress)
+# Parley
 
-This branch transitions the existing desktop and Android applications to Parley. The redesign and migration are not complete; see [HANDOFF.md](HANDOFF.md) for the current status and remaining milestones. Do not treat the branch artifacts as a finished release.
+Parley is a work-in-progress chat app for Windows and Android. This branch builds on the existing local-model app; it is **not a finished release**. The Arena API provider, text command layer, away mode, ParleyCalls and relay are not implemented yet. See [HANDOFF.md](HANDOFF.md) for the detailed status and [DESIGN.md](DESIGN.md) for the design audit.
 
-The desktop now copies the previous desktop database on first launch into its new app-data directory, using a SQLite online backup. It leaves the old database and model files in place. Back up your data before testing; installed and portable migrations have not been tested on a real Windows machine. Android still uses its original application ID and data locations; changing those safely requires a separately tested export/import path. The Arena API provider, command protocol, ParleyCalls and relay do not exist yet.
+## Windows
 
-The imported application documentation below describes the original app and may not reflect the redesign in progress.
+The desktop app uses Tauri, Rust and React with a bundled `llama-server` built for Vulkan. It supports local GGUF models, optional vision projectors, a model-folder picker, chat history, personalities, offline Windows speech, Markdown export, image attachments, optional web tools and access to one user-selected folder. Folder access has read-only and full-access modes. The hardware profile is designed for low-VRAM hybrid GPU and system-memory use; actual performance depends on the model and machine.
 
----
+### Experimental browser bridge
 
-# Luai — Private, Unrestricted Local AI (Windows PC & Android)
+Parley Bridge uses your signed-in Arena tab in Agent Mode. It types prompts into that tab and streams the response into Parley. The bridge is experimental and requires an open, signed-in tab; it is not an API connection. Export the extension from the Experimental screen, enable developer mode in your browser's extensions page, choose **Load unpacked**, and select the extracted folder. The Manifest V3 extension targets Chrome-compatible browsers including Edge, Brave and Opera. Keep the tab in Agent Mode. The desktop bridge listens on `127.0.0.1:47821`.
 
-**Luai** is a 100% offline, private, unrestricted local AI suite built in two native editions:
+### Build the desktop app
 
-1. **Luai Desktop (Windows 10/11 x64 `.exe`)** — Tauri v2 + Rust + React 19 Aero Prism Studio powered by `llama.cpp` Vulkan Hybrid GPU+RAM acceleration (`desktop/`).
-2. **Luai Mobile (Android `arm64-v8a` `.apk`)** — Jetpack Compose Material 3 app powered by `llama.cpp` `v1.1.0` with ARM **KleidiAI** & **libmtmd** multimodal vision (`app/`).
+Node.js 22, a Rust toolchain and the Tauri v2 Windows prerequisites are required. Install frontend dependencies and check the frontend with:
 
----
+```sh
+cd desktop
+npm ci
+npm run check:extension
+npm run build
+```
 
-## Windows PC Edition (`desktop/`)
+The Windows workflow downloads the llama.cpp Vulkan engine and builds an NSIS installer and portable ZIP. See `.github/workflows/build-windows.yml` for the exact build steps. Do not rely on local development builds to contain the engine unless it has been placed in the resources folder.
 
-Designed for polished desktop ergonomics and **OOM-safe hybrid GPU + DDR4 speed**, specially tuned for systems like **NVIDIA GTX 1050 (2 GB VRAM) + 16 GB DDR4 RAM**:
+## Android
 
-- **Zero-OOM GTX 1050 2 GB Hybrid Acceleration**: Uses `--n-gpu-layers auto --fit on --fit-target 320 --no-kv-offload --no-mmproj-offload` so Vulkan dynamically packs maximum model layers into 2 GB VRAM while holding KV cache and overflow weights cleanly in 16 GB DDR4 system RAM (with automatic safe AVX2 CPU fallback if VRAM is busy).
-- **User-Selectable Model Folder**: Pick any drive or folder (`D:\AI\Models`, secondary SSD, etc.) via native Windows folder picker, view real-time drive free space, open in Windows Explorer, import any existing `.gguf` + `mmproj`, and download models with pause/resume (`HTTP Range`).
-- **Stronger Curated PC Abliterated Catalog**:
-  - `Qwen3-VL 4B Abliterated` (Q4_K_M + Vision `mmproj` — best GTX 1050 sweet spot)
-  - `Qwen3 4B Abliterated` (Fast daily driver + reasoning)
-  - `Qwen3 8B Abliterated` & `Qwen3-VL 8B Abliterated` (Desktop 8B coding/vision + DDR4 hybrid)
-  - `Gemma 3 4B Abliterated` & `Gemma 3 12B Abliterated` (Creative prose & vision across 16 GB RAM)
-  - `Qwen3-VL 2B Abliterated` (Full-VRAM turbo mode)
-- **Single-Folder PC Access (Strictly Contained)**: Zero PC file access by default; pick **one folder** via native Windows dialog to grant full (or Read-Only) `list`, `search`, `read`, `write`, `edit`, `mkdir`, `move`, and `delete` AI tool-calling strictly inside that folder with canonical path/symlink containment (`desktop/src-tauri/src/workspace.rs`).
-- **Live Internet Access Toggle**: Toggle `Internet On / Offline` in chat to let local models run `web_search` and SSRF-guarded public `fetch_webpage` calls (`desktop/src-tauri/src/web.rs`).
-- **Experimental · Arena.ai Agent Mode Bridge (`desktop/extension/`)**: Export/install the Manifest V3 browser extension in Chrome, Edge, Brave, Opera, or Firefox where you are signed in to `arena.ai` in **Agent Mode**. Hold **`A` + click New Chat** (or press **`Ctrl+Shift+A`** / click **⚡**) in Luai to chat with your open background `arena.ai` Agent Mode tab directly inside Luai's Aero GUI (`127.0.0.1:47821`, Agent Mode Only).
-- **Polished Frutiger Aero Prism Studio UI**: 4 live glassmorphism themes (`Midnight Prism`, `Aqua Sky Aero`, `Emerald Aurora`, `Amber Prism`), adjustable glass blur & bokeh glow, drag-and-drop images & `.gguf` files from Windows Explorer, `Ctrl+V` Snipping Tool screenshot paste, GFM Markdown + `highlight.js` code cards, collapsible `<think>` traces, 6 built-in + custom personalities, offline Windows `System.Speech` voice dictation & TTS, and `.md` chat export.
+The Android app uses Kotlin, Compose and llama.cpp through JNI. It includes local GGUF and vision models, chat history, personalities, camera and gallery attachments, and on-device speech recognition and text-to-speech where supported by the phone. The build targets Android 12 or later on arm64 devices. The Android workflow installs JDK 17, the Android SDK, NDK and CMake, then builds an APK; see `.github/workflows/build-apk.yml`.
 
-### Building Windows `.exe`
+The current workflow uses a debug signing key for its release build. That is not a stable release-signing scheme: independently generated debug keys cannot guarantee that updates install over each other. A stable signing configuration must be added before release. Never commit a signing key or password.
 
-Automated via `.github/workflows/build-windows.yml`, producing both:
-- `Luai-Desktop-v1.0.0-x64-Setup.exe` (Per-user NSIS Installer)
-- `Luai-Desktop-v1.0.0-x64-Portable.zip` (Standalone Portable Folder)
+## Data migration and testing
 
----
+The desktop copies the prior database into its new app-data directory on first launch using a SQLite snapshot. It leaves the old database and model files in place. The Android app copies the previous database and settings files within the same app sandbox, and keeps the original files. Android still uses its original application ID because a different app ID cannot directly read the old app's private data; a separately tested export/import path is needed before changing it. Signing must also match for an in-place update. Back up data before testing either migration.
 
-## Android Edition (`app/`)
-
-- **100% Local & Unrestricted**: Runs abliterated GGUF models directly on Android (`Qwen3-VL 2B`, `Qwen2.5-VL 3B`, `Qwen3 1.7B`, `Llama 3.2 1B`) or any imported `.gguf` (+ optional `mmproj.gguf`).
-- **Vision & Voice Orb**: Camera/gallery image understanding (`<= 672 px`) + live **Aero-Prism Voice Orb** using Android on-device `SpeechRecognizer` and sentence-buffered streaming `TextToSpeech`.
-- **Automated CI**: `.github/workflows/build-apk.yml` builds and publishes `Luai-v1.0.0-arm64.apk`.
+The migrations, local model, voice, vision and browser bridge have not been verified on real devices in this session. Android migration instrumentation tests are provided but have not been run on an emulator or phone. Do not interpret a successful build as a hardware test.
