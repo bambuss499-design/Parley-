@@ -105,6 +105,17 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snapshot_capacity_rejects_large_or_unexpected_storage() {
+        let base = std::env::temp_dir().join(format!("parley-capacity-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        assert!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES).is_ok());
+        assert!(check_snapshot_capacity(&base, MAX_SNAPSHOT_TOTAL_BYTES + 1).is_err());
+        fs::write(base.join("unexpected"), "data").unwrap();
+        assert!(check_snapshot_capacity(&base, 0).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn dangling_links_are_not_treated_as_absent_targets() {
