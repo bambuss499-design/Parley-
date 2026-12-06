@@ -263,3 +263,4 @@ README explicitly warns that Windows hard links can bypass the intended one-fold
 Windows snapshot-backed overwrite/edit preflight now queries `GetFileInformationByHandle` and fails closed unless the file has exactly one hard link; Unix uses metadata link count. This is an uncompiled, untested Windows FFI change and does not prevent a hard link or path from being swapped after the check. Windows CI and real filesystem tests are mandatory.
 Added a cross-platform hard-link regression test for snapshot-backed writes/edits, including an outside file linked into the workspace. The Windows FFI path remains unverified until native CI and runtime tests run.
 README now reflects the newly added but unverified Windows link-count check and continues to warn about hard links and concurrent filesystem races.
+Internal-link regression coverage now also verifies that a file move cannot target a linked directory in snapshot preflight.

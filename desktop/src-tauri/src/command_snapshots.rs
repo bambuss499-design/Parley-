@@ -252,7 +252,9 @@ mod tests {
         for path in ["file-link", "dir-link/note"] {
             assert!(before_mutation(&root, &base.join("snapshots"), "delete_entry", &json!({"path":path})).is_err());
         }
+        assert!(before_mutation(&root, &base.join("snapshots"), "move_entry", &json!({"from_path":"dir/note", "to_path":"dir-link/renamed"})).is_err());
         assert_eq!(fs::read_to_string(root.join("dir/note")).unwrap(), "keep");
+        assert!(!root.join("dir/renamed").exists());
         fs::remove_dir_all(base).unwrap();
     }
 
