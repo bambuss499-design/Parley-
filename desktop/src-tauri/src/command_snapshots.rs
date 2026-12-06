@@ -24,6 +24,11 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let field = if tool == "move_entry" { "from_path" } else { "path" };
     let relative = args.get(field).and_then(Value::as_str).ok_or("Missing workspace path.")?;
     let (source, clean) = resolve_in_workspace(&root, relative, false)?;
+    match fs::symlink_metadata(&source) {
+        Ok(metadata) if !metadata.is_file() && !metadata.is_dir() => return Err("Special files and unresolved links cannot be changed.".into()),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err("Could not inspect the target; no changes were made.".into()),
+        _ => {},
+    }
     if tool == "move_entry" {
         let to = args.get("to_path").and_then(Value::as_str).ok_or("Missing destination path.")?;
         let (target, _) = resolve_in_workspace(&root, to, false)?;
