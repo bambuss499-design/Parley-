@@ -40,6 +40,30 @@ pub fn generate_room() -> [u8; 32] {
     room
 }
 
+/// A one-use desktop invitation. Attempts must be serialized by the caller;
+/// never log or persist its code. Drop it on approval, unpair, or cancellation.
+pub struct Invitation { code: Zeroizing<String>, room: [u8; 32], deadline: Instant, attempts: u8 }
+impl Invitation {
+    pub fn new() -> Self {
+        Self { code: Zeroizing::new(generate_code()), room: generate_room(), deadline: Instant::now() + TTL, attempts: 0 }
+    }
+    pub fn code(&self) -> Result<&str, &'static str> {
+        if Instant::now() >= self.deadline { return Err("Pairing code expired"); }
+        Ok(&self.code)
+    }
+    pub fn room(&self) -> [u8; 32] { self.room }
+    pub fn remaining_seconds(&self) -> u64 { self.deadline.saturating_duration_since(Instant::now()).as_secs() }
+    pub fn begin_attempt(&mut self) -> Result<(Pairing, Vec<u8>), &'static str> {
+        if Instant::now() >= self.deadline { return Err("Pairing code expired"); }
+        if self.attempts >= 5 { return Err("Pairing attempt limit reached. Generate a new code."); }
+        self.attempts += 1;
+        let (mut pairing, message) = Pairing::start(Role::Desktop, &self.code, self.room)?;
+        pairing.deadline = self.deadline;
+        Ok((pairing, message))
+    }
+}
+impl Default for Invitation { fn default() -> Self { Self::new() } }
+
 pub struct Pairing { state: Spake2<Ed25519Group>, role: Role, room: [u8; 32], deadline: Instant }
 pub struct PendingPair { key: Zeroizing<[u8; 32]>, role: Role, room: [u8; 32], deadline: Instant }
 #[derive(Clone)]
@@ -254,6 +278,17 @@ mod tests {
         let (client, _) = phone.begin_reconnect().unwrap();
         let mut tampered = other_reply; tampered[63] ^= 1;
         assert!(client.finish(&tampered).is_err());
+    }
+    #[test]
+    fn invitation_limits_attempts_and_shares_original_expiration() {
+        let mut invite = Invitation::new();
+        assert_eq!(invite.code().unwrap().len(), 8);
+        for _ in 0..5 { assert!(invite.begin_attempt().is_ok()); }
+        assert!(invite.begin_attempt().is_err());
+        let mut expired = Invitation::new();
+        expired.deadline = Instant::now() - Duration::from_secs(1);
+        assert!(expired.code().is_err());
+        assert!(expired.begin_attempt().is_err());
     }
     #[test]
     fn pairing_expiration_is_enforced_before_confirmation() {
