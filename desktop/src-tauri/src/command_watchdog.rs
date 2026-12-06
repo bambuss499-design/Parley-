@@ -524,6 +524,25 @@ mod mapping_tests {
     }
 
     #[test]
+    fn maps_every_supported_file_operation() {
+        let mut parser = Watchdog::default();
+        let cases = [
+            ("parley_file_list path=.\n", "list_dir"),
+            ("parley_file_read path=a\n", "read_file"),
+            ("parley_file_search query=x\n", "search_files"),
+            ("parley_file_create path=a <<<\nx\n>>>\n", "create_file"),
+            ("parley_file_edit path=a old_text=x <<<\ny\n>>>\n", "edit_file"),
+            ("parley_file_move from_path=a to_path=b\n", "move_entry"),
+            ("parley_file_delete path=a\n", "delete_entry"),
+            ("parley_mkdir path=dir\n", "create_dir"),
+        ];
+        for (input, expected) in cases {
+            let command = parser.feed(input).remove(0);
+            assert_eq!(workspace_call(&command).unwrap().0, expected);
+        }
+    }
+
+    #[test]
     fn command_mapping_requires_expected_fields_and_body() {
         let mut parser = Watchdog::default();
         for line in ["parley_file_create path=x\n", "parley_file_edit path=x <<<\nnew\n>>>\n", "parley_file_list path=. recursive=maybe\n", "parley_file_read path=x limit=-1\n", "parley_file_search path=.\n", "parley_file_move from_path=x\n", "parley_file_delete path=x <<<\nbody\n>>>\n"] {

@@ -176,3 +176,4 @@ Editor regression coverage now also checks that a successful replacement leaves 
 Workspace UI no longer makes a blanket claim that the application has zero access to computer files when the workspace grant is absent; it describes the narrower file-tool grant and backup requirement.
 Workspace grant copy now describes canonical path checks without promising absolute protection against concurrent filesystem changes.
 The grant-validation test now covers the native workspace path independently of the text-command enable switch, including revocation, changed roots and unknown modes.
+Added explicit mapping coverage for all eight requested file operations. Rust CI is still needed to execute it.
