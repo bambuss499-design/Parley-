@@ -804,6 +804,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tool_listing_reports_it_may_be_incomplete() {
+        let root = std::env::temp_dir().join(format!("parley-list-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "content").unwrap();
+        let result = execute_workspace_tool(&root, true, "one", "list_dir", &json!({"path":"."}));
+        assert!(result.ok);
+        assert!(result.output_preview.starts_with("Listing is bounded and may be incomplete."));
+        assert!(result.output_preview.contains("note"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn workspace_search_reports_its_limits() {
         let root = std::env::temp_dir().join(format!("parley-search-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();

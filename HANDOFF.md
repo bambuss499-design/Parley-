@@ -155,3 +155,4 @@ Bounded-search and directory warnings are placed first so truncated private comm
 The workspace browser now warns that folder listings are bounded and may be incomplete. Pagination is still unimplemented.
 Added a workspace-search test that checks both positive and no-match results disclose bounded traversal; it has not run on Rust CI yet.
 README now explains bounded browsing/search, manual editor replacement and snapshot limitations, and the separate native-tool path. No claim of undo or complete metadata preservation is made.
+Added a model-facing directory listing test to ensure the incomplete-listing notice appears before entries.
