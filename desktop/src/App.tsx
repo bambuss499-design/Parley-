@@ -3,7 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
-import { composeSystemPrompt } from './behavior';
+import { behaviorOverrideKey, composeSystemPrompt } from './behavior';
 import { ChatView } from './components/ChatView';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
@@ -579,7 +579,9 @@ export function App() {
   const handleDeleteConversation = async (id: string) => {
     if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before deleting a chat.'); return; }
     conversationLoad.current++;
-    await api.deleteConversation(id).catch(() => {});
+    try { await api.deleteConversation(id); }
+    catch (error) { pushToast('error', String(error)); return; }
+    localStorage.removeItem(behaviorOverrideKey(id));
     setConversations((prev) => {
       const remaining = prev.filter((c) => c.id !== id);
       if (activeConvId === id) {

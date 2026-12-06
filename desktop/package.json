@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "tauri": "tauri",
     "check:extension": "node scripts/check-extension.mjs",
-    "check:brand": "node scripts/check-brand-resources.mjs"
+    "check:brand": "node scripts/check-brand-resources.mjs",
+    "test:behavior": "node --test test/behavior.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
