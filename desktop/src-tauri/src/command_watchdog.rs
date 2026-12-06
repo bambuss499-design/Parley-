@@ -110,6 +110,10 @@ impl Watchdog {
                 if trimmed.len() == 1 || !trimmed[1..].contains('"') { self.quote_block = Some("\""); }
                 continue;
             }
+            if trimmed.starts_with('\'') && !trimmed.starts_with("'''") {
+                if trimmed.len() == 1 || !trimmed[1..].contains('\'') { self.quote_block = Some("'"); }
+                continue;
+            }
             if trimmed.starts_with('“') {
                 if !trimmed.contains('”') { self.quote_block = Some("”"); }
                 continue;
@@ -248,6 +252,7 @@ mod tests {
         assert_eq!(commands[0].name, "parley_file_read");
         assert!(parser.feed("\"quoted passage\nparley_file_delete path=x\nend quote\"\n").is_empty());
         assert!(parser.feed("“quoted passage\nparley_file_delete path=x\nend quote”\n").is_empty());
+        assert!(parser.feed("'quoted passage\nparley_file_delete path=x\nend quote'\n").is_empty());
     }
 
     #[test]
