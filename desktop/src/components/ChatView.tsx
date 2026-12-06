@@ -193,7 +193,8 @@ export function ChatView({
 
   return (
     <div className="flex-1 flex min-w-0 h-full overflow-hidden">
-      <div className="flex-1 flex flex-col min-w-0 h-full relative">
+      <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1></div>
         {/* Top Chat Toolbar */}
         <div
           className="px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap shrink-0"
@@ -209,10 +210,10 @@ export function ChatView({
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs border cursor-pointer"
                 style={{
                   borderColor: bridgeStatus.agentModeReady
-                    ? 'rgba(52, 211, 153, 0.5)'
-                    : 'rgba(251, 191, 36, 0.45)',
+                    ? 'var(--ok)'
+                    : 'var(--line)',
                   background: 'var(--glass-bg)',
-                  color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+                  color: bridgeStatus.agentModeReady ? 'var(--ok)' : 'var(--fg-2)',
                 }}
               >
                 <Zap className="w-3.5 h-3.5" />
@@ -341,7 +342,7 @@ export function ChatView({
                       ? 'var(--accent-primary)'
                       : 'var(--text-muted)',
                     background: settings.internetEnabled
-                      ? 'rgba(0, 212, 255, 0.12)'
+                      ? 'var(--accent-soft)'
                       : 'var(--glass-bg)',
                   }}
                 >
@@ -365,7 +366,7 @@ export function ChatView({
                       ? 'var(--accent-secondary)'
                       : 'var(--text-secondary)',
                     background: drawerOpen
-                      ? 'rgba(0, 229, 176, 0.16)'
+                      ? 'var(--accent-soft)'
                       : 'var(--glass-bg)',
                   }}
                 >
@@ -457,15 +458,10 @@ export function ChatView({
               className="rounded-3xl p-6 border aero-glass-elevated aero-gloss text-center space-y-3"
               style={{ borderColor: 'var(--glass-border-strong)' }}
             >
-              <div
-                className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center text-2xl shadow-lg aero-gloss"
-                style={{ background: 'var(--accent-gradient)' }}
-              >
-                {activePersonality?.emoji ?? '💠'}
-              </div>
+              <svg className="w-11 h-11 mx-auto" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--accent)"/><path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)"/></svg>
               <div className="space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight">
-                  Parley Private AI Studio
+                  Start a conversation
                 </h1>
                 <p className="text-sm max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
                   100% offline, unrestricted local intelligence tuned for{' '}

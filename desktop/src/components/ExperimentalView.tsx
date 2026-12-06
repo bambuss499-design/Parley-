@@ -152,7 +152,7 @@ export function ExperimentalView({
             className="rounded-2xl p-4 border aero-glass space-y-2"
             style={{
               borderColor: c.ok
-                ? 'rgba(52, 211, 153, 0.45)'
+                ? 'var(--ok)'
                 : 'var(--glass-border)',
             }}
           >

@@ -73,11 +73,11 @@ export function TitleBar({
 
   const statusColor =
     engineStatus.phase === 'ready'
-      ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]'
+      ? 'bg-[var(--ok)]'
       : engineStatus.phase === 'loading'
-      ? 'bg-amber-400 animate-pulse shadow-[0_0_10px_#fbbf24]'
+      ? 'bg-[var(--accent)]'
       : engineStatus.phase === 'error'
-      ? 'bg-rose-400 shadow-[0_0_10px_#fb7185]'
+      ? 'bg-[var(--bad)]'
       : 'bg-slate-400/70';
 
   const gpuShort = hardware?.gpuName
@@ -93,7 +93,6 @@ export function TitleBar({
       style={{
         borderColor: 'var(--glass-border)',
         background: 'var(--glass-bg)',
-        backdropFilter: 'blur(var(--glass-blur))',
       }}
     >
       {/* Left: Sidebar Toggle + Aero Prism Brand */}
@@ -212,9 +211,9 @@ export function TitleBar({
             title={bridgeStatus.note}
             className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border cursor-pointer"
             style={{
-              borderColor: 'rgba(251, 191, 36, 0.45)',
-              background: 'rgba(251, 191, 36, 0.12)',
-              color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+              borderColor: 'var(--line)',
+              background: 'var(--sunk)',
+              color: bridgeStatus.agentModeReady ? 'var(--ok)' : 'var(--fg-2)',
             }}
           >
             <FlaskConical className="w-3 h-3" />

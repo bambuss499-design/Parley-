@@ -642,7 +642,7 @@ export function SettingsView({
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--code-bg)',
-              color: '#9fc5ee',
+              color: 'var(--fg-2)',
             }}
           >
             {logs.length > 0

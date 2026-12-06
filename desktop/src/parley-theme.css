@@ -44,3 +44,6 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .composer-hint { margin: 7px 0 0; text-align: center; color: var(--fg-2); font-size: 12px; }
 
 .hljs, .hljs span { color: var(--fg) !important; }
+
+.chat-title-bar { height: 56px; flex: none; display: flex; align-items: center; padding: 0 24px; border-bottom: 1px solid var(--line-soft); }
+.chat-title-bar h1 { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

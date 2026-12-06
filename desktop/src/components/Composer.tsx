@@ -201,7 +201,7 @@ export function Composer({
                   : 'var(--glass-border)',
                 color: listening ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 background: listening
-                  ? 'rgba(0, 212, 255, 0.14)'
+                  ? 'var(--accent-soft)'
                   : 'var(--glass-bg-soft)',
               }}
             >
@@ -223,7 +223,7 @@ export function Composer({
                   ? 'var(--accent-secondary)'
                   : 'var(--text-muted)',
                 background: enableThinking
-                  ? 'rgba(0, 229, 176, 0.12)'
+                  ? 'var(--accent-soft)'
                   : 'var(--glass-bg-soft)',
               }}
             >

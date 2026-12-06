@@ -23,3 +23,5 @@ The desktop now has the requested light/dark/system token values, locally bundle
 Android now has an initial token palette, system theme detection, locally bundled fonts, flat background and legacy preference mapping. Existing screens still contain gradients, legacy component styling and copy and must be individually reviewed. The Android theme change needs CI and device verification before it can be considered complete.
 
 The desktop message and composer transition now removes the main message bubbles, adds names and times, limits reading width and uses a round send/stop control. The Android voice overlay now uses a flat disc and a single audio-reactive ring rather than continuous animation. These are partial passes, not a complete screen audit.
+
+The Android chat has a first flat-message pass with names and timestamps, bundled code font and the theme-aware logo; desktop navigation now uses sentence-case group labels, keyboard-selectable chats and the specified sidebar width. Individual components still require visual and accessibility auditing and this does not complete milestone 1.

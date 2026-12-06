@@ -1132,15 +1132,15 @@ export function App() {
               style={{
                 borderColor:
                   t.tone === 'error'
-                    ? 'rgba(251, 113, 133, 0.55)'
+                    ? 'var(--bad)'
                     : t.tone === 'success'
-                    ? 'rgba(52, 211, 153, 0.5)'
+                    ? 'var(--ok)'
                     : 'var(--glass-border-strong)',
                 color:
                   t.tone === 'error'
-                    ? '#fecdd3'
+                    ? 'var(--bad)'
                     : t.tone === 'success'
-                    ? '#a7f3d0'
+                    ? 'var(--ok)'
                     : 'var(--text-primary)',
               }}
             >

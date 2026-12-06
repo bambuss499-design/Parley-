@@ -115,7 +115,7 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
       style={{
         borderColor: record.ok
           ? 'var(--glass-border)'
-          : 'rgba(251, 113, 133, 0.45)',
+          : 'var(--bad)',
         background: 'var(--glass-bg-soft)',
       }}
     >

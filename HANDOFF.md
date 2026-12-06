@@ -25,3 +25,7 @@ Baseline Windows and Android builds at commit `4ed6503` passed. The Android buil
 ## CI update
 
 The Windows workflow at commit `1c1a0de` passed, including the Rust tests, Tauri installer build and packaging: https://github.com/bambuss499-design/Parley-/actions/runs/47701836024. This verifies the automated build and unit tests, not actual migration or UI on Windows. The Android workflow at `596c3e7` passed the JVM test step including the corrected theme test, and its APK build was still running when last checked: https://github.com/bambuss499-design/Parley-/actions/runs/47701702810. The newer Android build at `1c1a0de` was still running: https://github.com/bambuss499-design/Parley-/actions/runs/47701836053. Check all latest results before making a release.
+
+## Latest partial design work
+
+Android message rows now display names and times without message bubbles, the streaming reasoning disclosure is user-controlled, and the bundled mono font is used in code. Desktop sidebar and chat title have received an initial spacing and keyboard pass. These changes are not visually audited. `npm run build` and `npm run check:extension` pass locally. The Android changes after `1c1a0de` require a new successful CI build. Android app ID and internal package names have intentionally not been changed without a safe migration path.

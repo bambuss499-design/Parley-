@@ -75,6 +75,16 @@ mod tests {
         drop(copy); drop(original); fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn only_renames_builtin_personality_without_overwriting_custom_prompt() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE personalities (id TEXT, name TEXT, system_prompt TEXT, is_built_in INTEGER); INSERT INTO personalities VALUES ('unrestricted', 'Luai Core', 'custom prompt', 1); INSERT INTO personalities VALUES ('custom', 'Luai Core', 'custom prompt', 0);").unwrap();
+        rename_builtin(&db).unwrap();
+        let builtin: (String, String) = db.query_row("SELECT name, system_prompt FROM personalities WHERE id='unrestricted'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(builtin, ("Parley Core".into(), "custom prompt".into()));
+        let custom: String = db.query_row("SELECT name FROM personalities WHERE id='custom'", [], |r| r.get(0)).unwrap();
+        assert_eq!(custom, "Luai Core");
+    }
+    #[test]
     fn no_source_is_safe() {
         let root = std::env::temp_dir().join(format!("parley-test-{}", uuid::Uuid::new_v4()));
         let dest = root.join("new.db");

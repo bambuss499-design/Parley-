@@ -271,7 +271,7 @@ export function WorkspacePanel({
   return (
     <div
       className={`${
-        compact ? 'w-[340px] border-l shrink-0' : 'flex-1 px-6 py-5'
+        compact ? 'w-[328px] border-l shrink-0' : 'flex-1 px-6 py-5'
       } h-full flex flex-col min-h-0 overflow-hidden`}
       style={{
         borderColor: 'var(--glass-border)',
@@ -327,7 +327,7 @@ export function WorkspacePanel({
             className="px-2.5 py-1 rounded-lg text-[11px] border hover:bg-white/10 cursor-pointer flex items-center gap-1"
             style={{
               borderColor: 'var(--glass-border)',
-              color: isReadOnly ? '#fcd34d' : '#6ee7b7',
+              color: isReadOnly ? 'var(--fg-2)' : 'var(--ok)',
             }}
             title="Switch between Full Access (inside this folder only) and Read-Only"
           >

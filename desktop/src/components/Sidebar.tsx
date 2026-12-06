@@ -49,18 +49,18 @@ interface SidebarProps {
 function groupConversations(items: Conversation[]) {
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startYesterday = startToday - 86_400_000;
+  const startLastWeek = startToday - 7 * 86_400_000;
 
   const groups: { label: string; items: Conversation[] }[] = [
     { label: 'Today', items: [] },
-    { label: 'Yesterday', items: [] },
+    { label: 'Last week', items: [] },
     { label: 'Earlier', items: [] },
   ];
 
   for (const c of items) {
     if (c.updatedAt >= startToday) {
       groups[0].items.push(c);
-    } else if (c.updatedAt >= startYesterday) {
+    } else if (c.updatedAt >= startLastWeek) {
       groups[1].items.push(c);
     } else {
       groups[2].items.push(c);
@@ -82,7 +82,6 @@ export function Sidebar({
   onRenameConversation,
   onDeleteConversation,
   personalities,
-  activePersonality,
   localModels,
   workspaceDir,
   bridgeStatus,
@@ -144,8 +143,7 @@ export function Sidebar({
       className="w-[272px] shrink-0 h-full flex flex-col border-r z-20"
       style={{
         borderColor: 'var(--glass-border)',
-        background: 'var(--glass-bg)',
-        backdropFilter: 'blur(var(--glass-blur))',
+        background: 'var(--bg)',
       }}
     >
       {/* Top Action + Search */}
@@ -160,11 +158,7 @@ export function Sidebar({
               }
             }}
             title="Click for Local Private Chat · Hold 'A' + Click for Experimental Arena Agent Chat"
-            className={`flex-1 py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 text-xs font-bold cursor-pointer transition ${
-              aKeyHeld
-                ? 'bg-gradient-to-r from-amber-400 to-cyan-400 text-slate-950 shadow-lg'
-                : 'aero-btn-primary text-sm'
-            }`}
+            className="flex-1 h-9 px-3 rounded-[9px] flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer aero-btn-primary"
           >
             {aKeyHeld ? (
               <>
@@ -184,11 +178,9 @@ export function Sidebar({
             title="New Experimental Arena Agent Chat (or hold A + click New Chat)"
             className="p-2.5 rounded-xl border hover:bg-white/10 transition cursor-pointer shrink-0"
             style={{
-              borderColor: bridgeStatus.agentModeReady
-                ? 'rgba(52, 211, 153, 0.5)'
-                : 'var(--glass-border)',
+              borderColor: 'var(--line)',
               background: 'var(--glass-bg-soft)',
-              color: bridgeStatus.agentModeReady ? '#6ee7b7' : '#fcd34d',
+              color: 'var(--fg-2)',
             }}
           >
             <Zap className="w-4 h-4" />
@@ -234,7 +226,7 @@ export function Sidebar({
           groups.map((grp) => (
             <div key={grp.label} className="space-y-1">
               <div
-                className="px-2 pt-1 text-[10px] font-semibold uppercase tracking-wider"
+                className="px-2 pt-1 text-xs font-semibold"
                 style={{ color: 'var(--text-muted)' }}
               >
                 {grp.label}
@@ -249,10 +241,17 @@ export function Sidebar({
                 return (
                   <div
                     key={conv.id}
-                    onClick={() => {
-                      if (editingId !== conv.id) {
-                        onSelectConversation(conv.id);
+                    role="button"
+                    tabIndex={0}
+                    aria-current={isActive ? 'page' : undefined}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        if (editingId !== conv.id) onSelectConversation(conv.id);
                       }
+                    }}
+                    onClick={() => {
+                      if (editingId !== conv.id) onSelectConversation(conv.id);
                     }}
                     className={`group rounded-xl px-2.5 py-2 flex items-center gap-2 cursor-pointer transition border ${
                       isActive ? 'aero-gloss' : 'border-transparent hover:bg-white/5'
@@ -261,13 +260,13 @@ export function Sidebar({
                       isActive
                         ? {
                             background: 'var(--glass-bg-elevated)',
-                            borderColor: 'var(--glass-border-strong)',
+                            borderColor: 'var(--line)',
                           }
                         : undefined
                     }
                   >
-                    <span className="text-sm shrink-0" title={conv.kind === 'arena_agent' ? 'Experimental Arena Agent Chat' : persona?.name}>
-                      {conv.kind === 'arena_agent' ? '⚡' : persona?.emoji ?? '💠'}
+                    <span className="shrink-0" title={conv.kind === 'arena_agent' ? 'Experimental Arena chat' : persona?.name}>
+                      {conv.kind === 'arena_agent' ? <Zap size={16} /> : <MessageSquare size={16} />}
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -312,9 +311,7 @@ export function Sidebar({
                           >
                             <span className="truncate">{conv.title}</span>
                             {conv.kind === 'arena_agent' && (
-                              <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
-                                ARENA
-                              </span>
+                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>Arena</span>
                             )}
                           </div>
                           {conv.lastPreview && (
@@ -451,9 +448,7 @@ export function Sidebar({
                   {item.badge}
                 </span>
               )}
-              {item.id === 'personalities' && activePersonality && (
-                <span className="text-sm">{activePersonality.emoji}</span>
-              )}
+
             </button>
           );
         })}
