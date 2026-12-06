@@ -11,6 +11,7 @@ pub struct CommandSession {
     seen: HashSet<String>,
     sequence: usize,
     external_data_seen: bool,
+    mutation_done: bool,
 }
 
 impl CommandSession {
@@ -38,11 +39,13 @@ impl CommandSession {
         let Some(root) = root else { return failed("Choose a workspace folder before using file commands."); };
         let modifies = matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir");
         if modifies && read_only { return failed("Workspace is read-only. Switch to full access to modify files."); }
+        if modifies && self.mutation_done { return failed("One file change is allowed per response. Confirm additional changes in a new message."); }
         if modifies {
             let Some(snapshot_base) = snapshot_base else { return failed("Snapshot storage is unavailable; no changes were made."); };
             if let Err(error) = crate::command_snapshots::before_mutation(root, snapshot_base, tool, &args) { return failed(&error); }
         }
         let record = execute_workspace_tool(root, read_only, &id, tool, &args);
+        if modifies && record.ok { self.mutation_done = true; }
         if matches!(tool, "list_dir" | "read_file" | "search_files") && record.ok {
             self.observe_tool_result(&record.output_preview);
         } else {
@@ -56,6 +59,22 @@ impl CommandSession {
 mod tests {
     use super::*;
     use crate::command_watchdog::Watchdog;
+    #[test]
+    fn at_most_one_file_mutation_per_response() {
+        let base = std::env::temp_dir().join(format!("parley-one-write-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let snapshots = base.join("snapshots");
+        let mut parser = Watchdog::default();
+        let first = parser.feed("parley_file_create path=one <<<\n1\n>>>\n").remove(0);
+        let second = parser.feed("parley_file_create path=two <<<\n2\n>>>\n").remove(0);
+        let mut session = CommandSession::default();
+        assert!(session.dispatch(&first, Some(&root), false, Some(&snapshots)).ok);
+        assert!(!session.dispatch(&second, Some(&root), false, Some(&snapshots)).ok);
+        assert!(!root.join("two").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn shell_commands_are_never_dispatched() {
         let command = Watchdog::default().feed("parley_shell command=whoami\n").remove(0);
