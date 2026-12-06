@@ -12,6 +12,7 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         fun status(message: String)
         fun compareFingerprint(value: String)
         fun failed(message: String)
+        fun received(json: String)
         fun paired()
     }
     private enum class Stage { IDLE, WAIT_PAIR, WAIT_RECONNECT, WAIT_APPROVAL, PAIRED }
@@ -79,6 +80,11 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
                     peerApproved = true
                     finishIfApproved()
                 }
+                Stage.PAIRED -> {
+                    val plain = CryptoNative.decrypt(handle, bytes) ?: run { fail("Could not authenticate the message."); return }
+                    val text = try { String(plain, Charsets.UTF_8) } finally { plain.fill(0) }
+                    main.post { events.received(text) }
+                }
                 else -> fail("Unexpected data during pairing.")
             }
         } catch (_: Exception) { fail("Secure pairing failed. Generate a new code and retry.") }
@@ -102,6 +108,19 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         finally { secret.fill(0) }
         code = ""; stage = Stage.PAIRED
         main.post { events.paired() }
+    }
+    @Synchronized fun requestChats(): Boolean = sendRequest(org.json.JSONObject().put("type", "list_chats"))
+    @Synchronized fun requestChat(id: String): Boolean {
+        if (id.isEmpty() || id.length > 128) return false
+        return sendRequest(org.json.JSONObject().put("type", "get_chat").put("id", id))
+    }
+    private fun sendRequest(request: org.json.JSONObject): Boolean {
+        if (stage != Stage.PAIRED) return false
+        val plain = request.toString().toByteArray(Charsets.UTF_8)
+        return try {
+            val frame = CryptoNative.encrypt(handle, plain) ?: return false
+            transport.sendFrame(frame)
+        } finally { plain.fill(0) }
     }
     @Synchronized fun reject() {
         if (stage == Stage.WAIT_APPROVAL) CryptoNative.encrypt(handle, byteArrayOf(0))?.let { transport.sendFrame(it) }
