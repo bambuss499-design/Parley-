@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker, { RelayRoom, MAX_FRAME_BYTES } from '../src.mjs';
+
+const room = 'a'.repeat(64), device = 'b'.repeat(32);
+function request(path, headers = {}) { return new Request(`https://relay.example${path}`, { headers }); }
+
+test('validates routes, upgrade and device identity before forwarding', async () => {
+  let dispatched = false;
+  const env = { ROOMS: { idFromName: name => name, get: id => ({ fetch: () => { dispatched = id; return new Response('ok'); } }) } };
+  assert.equal((await worker.fetch(request('/v1/rooms/bad'), env)).status, 404);
+  assert.equal((await worker.fetch(request(`/v1/rooms/${room}`), env)).status, 426);
+  assert.equal((await worker.fetch(request(`/v1/rooms/${room}`, { Upgrade: 'websocket' }), env)).status, 400);
+  assert.equal((await worker.fetch(request(`/v1/rooms/${room}`, { Upgrade: 'websocket', 'X-Parley-Device': device }), env)).status, 200);
+  assert.equal(dispatched, room);
+});
+
+test('binary frames only, size limited, sent only to the other peer', async () => {
+  const sent = [], closed = [];
+  const sender = { deserializeAttachment: () => ({ device }), close: (...args) => closed.push(args) };
+  const peer = { deserializeAttachment: () => ({ device: 'c'.repeat(32) }), send: frame => sent.push(frame) };
+  const duplicate = { deserializeAttachment: () => ({ device }), send: () => assert.fail('same device should not receive frame') };
+  const relay = new RelayRoom({ getWebSockets: () => [sender, peer, duplicate] });
+  const frame = new Uint8Array([1, 2, 3]).buffer;
+  await relay.webSocketMessage(sender, frame);
+  assert.deepEqual(sent, [frame]);
+  await relay.webSocketMessage(sender, 'text');
+  await relay.webSocketMessage(sender, new ArrayBuffer(0));
+  await relay.webSocketMessage(sender, new ArrayBuffer(MAX_FRAME_BYTES + 1));
+  assert.equal(closed.length, 3);
+  assert.equal(sent.length, 1);
+});
+
+test('full rooms and duplicate live identities are rejected', async () => {
+  const socket = id => ({ deserializeAttachment: () => ({ device: id }) });
+  let peers = [socket(device)];
+  const relay = new RelayRoom({ getWebSockets: () => peers });
+  const headers = { Upgrade: 'websocket', 'X-Parley-Device': device };
+  assert.equal((await relay.fetch(request('/', headers))).status, 409);
+  peers = [socket(device), socket('c'.repeat(32))];
+  assert.equal((await relay.fetch(request('/', { ...headers, 'X-Parley-Device': 'd'.repeat(32) }))).status, 409);
+});

@@ -1,0 +1,58 @@
+// The relay only routes opaque ciphertext. Pairing and authentication are
+// performed end-to-end by clients; room IDs are random routing identifiers,
+// not credentials. Do not log room IDs, device IDs, or message contents.
+export const MAX_FRAME_BYTES = 256 * 1024;
+const ROOM = /^[a-f0-9]{64}$/;
+const DEVICE = /^[a-f0-9]{32}$/;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const match = /^\/v1\/rooms\/([a-f0-9]{64})$/.exec(url.pathname);
+    if (request.method !== 'GET' || !match || !ROOM.test(match[1])) return new Response('Not found', { status: 404 });
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });
+    if (!DEVICE.test(request.headers.get('X-Parley-Device') ?? '')) return new Response('Invalid device ID', { status: 400 });
+    const id = env.ROOMS.idFromName(match[1]);
+    return env.ROOMS.get(id).fetch(request);
+  },
+};
+
+export class RelayRoom {
+  constructor(ctx) { this.ctx = ctx; }
+
+  async fetch(request) {
+    if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });
+    const device = request.headers.get('X-Parley-Device') ?? '';
+    if (!DEVICE.test(device)) return new Response('Invalid device ID', { status: 400 });
+    const peers = this.ctx.getWebSockets();
+    if (peers.some(peer => peer.deserializeAttachment()?.device === device)) return new Response('Device already connected', { status: 409 });
+    if (peers.length >= 2) return new Response('Room is full', { status: 409 });
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.serializeAttachment({ device });
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket, message) {
+    // Only binary encrypted frames are accepted. The relay cannot distinguish
+    // ciphertext from other binary data; clients must authenticate every frame.
+    if (!(message instanceof ArrayBuffer) || message.byteLength === 0 || message.byteLength > MAX_FRAME_BYTES) {
+      socket.close(1003, 'Invalid frame');
+      return;
+    }
+    const sender = socket.deserializeAttachment()?.device;
+    for (const peer of this.ctx.getWebSockets()) {
+      if (peer !== socket && peer.deserializeAttachment()?.device !== sender) {
+        try { peer.send(message); } catch { /* disconnected peer; no server-side queue */ }
+      }
+    }
+  }
+
+  async webSocketClose(socket, code) {
+    try { socket.close(code === 1000 || code === 1001 ? code : 1000, 'Closed'); } catch { /* already closed */ }
+  }
+  async webSocketError(socket) {
+    try { socket.close(1011, 'Connection error'); } catch { /* already closed */ }
+  }
+}
