@@ -146,10 +146,10 @@ pub(crate) async fn stream_chat(
             if pending.len() > 1024 * 1024 { return Err("Arena sent an oversized stream event.".into()); }
         }
         if !done { return Err("Arena stream ended unexpectedly. Retry your message.".into()); }
-        if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands were run.".into()); }
+        if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands in this round were run.".into()); }
         let available = 11usize.saturating_sub(commands.len());
         commands.extend(watchdog.finish().into_iter().take(available));
-        if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands were run.".into()); }
+        if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands in this round were run.".into()); }
         if commands.is_empty() { return Ok(()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
