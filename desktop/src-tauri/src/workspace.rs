@@ -858,6 +858,13 @@ mod tests {
     }
 
     #[test]
+    fn editor_content_validation_has_a_bounded_size() {
+        assert!(validate_editor_content(&"a".repeat(2 * 1024 * 1024)).is_ok());
+        assert!(validate_editor_content(&"a".repeat(2 * 1024 * 1024 + 1)).is_err());
+        assert!(validate_editor_content("bad\0text").is_err());
+    }
+
+    #[test]
     fn editor_preserves_full_text_and_rejects_stale_or_binary_input() {
         let base = std::env::temp_dir().join(format!("parley-editor-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&base).unwrap();

@@ -251,3 +251,4 @@ Snapshot preflight rejects a symbolic-link storage directory itself before chang
 Added Unix-only tests for private snapshot directory modes and refusal of a symlinked snapshot root. Windows ACL behavior still requires a real Windows environment.
 Snapshot inspection UI and README explicitly state that backups are not encrypted; they can contain sensitive file contents and have no automatic expiry.
 Manual editor content is now validated before creating a snapshot, so invalid binary or oversized edits do not consume backup quota.
+Added boundary coverage for editor content validation at 2 MiB and rejection of NUL-containing content.
