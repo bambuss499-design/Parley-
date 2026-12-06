@@ -116,6 +116,7 @@ async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desk
     let mut relay_socket: Option<BoxedSocket> = None;
     let mut retry_at = tokio::time::Instant::now();
     loop {
+        let need_relay = relay_socket.is_none();
         tokio::select! {
             incoming = listener.accept() => {
                 let (stream, _) = incoming.map_err(|_| "LAN listener stopped.")?;
@@ -133,7 +134,7 @@ async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desk
                 return Ok(Peer { socket: Box::new(socket), initial: None, direct_device: Some(device) });
             },
             connected = async {
-                if let Some(endpoint) = relay.filter(|_| relay_socket.is_none()) {
+                if let Some(endpoint) = relay.filter(|_| need_relay) {
                     tokio::time::sleep_until(retry_at).await;
                     connect_relay(endpoint, desktop_device).await
                 } else { std::future::pending().await }
