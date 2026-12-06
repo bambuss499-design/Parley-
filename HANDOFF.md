@@ -297,3 +297,4 @@ Added Unix regression coverage that snapshot quota inspection rejects a symlinke
 Added a separate Unix regression for symlinked snapshot record directories. Rust grammar parsing still passes, but does not establish native compilation.
 Workspace mutation dispatch now requires all required string arguments rather than silently substituting empty strings; this prevents a malformed native write from erasing a file. Regression coverage checks missing, null and numeric content. Preflight may still leave a prepared snapshot for rejected arguments.
 Added a regression for missing `new_text`: an invalid edit must not silently delete the matched text. Native execution of tests is still pending.
+Added coverage distinguishing intentionally empty file content from omitted mutation fields; explicitly empty strings remain supported.

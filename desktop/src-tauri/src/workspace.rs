@@ -843,6 +843,16 @@ mod tests {
     }
 
     #[test]
+    fn explicitly_empty_write_content_is_allowed() {
+        let root = std::env::temp_dir().join(format!("parley-empty-write-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let result = execute_workspace_tool(&root, false, "one", "create_file", &json!({"path":"empty", "content":""}));
+        assert!(result.ok);
+        assert_eq!(fs::read(root.join("empty")).unwrap(), b"");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn malformed_edit_does_not_remove_matched_text() {
         let root = std::env::temp_dir().join(format!("parley-invalid-edit-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
