@@ -157,6 +157,7 @@ pub(crate) async fn stream_chat(
         if commands.is_empty() { return Ok(()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
+        tokio::task::yield_now().await; // Allow cancellation before beginning synchronous file work.
         let results = crate::engine::dispatch_commands(&app, stream_id, &mut session, &commands, workspace_root.as_deref(), read_only, snapshots.as_deref());
         messages.push(serde_json::json!({"role":"user", "content":crate::engine::private_command_results(results)}));
         let _ = app.emit("chat-delta", crate::engine::ChatDeltaEvent { stream_id: stream_id.to_owned(), content_delta: "\n\n".into(), thinking_delta: String::new() });

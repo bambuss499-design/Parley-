@@ -1090,6 +1090,7 @@ impl EngineManager {
                 }
                 if !commands.is_empty() && tool_calls.is_empty() && round < 9 {
                     oai_messages.push(json!({"role":"assistant", "content":round_content}));
+                    tokio::task::yield_now().await; // Allow cancellation before synchronous file work.
                     let results = dispatch_commands(&app_clone, &sid_clone, &mut command_session, &commands, workspace_root.as_deref(), workspace_read_only, snapshot_base.as_deref());
                     oai_messages.push(json!({"role":"user", "content":private_command_results(results)}));
                     let _ = app_clone.emit("chat-delta", ChatDeltaEvent { stream_id: sid_clone.clone(), content_delta: "\n\n".into(), thinking_delta: String::new() });
@@ -1161,6 +1162,7 @@ impl EngineManager {
                 // Execute each tool call strictly within scope & feed back results
                 let mut mutated_workspace = false;
                 for tc in &tool_calls {
+                    tokio::task::yield_now().await; // Check cancellation between tool actions.
                     let args_val: Value =
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
