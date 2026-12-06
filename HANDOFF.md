@@ -177,3 +177,5 @@ Workspace UI no longer makes a blanket claim that the application has zero acces
 Workspace grant copy now describes canonical path checks without promising absolute protection against concurrent filesystem changes.
 The grant-validation test now covers the native workspace path independently of the text-command enable switch, including revocation, changed roots and unknown modes.
 Added explicit mapping coverage for all eight requested file operations. Rust CI is still needed to execute it.
+
+Latest local verification: desktop frontend production build and bridge-resource check pass; Rust grammar parsing passes but does not compile or run tests. Local native workspace and internet grants are rechecked before dispatch, raw fallback is guarded in recognizable quoted content, and full command mappings have tests. CI was last seen queued; no new Windows success, live model test, safe undo, Android command integration or release has been established. Next priority remains native CI and conflict-aware snapshot recovery.
