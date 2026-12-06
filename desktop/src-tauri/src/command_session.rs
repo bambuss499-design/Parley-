@@ -38,6 +38,11 @@ impl CommandSession {
     pub fn has_untrusted_data(&self) -> bool { self.external_data_seen || self.untrusted.has_mentions() }
     pub fn mutation_already_done(&self) -> bool { self.mutation_done }
     pub fn record_native_mutation(&mut self) { self.mutation_done = true; }
+    pub fn reserve_native_action(&mut self) -> bool {
+        if self.sequence >= MAX_COMMANDS { return false; }
+        self.sequence += 1;
+        true
+    }
     pub fn observe_tool_result(&mut self, data: &str) {
         self.external_data_seen = true;
         self.untrusted.observe(data);
@@ -139,6 +144,17 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("original")).unwrap(), "keep");
         assert!(!base.join("snapshots").exists());
         std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn native_actions_share_the_response_command_budget() {
+        let mut session = CommandSession::default();
+        for _ in 0..MAX_COMMANDS { assert!(session.reserve_native_action()); }
+        assert!(!session.reserve_native_action());
+        let command = Watchdog::default().feed("parley_file_read path=x\n").remove(0);
+        let result = session.dispatch(&command, None, true, None);
+        assert!(!result.ok);
+        assert!(result.output_preview.contains("limit"));
     }
 
     #[test]
