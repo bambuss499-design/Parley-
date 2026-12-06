@@ -97,3 +97,4 @@ Command parsing now treats tool transcript and HTML blockquote tags case-insensi
 Reasoning delimiters are also treated case-insensitively. An unverified nightly compiler from a third-party npm package was examined only inside a network-isolated chroot; this is not a trusted or representative production toolchain and is not a substitute for Windows CI.
 Tool transcript tags with attributes are now excluded as well; provenance checks remain heuristic and text-command mode stays opt-in.
 README now distinguishes the experimental desktop text-command layer from the unimplemented away/Calls work and warns about concurrent filesystem changes. Path canonicalization alone does not prevent races from another local process.
+Reasoning tags with attributes are ignored too. An isolated experimental local compiler attempt could not run Cargo's rustc subprocess (OS error 2) after two attempts; it was abandoned. Native CI remains necessary.
