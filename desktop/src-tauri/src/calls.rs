@@ -1,11 +1,12 @@
 //! Opt-in, LAN-only pairing prototype. Chat sync and reconnect are not yet wired.
 use std::{net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use futures_util::StreamExt;
 use parley_calls_crypto::{Invitation, PairedKey, Role};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tokio::{net::TcpListener, sync::{oneshot, watch}, time::timeout};
-use tokio_tungstenite::{accept_hdr_async_with_config, tungstenite::{handshake::server::{ErrorResponse, Request, Response}, http::StatusCode, protocol::WebSocketConfig}};
+use tokio_tungstenite::{accept_hdr_async_with_config, connect_async_with_config, tungstenite::{client::IntoClientRequest, handshake::server::{ErrorResponse, Request, Response}, http::StatusCode, protocol::{Message, WebSocketConfig}}};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
@@ -90,8 +91,71 @@ impl CallsManager {
     }
 }
 
+type BoxedSocket = Box<dyn parley_calls_transport::Socket>;
+struct Peer { socket: BoxedSocket, initial: Option<Vec<u8>>, direct_device: Option<String> }
+fn valid_device(value: &str) -> bool { value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
+fn relay_endpoint(base: Option<String>, room: &str) -> Result<Option<String>, String> {
+    let Some(base) = base.filter(|v| !v.trim().is_empty()) else { return Ok(None) };
+    let mut url = url::Url::parse(base.trim()).map_err(|_| "Enter a valid HTTPS relay URL.")?;
+    if url.scheme() != "https" || url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+        return Err("Use an HTTPS relay URL without credentials, query or fragment.".into());
+    }
+    let path = format!("{}/v1/rooms/{room}", url.path().trim_end_matches('/'));
+    url.set_path(&path);
+    url.set_scheme("wss").map_err(|_| "Could not configure relay URL.")?;
+    Ok(Some(url.to_string()))
+}
+async fn connect_relay(endpoint: &str, device: &str) -> Option<BoxedSocket> {
+    let mut request = endpoint.into_client_request().ok()?;
+    request.headers_mut().insert("X-Parley-Device", device.parse().ok()?);
+    let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
+    let result = timeout(Duration::from_secs(8), connect_async_with_config(request, Some(config), false)).await.ok()?.ok()?;
+    Some(Box::new(result.0))
+}
+async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desktop_device: &str, known_device: Option<&str>) -> Result<Peer, String> {
+    let mut relay_socket: Option<BoxedSocket> = None;
+    let mut retry_at = tokio::time::Instant::now();
+    loop {
+        tokio::select! {
+            incoming = listener.accept() => {
+                let (stream, _) = incoming.map_err(|_| "LAN listener stopped.")?;
+                let device_slot = Arc::new(Mutex::new(None::<String>));
+                let slot = device_slot.clone(); let expected = path.to_owned(); let known = known_device.map(str::to_owned);
+                let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
+                    let device = request.headers().get("X-Parley-Device").and_then(|v| v.to_str().ok()).filter(|value| valid_device(value));
+                    if request.uri().path() != expected || request.uri().query().is_some() || device.is_none() || known.as_deref().map_or(false, |wanted| device != Some(wanted)) { return Err(reject(StatusCode::FORBIDDEN)); }
+                    match slot.lock() { Ok(mut target) => *target = device.map(str::to_owned), Err(_) => return Err(reject(StatusCode::INTERNAL_SERVER_ERROR)) }
+                    Ok(response)
+                };
+                let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
+                let Ok(Ok(socket)) = timeout(Duration::from_secs(10), accept_hdr_async_with_config(stream, callback, Some(config))).await else { continue };
+                let Some(device) = device_slot.lock().ok().and_then(|value| value.clone()) else { continue };
+                return Ok(Peer { socket: Box::new(socket), initial: None, direct_device: Some(device) });
+            },
+            connected = async {
+                if let Some(endpoint) = relay.filter(|_| relay_socket.is_none()) {
+                    tokio::time::sleep_until(retry_at).await;
+                    connect_relay(endpoint, desktop_device).await
+                } else { std::future::pending().await }
+            } => {
+                if connected.is_some() { relay_socket = connected; }
+                else { retry_at = tokio::time::Instant::now() + Duration::from_secs(5); }
+            },
+            message = async {
+                match relay_socket.as_mut() { Some(socket) => socket.next().await, None => std::future::pending().await }
+            } => match message {
+                Some(Ok(Message::Binary(data))) if !data.is_empty() && data.len() <= 256 * 1024 => {
+                    if let Some(socket) = relay_socket.take() { return Ok(Peer { socket, initial: Some(data.to_vec()), direct_device: None }); }
+                }
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {},
+                _ => { relay_socket = None; retry_at = tokio::time::Instant::now() + Duration::from_secs(5); }
+            }
+        }
+    }
+}
+
 #[tauri::command]
-pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String) -> Result<InvitationView, String> {
+pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<InvitationView, String> {
     ensure_unpaired()?;
     let ip: Ipv4Addr = lan_address.trim().parse().map_err(|_| "Enter this computer's private IPv4 address.")?;
     if !(ip.is_private() || ip.is_link_local()) { return Err("Use a private LAN IPv4 address, not a public or loopback address.".into()); }
@@ -100,6 +164,8 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     let mut invite = Invitation::new();
     let room = invite.room();
     let room_hex = hex(&room);
+    let relay = relay_endpoint(relay_url, &room_hex)?;
+    let desktop_device = uuid::Uuid::new_v4().simple().to_string();
     let id = uuid::Uuid::new_v4().to_string();
     let view = InvitationView { id: id.clone(), code: invite.code().map_err(str::to_string)?.to_string(), room: room_hex.clone(), lan_url: format!("ws://{ip}:47822"), expires_in_seconds: invite.remaining_seconds() };
     let manager = state.calls.clone();
@@ -112,32 +178,22 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     tauri::async_runtime::spawn(async move {
         let path = format!("/v1/rooms/{room_hex}");
         while invite.remaining_seconds() > 0 {
-            let accepted = tokio::select! {
+            let peer = tokio::select! {
                 _ = cancelled.changed() => break,
-                result = timeout(Duration::from_secs(invite.remaining_seconds()), listener.accept()) => result,
+                _ = tokio::time::sleep(Duration::from_secs(invite.remaining_seconds())) => break,
+                result = next_peer(&listener, &path, relay.as_deref(), &desktop_device, None) => result,
             };
-            let Ok(Ok((stream, _))) = accepted else { break };
-            let device_slot = Arc::new(Mutex::new(None::<String>));
-            let slot = device_slot.clone();
-            let expected = path.clone();
-            let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
-                let valid = request.uri().path() == expected && request.uri().query().is_none();
-                let device = request.headers().get("X-Parley-Device").and_then(|value| value.to_str().ok()).filter(|value| value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
-                if !valid || device.is_none() { return Err(reject(StatusCode::FORBIDDEN)); }
-                if let Ok(mut target) = slot.lock() { *target = device.map(str::to_owned); } else { return Err(reject(StatusCode::INTERNAL_SERVER_ERROR)); }
-                Ok(response)
-            };
-            let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
-            let websocket = tokio::select! {
-                _ = cancelled.changed() => break,
-                result = timeout(Duration::from_secs(10), accept_hdr_async_with_config(stream, callback, Some(config))) => result,
-            };
-            let Ok(Ok(websocket)) = websocket else { continue };
-            let device = match device_slot.lock().ok().and_then(|value| value.clone()) { Some(value) => value, None => continue };
+            let Ok(peer) = peer else { break };
             let pending = tokio::select! {
                 _ = cancelled.changed() => break,
-                result = parley_calls_transport::pair_desktop(websocket, &mut invite) => result,
+                result = async {
+                    match peer.initial {
+                        Some(initial) => parley_calls_transport::pair_desktop_with_initial(peer.socket, &mut invite, initial).await,
+                        None => parley_calls_transport::pair_desktop(peer.socket, &mut invite).await,
+                    }
+                } => result,
             };
+            let direct_device = peer.direct_device;
             let pending = match pending { Ok(value) => value, Err(_) => { event(&app, &id, "waiting", "Pairing failed. Check the code and try again.", None); continue; } };
             let fingerprint = pending.fingerprint();
             let (approval_tx, approval_rx) = oneshot::channel();
@@ -163,9 +219,10 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                     let parsed: Option<serde_json::Value> = serde_json::from_slice(&identity).ok();
                     zeroize::Zeroize::zeroize(&mut identity);
                     let identity_device = parsed.as_ref().and_then(|value| value.get("deviceId")).and_then(|value| value.as_str());
-                    if parsed.as_ref().and_then(|value| value.get("type")).and_then(|value| value.as_str()) != Some("identity") || identity_device != Some(device.as_str()) {
-                        event(&app, &id, "error", "The phone identity did not match. Pair again.", None); connection.close().await; break;
-                    }
+                    let device = match identity_device.filter(|device| valid_device(device)) {
+                        Some(device) if direct_device.as_deref().map_or(true, |direct| direct == device) && parsed.as_ref().and_then(|value| value.get("type")).and_then(|value| value.as_str()) == Some("identity") => device.to_owned(),
+                        _ => { event(&app, &id, "error", "The phone identity did not match. Pair again.", None); connection.close().await; break; }
+                    };
                     let secret = connection.paired_key().secret_for_secure_storage();
                     let saved = match manager.inner.lock() {
                         Ok(inner) if inner.active_id.as_deref() == Some(&id) => save_key(&room, &secret, &device),
@@ -176,7 +233,7 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
                             event(&app, &id, "paired", "Paired. Recent chats are read-only; the listener remains available while Parley is running.", None);
                             let key = connection.paired_key().clone();
                             serve_read_only(connection, db.clone(), &mut cancelled).await;
-                            run_paired_listener(listener, key, path.clone(), device, db.clone(), &mut cancelled).await;
+                            run_paired_listener(listener, key, path.clone(), device, relay.clone(), desktop_device.clone(), db.clone(), &mut cancelled).await;
                         }
                         Err(_) => {
                             event(&app, &id, "error", "Could not save pairing in Windows secure storage. Unpair on the phone and retry.", None);
@@ -193,24 +250,20 @@ pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppStat
     Ok(view)
 }
 
-async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String, device: String, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>) {
-    // Sequential sockets, bounded handshake time and failed attempts limit
-    // resource use. A successful authenticated reconnect resets the counter.
+async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String, device: String, relay: Option<String>, desktop_device: String, db: Arc<crate::db::Database>, cancelled: &mut watch::Receiver<bool>) {
     let mut failures = 0u8;
     loop {
-        let accepted = tokio::select! { _ = cancelled.changed() => break, result = listener.accept() => result };
-        let Ok((stream, _)) = accepted else { break };
-        let expected_path = path.clone(); let expected_device = device.clone();
-        let callback = move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
-            if request.uri().path() != expected_path || request.uri().query().is_some() || request.headers().get("X-Parley-Device").and_then(|h| h.to_str().ok()) != Some(expected_device.as_str()) {
-                return Err(reject(StatusCode::FORBIDDEN));
-            }
-            Ok(response)
+        let peer = tokio::select! { _ = cancelled.changed() => break, result = next_peer(&listener, &path, relay.as_deref(), &desktop_device, Some(&device)) => result };
+        let Ok(peer) = peer else { break };
+        let connection = tokio::select! {
+            _ = cancelled.changed() => break,
+            result = async {
+                match peer.initial {
+                    Some(initial) => parley_calls_transport::reconnect_desktop_with_initial(peer.socket, key.clone(), initial).await,
+                    None => parley_calls_transport::reconnect_desktop(peer.socket, key.clone()).await,
+                }
+            } => result,
         };
-        let config = WebSocketConfig::default().max_message_size(Some(256 * 1024)).max_frame_size(Some(256 * 1024));
-        let ws = tokio::select! { _ = cancelled.changed() => break, result = timeout(Duration::from_secs(10), accept_hdr_async_with_config(stream, callback, Some(config))) => result };
-        let Ok(Ok(ws)) = ws else { failures += 1; if failures >= 20 { break; } continue };
-        let connection = tokio::select! { _ = cancelled.changed() => break, result = parley_calls_transport::reconnect_desktop(ws, key.clone()) => result };
         match connection {
             Ok(connection) => { failures = 0; serve_read_only(connection, db.clone(), cancelled).await; }
             Err(_) => { failures += 1; if failures >= 20 { break; } }
@@ -219,8 +272,10 @@ async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String
 }
 
 #[tauri::command]
-pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_address: String) -> Result<(), String> {
+pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<(), String> {
     let (key, room, device) = load_key()?;
+    let relay = relay_endpoint(relay_url, &room)?;
+    let desktop_device = uuid::Uuid::new_v4().simple().to_string();
     let ip: Ipv4Addr = lan_address.trim().parse().map_err(|_| "Enter this computer's private IPv4 address.")?;
     if !(ip.is_private() || ip.is_link_local()) { return Err("Use a private LAN IPv4 address.".into()); }
     state.calls.stop();
@@ -229,7 +284,7 @@ pub async fn calls_resume_connection(state: State<'_, crate::AppState>, lan_addr
     let (cancel, mut cancelled) = watch::channel(false);
     { let mut inner = manager.inner.lock().map_err(|_| "Could not start the companion connection.")?; inner.active_id = Some(id.clone()); inner.cancel = Some(cancel); }
     tauri::async_runtime::spawn(async move {
-        run_paired_listener(listener, key, format!("/v1/rooms/{room}"), device, db, &mut cancelled).await;
+        run_paired_listener(listener, key, format!("/v1/rooms/{room}"), device, relay, desktop_device, db, &mut cancelled).await;
         manager.complete_if_current(&id);
     });
     Ok(())
