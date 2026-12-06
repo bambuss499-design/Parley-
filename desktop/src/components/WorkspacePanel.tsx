@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   ArrowLeft,
   Edit3,
@@ -55,6 +56,19 @@ export function WorkspacePanel({
   const fileOpenRequest = useRef(0);
   const currentSelection = useRef({ file: selectedFile, workspace: settings.workspaceDir });
   currentSelection.current = { file: selectedFile, workspace: settings.workspaceDir };
+  const editorStatus = useRef({ dirty: false, saving: false });
+  editorStatus.current = { dirty: editing && editDraft !== editOriginal, saving };
+
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWindow().onCloseRequested((event) => {
+      if (editorStatus.current.saving || (editorStatus.current.dirty && !window.confirm('Discard unsaved workspace edits and close Parley?'))) event.preventDefault();
+    }).then((release) => {
+      if (disposed) release(); else unlisten = release;
+    }).catch(() => {});
+    return () => { disposed = true; unlisten?.(); };
+  }, []);
 
   const [creatingKind, setCreatingKind] = useState<'file' | 'dir' | null>(null);
   const [newItemName, setNewItemName] = useState('');

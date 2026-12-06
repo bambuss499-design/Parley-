@@ -215,3 +215,4 @@ The watchdog now also ignores textual `analysis` and `reasoning` blocks, includi
 The native raw-tool fallback guard also rejects textual `reasoning` tags, matching the watchdog exclusion.
 User-pasted reasoning/transcript tags now block command authorization just like other recognizable pasted documents, with a regression case.
 New snapshot manifests include a version, creation timestamp and explicit `prepared` state. This state only indicates a preflight backup, not whether the operation later succeeded; old manifests remain readable as files for manual inspection.
+The mounted workspace panel now requests confirmation before closing the window with a dirty editor draft and prevents close during a save. This relies on Tauri close events and must be tested on Windows; forced termination cannot be intercepted.
