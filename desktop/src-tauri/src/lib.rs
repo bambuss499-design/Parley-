@@ -454,9 +454,11 @@ fn ws_save_editor_file(app: AppHandle, state: State<'_, AppState>, workspace_dir
 }
 
 #[tauri::command]
-fn ws_create_file(state: State<'_, AppState>, rel_path: String, content: String) -> Result<String, String> {
+fn ws_create_file(app: AppHandle, state: State<'_, AppState>, rel_path: String, content: String) -> Result<String, String> {
     let (root, ro) = require_workspace_root(&state)?;
     if ro { return Err("Workspace is in Read-Only mode".into()); }
+    let snapshots = app.path().app_data_dir().map_err(|_| "Snapshot storage is unavailable; no changes were made.")?.join("command-snapshots");
+    command_snapshots::before_mutation(&root, &snapshots, "create_file", &serde_json::json!({"path": rel_path}))?;
     workspace::create_file_in_workspace(&root, &rel_path, &content)
 }
 
