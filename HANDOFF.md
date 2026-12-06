@@ -126,3 +126,4 @@ Added a snapshot test for an absent create target, checking manifest state witho
 User input beginning with an ASCII double quote is now treated as a recognizable quotation too; this intentionally may require a separate text-only confirmation for benign messages.
 Correction: the preceding note was committed after the edit script failed; this commit applies the ASCII quotation guard.
 The quotation guard test now includes an ASCII double-quoted user passage.
+Workspace grant handling now treats any mode other than explicit `full` as read-only, including native tools and manual workspace actions. This is independent of the text-command switch and avoids accidental writes for malformed persisted modes.

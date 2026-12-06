@@ -324,7 +324,7 @@ async fn send_arena_api_stream(
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
     let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode == "read_only", settings.command_protocol_enabled).await
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode != "full", settings.command_protocol_enabled).await
 }
 
 #[tauri::command]
@@ -349,7 +349,7 @@ async fn send_chat_stream(
         .as_deref()
         .map(Path::new)
         .and_then(|p| validate_chosen_root(p).ok());
-    let workspace_read_only = settings.workspace_mode == "read_only";
+    let workspace_read_only = settings.workspace_mode != "full";
 
     state
         .engine
@@ -380,7 +380,7 @@ fn require_workspace_root(state: &State<'_, AppState>) -> Result<(PathBuf, bool)
         return Err("No workspace folder selected. Grant access to a folder first.".into());
     };
     let root = validate_chosen_root(Path::new(&raw))?;
-    Ok((root, settings.workspace_mode == "read_only"))
+    Ok((root, settings.workspace_mode != "full"))
 }
 
 #[tauri::command]
