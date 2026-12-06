@@ -161,7 +161,7 @@ export function Composer({
             conversationKind === 'arena_agent'
               ? 'Message Arena.ai Agent Mode via background browser tab… (Enter to send)'
               : engineStatus.phase === 'ready'
-              ? `Message ${activePersonality?.name ?? 'Luai'}… (Enter to send · Ctrl+V to paste screenshots · Drag & drop images)`
+              ? `Message ${activePersonality?.name ?? 'Parley'}… (Enter to send · Ctrl+V to paste screenshots · Drag & drop images)`
               : 'Load or download a local GGUF model to chat 100% offline…'
           }
           className="w-full bg-transparent outline-none resize-none px-2.5 py-1.5 text-sm leading-relaxed max-h-48"

@@ -85,6 +85,10 @@ impl Database {
         let db = Self {
             conn: Mutex::new(conn),
         };
+        {
+            let conn = db.conn.lock().map_err(|e| e.to_string())?;
+            crate::migration::rename_builtin(&conn)?;
+        }
         db.seed_defaults(default_model_dir)?;
         Ok(db)
     }

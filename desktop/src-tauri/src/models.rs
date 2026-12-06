@@ -358,11 +358,11 @@ pub fn built_in_personalities() -> Vec<PersonalityPreset> {
     vec![
         PersonalityPreset {
             id: "unrestricted".into(),
-            name: "Luai Core".into(),
+            name: "Parley Core".into(),
             tagline: "Unrestricted, candid, sharp desktop intelligence".into(),
             emoji: "✦".into(),
             accent_hex: "#38BDF8".into(),
-            system_prompt: "You are Luai, a private, unrestricted local AI running directly on the user's PC. Answer directly, accurately, and thoughtfully without canned moralizing, lecturing, or unnecessary disclaimers. Adapt naturally to the user's tone.".into(),
+            system_prompt: "You are Parley, a private, unrestricted local AI running directly on the user's PC. Answer directly, accurately, and thoughtfully without canned moralizing, lecturing, or unnecessary disclaimers. Adapt naturally to the user's tone.".into(),
             temperature: 0.72,
             top_p: 0.90,
             top_k: 40,

@@ -88,7 +88,7 @@ impl Default for ArenaBridge {
                     last_heartbeat_ms: 0,
                     busy: false,
                     active_prompt_id: None,
-                    note: "Install the Luai Arena Extension in your browser and keep arena.ai open in Agent Mode.".into(),
+                    note: "Install the Parley Bridge in your browser and keep arena.ai open in Agent Mode.".into(),
                 },
                 queue: VecDeque::new(),
                 in_flight: None,
@@ -132,7 +132,7 @@ impl ArenaBridge {
                 && now.saturating_sub(g.status.last_heartbeat_ms) <= 10_000;
             if !connected {
                 return Err(
-                    "Browser extension is not connected yet. Open Experimental tab to install/enable the Luai Arena Bridge extension."
+                    "Browser extension is not connected yet. Open Experimental tab to install/enable the Parley Bridge extension."
                         .into(),
                 );
             }
@@ -304,7 +304,7 @@ async fn handle_http_connection(
             let st = bridge.get_status().await;
             let json_str = json!({
                 "ok": true,
-                "app": "Luai Desktop",
+                "app": "Parley",
                 "port": BRIDGE_PORT,
                 "agentModeOnly": true,
                 "status": st
@@ -544,7 +544,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
 pub fn export_extension_folder(app: &AppHandle, target_parent_dir: &Path) -> Result<String, String> {
     let src = resolve_extension_source_dir(app)
         .ok_or_else(|| "Bundled extension assets were not found inside app resources.".to_string())?;
-    let dest = target_parent_dir.join("Luai-Arena-Extension");
+    let dest = target_parent_dir.join("Parley-Bridge");
     copy_dir_recursive(&src, &dest)?;
     Ok(dest.to_string_lossy().to_string())
 }

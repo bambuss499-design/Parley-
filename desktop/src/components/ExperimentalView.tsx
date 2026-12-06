@@ -30,8 +30,8 @@ export function ExperimentalView({
   const handleDownloadZip = async () => {
     try {
       const dest = await save({
-        title: 'Save Luai Arena Agent Browser Extension (.zip)',
-        defaultPath: 'Luai-Arena-Agent-Extension.zip',
+        title: 'Save Parley Arena Agent Browser Extension (.zip)',
+        defaultPath: 'Parley-Bridge.zip',
         filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
       });
       if (!dest) return;
@@ -50,7 +50,7 @@ export function ExperimentalView({
       const parent = await open({
         directory: true,
         multiple: false,
-        title: 'Choose where to extract Luai-Arena-Extension folder',
+        title: 'Choose where to extract Parley-Bridge folder',
       });
       if (!parent || Array.isArray(parent)) return;
       const folder = await api.exportArenaExtensionFolder(parent);
@@ -106,12 +106,12 @@ export function ExperimentalView({
               <span>Experimental · Arena.ai Agent Mode Bridge</span>
             </div>
             <h1 className="text-xl font-bold tracking-tight">
-              Use Luai as an Alternate GUI for Arena.ai Agent Mode
+              Use Parley as an Alternate GUI for Arena.ai Agent Mode
             </h1>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               Install our lightweight Manifest V3 browser extension in Chrome, Edge, Brave, Opera, or any Chromium/Firefox browser where you are signed in to{' '}
               <strong style={{ color: 'var(--text-primary)' }}>arena.ai</strong>. Leave an{' '}
-              <strong style={{ color: 'var(--accent-primary)' }}>Agent Mode</strong> tab open in the background, and every prompt you send inside an Arena chat in Luai will automatically forward there and stream right back into Luai.
+              <strong style={{ color: 'var(--accent-primary)' }}>Agent Mode</strong> tab open in the background, and every prompt you send inside an Arena chat in Parley will automatically forward there and stream right back into Parley.
             </p>
           </div>
 
@@ -212,7 +212,7 @@ export function ExperimentalView({
               Open <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">chrome://extensions</code> (or <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">edge://extensions</code> / <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">brave://extensions</code>).
             </li>
             <li>
-              Turn on <strong style={{ color: 'var(--text-primary)' }}>Developer mode</strong>, click <strong style={{ color: 'var(--text-primary)' }}>Load unpacked</strong>, and select the <code className="px-1.5 py-0.5 rounded bg-black/35">Luai-Arena-Extension</code> folder.
+              Turn on <strong style={{ color: 'var(--text-primary)' }}>Developer mode</strong>, click <strong style={{ color: 'var(--text-primary)' }}>Load unpacked</strong>, and select the <code className="px-1.5 py-0.5 rounded bg-black/35">Parley-Bridge</code> folder.
             </li>
             <li>
               <em>Firefox:</em> open <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">about:debugging#/runtime/this-firefox</code> → <strong>Load Temporary Add-on</strong> → pick <code className="px-1.5 py-0.5 rounded bg-black/35">manifest.json</code>.

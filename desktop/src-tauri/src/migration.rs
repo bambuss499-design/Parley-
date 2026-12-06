@@ -37,6 +37,22 @@ fn migrate_from(previous: &Path, destination: &Path) -> Result<(), String> {
     result
 }
 
+/// Update only the unmodified built-in name and prompt; custom presets are untouched.
+pub fn rename_builtin(conn: &Connection) -> Result<(), String> {
+    conn.execute(
+        "UPDATE personalities SET name = 'Parley Core' WHERE id = 'unrestricted' AND is_built_in = 1 AND name = 'Luai Core'",
+        [],
+    ).map_err(|e| format!("Cannot update the built-in personality name: {e}"))?;
+    conn.execute(
+        "UPDATE personalities SET system_prompt = ?1 WHERE id = 'unrestricted' AND is_built_in = 1 AND system_prompt = ?2",
+        rusqlite::params![
+            "You are Parley, a private, unrestricted local AI running directly on the user's PC. Answer directly, accurately, and thoughtfully without canned moralizing, lecturing, or unnecessary disclaimers. Adapt naturally to the user's tone.",
+            "You are Luai, a private, unrestricted local AI running directly on the user's PC. Answer directly, accurately, and thoughtfully without canned moralizing, lecturing, or unnecessary disclaimers. Adapt naturally to the user's tone."
+        ],
+    ).map_err(|e| format!("Cannot update the built-in personality prompt: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

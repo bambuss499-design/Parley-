@@ -166,10 +166,10 @@ export function ChatView({
     if (messages.length === 0) return;
     try {
       const md = [
-        `# ${conversation?.title ?? 'Luai Conversation'}`,
-        `_Personality: ${activePersonality?.name ?? 'Luai'} · Exported offline from Luai Desktop_\n`,
+        `# ${conversation?.title ?? 'Parley Conversation'}`,
+        `_Personality: ${activePersonality?.name ?? 'Parley'} · Exported offline from Parley Desktop_\n`,
         ...messages.map((m) => {
-          const who = m.role === 'user' ? '## You' : `## ${activePersonality?.name ?? 'Luai'}`;
+          const who = m.role === 'user' ? '## You' : `## ${activePersonality?.name ?? 'Parley'}`;
           const think = m.thinking
             ? `\n<details><summary>Reasoning trace</summary>\n\n${m.thinking}\n\n</details>\n`
             : '';
@@ -179,7 +179,7 @@ export function ChatView({
 
       const dest = await save({
         title: 'Export Conversation as Markdown',
-        defaultPath: `${(conversation?.title ?? 'luai-chat').replace(/[^a-z0-9_-]+/gi, '_')}.md`,
+        defaultPath: `${(conversation?.title ?? 'parley-chat').replace(/[^a-z0-9_-]+/gi, '_')}.md`,
         filters: [{ name: 'Markdown', extensions: ['md'] }],
       });
       if (dest) {
@@ -465,7 +465,7 @@ export function ChatView({
               </div>
               <div className="space-y-1">
                 <h1 className="text-2xl font-bold tracking-tight">
-                  Luai Private AI Studio
+                  Parley Private AI Studio
                 </h1>
                 <p className="text-sm max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
                   100% offline, unrestricted local intelligence tuned for{' '}

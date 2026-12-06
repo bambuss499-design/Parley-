@@ -337,7 +337,7 @@ impl EngineManager {
 
         let Some(engine_dir) = resolve_engine_dir(app) else {
             return Err(
-                "Bundled llama-server engine not found. Reinstall Luai Desktop or verify resources/engine/."
+                "Bundled llama-server engine not found. Reinstall Parley Desktop or verify resources/engine/."
                     .into(),
             );
         };
@@ -383,7 +383,7 @@ impl EngineManager {
 
         // Self-healing fallback: if GPU/Vulkan offload failed (e.g. VRAM busy), retry safely in CPU AVX2 mode
         if wait_res.is_err() && plan.n_gpu_layers != 0 {
-            self.push_log("[Luai Tuner] Vulkan GPU allocation failed; falling back to 16 GB DDR4 AVX2 CPU mode".into()).await;
+            self.push_log("[Parley Tuner] Vulkan GPU allocation failed; falling back to 16 GB DDR4 AVX2 CPU mode".into()).await;
             {
                 let mut guard = self.child.lock().await;
                 if let Some(mut c) = guard.take() {
@@ -554,7 +554,7 @@ impl EngineManager {
             }
         }
 
-        let model_label = status.model_name.unwrap_or_else(|| "luai-local".into());
+        let model_label = status.model_name.unwrap_or_else(|| "parley-local".into());
         let endpoint = format!("http://127.0.0.1:{port}/v1/chat/completions");
         let app_clone = app.clone();
         let sid_clone = stream_id.clone();
@@ -784,7 +784,7 @@ impl EngineManager {
                                 target_path: String::new(),
                                 summary: "Internet Access is disabled".into(),
                                 ok: false,
-                                output_preview: "Enable Internet Access in Luai to search or fetch live web pages.".into(),
+                                output_preview: "Enable Internet Access in Parley to search or fetch live web pages.".into(),
                             }
                         }
                     } else if let Some(ref root) = workspace_root {

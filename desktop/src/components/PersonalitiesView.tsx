@@ -59,7 +59,7 @@ export function PersonalitiesView({
             <span>AI Personalities & System Prompts</span>
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            Switch how Luai thinks, writes, speaks, and samples tokens — or build custom personas stored privately in local SQLite.
+            Switch how Parley thinks, writes, speaks, and samples tokens — or build custom personas stored privately in local SQLite.
           </p>
         </div>
         <button

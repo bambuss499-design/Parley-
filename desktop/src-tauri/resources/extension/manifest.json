@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Luai Arena Agent Bridge (Experimental)",
-  "version": "1.0.2",
-  "description": "Connects your open signed-in arena.ai Agent Mode tab to Luai Desktop so you can chat through Luai's GUI.",
+  "name": "Parley Bridge",
+  "version": "1.0.3",
+  "description": "Connects Parley to your signed-in Arena Agent Mode browser tab. Experimental.",
   "permissions": [
     "tabs",
     "scripting",
@@ -36,7 +36,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Luai Arena Agent Bridge",
+    "default_title": "Parley Bridge",
     "default_icon": {
       "16": "icon16.png",
       "32": "icon32.png",

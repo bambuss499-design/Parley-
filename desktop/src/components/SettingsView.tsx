@@ -546,7 +546,7 @@ export function SettingsView({
             <button
               onClick={() =>
                 onTestVoice(
-                  'Luai Desktop speech synthesis is running offline on your PC.',
+                  'Parley Desktop speech synthesis is running offline on your PC.',
                   settings.ttsRate,
                   settings.ttsPitch
                 )

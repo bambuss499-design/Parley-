@@ -95,7 +95,7 @@ export function WorkspacePanel({
       const picked = await open({
         directory: true,
         multiple: false,
-        title: 'Grant Luai Access to ONE Folder (Strictly Contained)',
+        title: 'Grant Parley Access to ONE Folder (Strictly Contained)',
       });
       if (!picked || Array.isArray(picked)) return;
       const clean = await api.setWorkspaceDirectory(picked);
@@ -117,7 +117,7 @@ export function WorkspacePanel({
       setRelPath('.');
       setSelectedFile(null);
       setSearchOutput(null);
-      onToast('info', 'Folder access revoked — Luai has zero access to PC files.');
+      onToast('info', 'Folder access revoked — Parley has zero access to PC files.');
     } catch (e) {
       onToast('error', String(e));
     }
@@ -244,7 +244,7 @@ export function WorkspacePanel({
               )}
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Right now, Luai has <strong style={{ color: 'var(--text-primary)' }}>zero access</strong> to your computer files. Pick <strong style={{ color: 'var(--accent-primary)' }}>one single folder</strong> to grant AI read/write/search/create/delete permissions strictly inside that folder — with canonical escape protection blocking everything outside it.
+              Right now, Parley has <strong style={{ color: 'var(--text-primary)' }}>zero access</strong> to your computer files. Pick <strong style={{ color: 'var(--accent-primary)' }}>one single folder</strong> to grant AI read/write/search/create/delete permissions strictly inside that folder — with canonical escape protection blocking everything outside it.
             </p>
           </div>
 

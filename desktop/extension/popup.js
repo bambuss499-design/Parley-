@@ -7,7 +7,7 @@ function setPill(id, ok, yesText, noText) {
 
 chrome.runtime.sendMessage({ type: "LUAI_POPUP_STATUS" }, (st) => {
   if (!st) return;
-  setPill("desktop-st", st.desktopAlive, "Connected", "Open Luai PC");
+  setPill("desktop-st", st.desktopAlive, "Connected", "Open Parley");
   setPill("tab-st", st.arenaTabOpen, "Open", "Not Open");
   setPill("agent-st", st.agentModeReady, "Ready", "Switch to Agent");
 });

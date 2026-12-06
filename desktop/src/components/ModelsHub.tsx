@@ -88,7 +88,7 @@ export function ModelsHub({
       directory: true,
       multiple: false,
       defaultPath: modelDir || undefined,
-      title: 'Choose Folder Where Luai Stores & Downloads GGUF Models',
+      title: 'Choose Folder Where Parley Stores & Downloads GGUF Models',
     });
     if (typeof selected === 'string' && selected.trim()) {
       await onChangeModelDir(selected);
@@ -264,7 +264,7 @@ export function ModelsHub({
             </div>
             <div>
               Download one of the curated unrestricted PC models below, or click{' '}
-              <span className="font-semibold">Change Install Folder…</span> to point Luai at your existing GGUF library.
+              <span className="font-semibold">Change Install Folder…</span> to point Parley at your existing GGUF library.
             </div>
           </div>
         ) : (
