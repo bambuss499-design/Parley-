@@ -804,6 +804,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn workspace_search_reports_its_limits() {
+        let root = std::env::temp_dir().join(format!("parley-search-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("notes"), "hello world\n").unwrap();
+        let found = search_in_workspace(&root, "hello", ".", 10).unwrap();
+        assert!(found.starts_with("Search is depth-limited"));
+        assert!(found.contains("notes:1: hello world"));
+        let empty = search_in_workspace(&root, "unmatched", ".", 10).unwrap();
+        assert!(empty.contains("results may be incomplete"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn workspace_reads_and_editor_reject_oversized_files() {
         let root = std::env::temp_dir().join(format!("parley-read-limit-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();

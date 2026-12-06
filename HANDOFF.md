@@ -153,3 +153,4 @@ Directory enumeration now considers at most 5,000 entries per directory before s
 File-search and model-facing directory results now explicitly warn that bounded traversal can be incomplete, rather than implying no match proves absence. The workspace browser itself still needs visible pagination/limits.
 Bounded-search and directory warnings are placed first so truncated private command results retain them; the wording no longer assumes a misleading exact depth count.
 The workspace browser now warns that folder listings are bounded and may be incomplete. Pagination is still unimplemented.
+Added a workspace-search test that checks both positive and no-match results disclose bounded traversal; it has not run on Rust CI yet.
