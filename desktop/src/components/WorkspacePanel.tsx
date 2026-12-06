@@ -624,12 +624,18 @@ export function WorkspacePanel({
                 </div>
               </div>
               {editing ? (
-                <textarea
-                  value={editDraft}
-                  onChange={(e) => setEditDraft(e.target.value)}
-                  className="flex-1 w-full p-3 bg-transparent outline-none font-mono text-xs leading-relaxed resize-none"
-                  style={{ color: 'var(--text-primary)' }}
-                />
+                <>
+                  <p className="px-3 pt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    Saving replaces the file and may not preserve all filesystem metadata. Keep a separate backup for important files.
+                  </p>
+                  <textarea
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    className="flex-1 w-full p-3 bg-transparent outline-none font-mono text-xs leading-relaxed resize-none"
+                    style={{ color: 'var(--text-primary)' }}
+                    aria-label="File contents"
+                  />
+                </>
               ) : (
                 <pre
                   className="flex-1 p-3 overflow-auto font-mono text-[11px] leading-relaxed whitespace-pre-wrap"

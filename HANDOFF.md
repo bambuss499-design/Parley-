@@ -142,3 +142,4 @@ Manual editor saves prepare and flush a same-directory temporary file, preserve 
 Workspace switching/revocation now resets the editor state and parent navigation checks for a dirty draft. Temporary-file replacement preserves Rust file permissions but does not promise preservation of all ACLs, alternate streams, hard links or other filesystem metadata; avoid using the editor on files where those are required until platform-specific handling is added.
 Workspace preview/tool reads now enforce the 2 MiB limit while reading rather than after allocating the entire file; large files return an actionable error.
 Closing the workspace drawer now also checks for unsaved editor changes. Switching other top-level views can still unmount the panel without that confirmation.
+The editor now warns users that replacement may not preserve all filesystem metadata and recommends a separate backup. The textarea has an accessible label.
