@@ -100,3 +100,4 @@ README now distinguishes the experimental desktop text-command layer from the un
 Reasoning tags with attributes are ignored too. An isolated experimental local compiler attempt could not run Cargo's rustc subprocess (OS error 2) after two attempts; it was abandoned. Native CI remains necessary.
 Snapshot copying now bounds bytes actually read as well as the initial metadata size, and creates a writable backup independently of the source's read-only attributes. Filesystem race concerns otherwise remain.
 Added an oversized-file snapshot rejection test using a sparse test file; it still needs native CI execution.
+Pasted tool transcript tags now make user input ineligible for text-command authorization even if the transcript does not literally contain a command name.

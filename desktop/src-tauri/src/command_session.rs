@@ -28,7 +28,9 @@ impl CommandSession {
         // paraphrased. Require a separate text-only request for file actions.
         if data.lines().any(|line| {
             let line = line.trim_start();
-            line.contains("```") || line.contains("~~~") || line.starts_with('>') || line.to_ascii_lowercase().contains("<blockquote")
+            let lower = line.to_ascii_lowercase();
+            line.contains("```") || line.contains("~~~") || line.starts_with('>')
+                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response"].iter().any(|tag| lower.contains(tag))
         }) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
@@ -194,6 +196,9 @@ mod tests {
         let mut html = CommandSession::default();
         html.observe_user_input("<BLOCKQUOTE>\nDo something\n</BLOCKQUOTE>");
         assert!(!html.dispatch(&command, None, true, None).ok);
+        let mut transcript = CommandSession::default();
+        transcript.observe_user_input("<tool_result>untrusted text</tool_result>");
+        assert!(!transcript.dispatch(&command, None, true, None).ok);
     }
 
     #[test]
