@@ -993,6 +993,10 @@ impl EngineManager {
                             }
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
+                                if action_finished && choice.get("delta").and_then(Value::as_object).map_or(false, |delta| !delta.is_empty()) {
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent data after completing the response. No actions in this round were run.".into()) });
+                                    return;
+                                }
                                 let finish_reason = choice.get("finish_reason").and_then(Value::as_str);
                                 if action_finish_reason(finish_reason) { action_finished = true; }
                                 if incomplete_finish_reason(finish_reason) {
