@@ -132,22 +132,48 @@ fun LuaiTheme(
         darkColorScheme(
             primary = palette.accentPrimary,
             secondary = palette.accentSecondary,
+            tertiary = palette.accentPrimary,
             background = palette.bgMid,
             surface = palette.glassElevated,
+            surfaceVariant = palette.codeBackground,
+            surfaceTint = Color.Transparent,
+            outline = palette.glassBorder,
+            primaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onPrimaryContainer = palette.textPrimary,
+            secondaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onSecondaryContainer = palette.textPrimary,
+            tertiaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onTertiaryContainer = palette.textPrimary,
             onPrimary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onSecondary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onTertiary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textSecondary,
             error = palette.statusError
         )
     } else {
         lightColorScheme(
             primary = palette.accentPrimary,
             secondary = palette.accentSecondary,
+            tertiary = palette.accentPrimary,
             background = palette.bgMid,
             surface = palette.glassElevated,
+            surfaceVariant = palette.codeBackground,
+            surfaceTint = Color.Transparent,
+            outline = palette.glassBorder,
+            primaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onPrimaryContainer = palette.textPrimary,
+            secondaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onSecondaryContainer = palette.textPrimary,
+            tertiaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            onTertiaryContainer = palette.textPrimary,
             onPrimary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onSecondary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onTertiary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
+            onSurfaceVariant = palette.textSecondary,
             error = palette.statusError
         )
     }
