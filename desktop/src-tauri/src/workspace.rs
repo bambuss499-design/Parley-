@@ -843,6 +843,17 @@ mod tests {
     }
 
     #[test]
+    fn malformed_edit_does_not_remove_matched_text() {
+        let root = std::env::temp_dir().join(format!("parley-invalid-edit-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "keep").unwrap();
+        let result = execute_workspace_tool(&root, false, "one", "edit_file", &json!({"path":"note", "old_text":"keep"}));
+        assert!(!result.ok);
+        assert_eq!(fs::read_to_string(root.join("note")).unwrap(), "keep");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn unicode_tool_preview_only_marks_real_truncation() {
         let root = std::env::temp_dir().join(format!("parley-unicode-preview-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
