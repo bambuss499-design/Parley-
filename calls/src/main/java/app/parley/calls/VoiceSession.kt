@@ -68,12 +68,13 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
         } catch (_: Exception) { recognizer?.destroy(); recognizer = null; status("Could not start recognition. Check microphone permission and retry.") }
     }
 
-    fun speak(text: String) {
+    fun speak(text: String): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (!ttsReady || closed) { status("Text to speech is not ready."); return }
+        if (!ttsReady || closed) { status("Text to speech is not ready."); return false }
         recognizer?.cancel()
         tts?.stop()
         sentenceChunks(text).forEach { sentence -> tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) }
+        return true
     }
     fun mute() { recognizer?.cancel(); tts?.stop(); status("Muted") }
     fun close() { closed = true; recognizer?.destroy(); recognizer = null; tts?.stop(); tts?.shutdown(); tts = null }

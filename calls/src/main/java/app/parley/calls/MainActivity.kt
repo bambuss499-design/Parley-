@@ -328,10 +328,9 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
         voice = session
         onDispose { session.close(); voice = null }
     }
-    LaunchedEffect(waiting, latestAnswer?.id, voice) {
+    LaunchedEffect(waiting, latestAnswer?.id, voice, status) {
         if (waiting && latestAnswer != null && latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null) {
-            voice?.speak(latestAnswer.text)
-            onAnswerSpoken()
+            if (voice?.speak(latestAnswer.text) == true) onAnswerSpoken()
         }
     }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
