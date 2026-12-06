@@ -320,7 +320,9 @@ async fn send_arena_api_stream(
     app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
     system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
 ) -> Result<(), String> {
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens).await
+    let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
+    let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode == "read_only").await
 }
 
 #[tauri::command]
