@@ -164,6 +164,24 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn snapshots_use_private_directories_and_refuse_linked_storage() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let base = std::env::temp_dir().join(format!("parley-private-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "secret").unwrap();
+        before_mutation(&root, &snapshots, "edit_file", &json!({"path":"note"})).unwrap();
+        assert_eq!(fs::metadata(&snapshots).unwrap().permissions().mode() & 0o777, 0o700);
+        let entry = fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(fs::metadata(entry).unwrap().permissions().mode() & 0o777, 0o700);
+        symlink(&snapshots, base.join("linked-snapshots")).unwrap();
+        assert!(before_mutation(&root, &base.join("linked-snapshots"), "edit_file", &json!({"path":"note"})).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn internal_links_are_not_used_for_mutations() {
         use std::os::unix::fs::symlink;
         let base = std::env::temp_dir().join(format!("parley-inside-link-{}", uuid::Uuid::new_v4()));
