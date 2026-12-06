@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    luai_desktop_lib::run()
+    parley_desktop_lib::run()
 }

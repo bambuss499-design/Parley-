@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Luai",
+  "productName": "Parley",
   "version": "1.0.0",
-  "identifier": "com.luai.desktop",
+  "identifier": "app.parley.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Luai · Private Local AI Studio",
+        "title": "Parley",
         "width": 1340,
         "height": 860,
         "minWidth": 960,

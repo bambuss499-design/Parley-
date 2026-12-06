@@ -1,4 +1,4 @@
-name: Build Luai Windows Desktop (.exe)
+name: Build Parley Windows Desktop (.exe)
 
 on:
   push:
@@ -136,10 +136,10 @@ jobs:
           if (-not $setupExe) {
             throw "NSIS installer *-setup.exe was not generated"
           }
-          $outSetup = Join-Path $distDir "Luai-Desktop-v1.0.0-x64-Setup.exe"
+          $outSetup = Join-Path $distDir "Parley-Desktop-v1.0.0-x64-Setup.exe"
           Copy-Item -Path $setupExe.FullName -Destination $outSetup -Force
 
-          $mainExe = Get-ChildItem -Path "desktop\src-tauri\target\release\*.exe" | Where-Object { $_.Name -match "^(luai-desktop|Luai)\.exe$" } | Select-Object -First 1
+          $mainExe = Get-ChildItem -Path "desktop\src-tauri\target\release\*.exe" | Where-Object { $_.Name -match "^(parley-desktop|Parley)\.exe$" } | Select-Object -First 1
           if (-not $mainExe) {
             $mainExe = Get-ChildItem -Path "desktop\src-tauri\target\release\*.exe" | Where-Object { $_.Name -notmatch "uninstall" } | Select-Object -First 1
           }
@@ -147,30 +147,30 @@ jobs:
             throw "Release executable not found in desktop/src-tauri/target/release"
           }
 
-          $portableStage = Join-Path $env:RUNNER_TEMP "luai-portable-stage\Luai"
+          $portableStage = Join-Path $env:RUNNER_TEMP "parley-portable-stage\Parley"
           if (Test-Path $portableStage) { Remove-Item -Recurse -Force $portableStage }
           $portableEngine = Join-Path $portableStage "engine"
           $portableExt = Join-Path $portableStage "extension"
           New-Item -ItemType Directory -Force -Path $portableEngine | Out-Null
           New-Item -ItemType Directory -Force -Path $portableExt | Out-Null
 
-          Copy-Item -Path $mainExe.FullName -Destination (Join-Path $portableStage "Luai.exe") -Force
+          Copy-Item -Path $mainExe.FullName -Destination (Join-Path $portableStage "Parley.exe") -Force
           Copy-Item -Path "desktop\src-tauri\resources\engine\*" -Destination $portableEngine -Force
           Copy-Item -Path "desktop\src-tauri\resources\extension\*" -Destination $portableExt -Force
           $readmeLines = @(
-            "Luai Desktop v1.0.0 - Portable Windows x64 Edition",
+            "Parley Desktop v1.0.0 - Portable Windows x64 Edition",
             "==================================================",
-            "1. Extract this entire Luai folder anywhere on your PC (e.g. D:\Apps\Luai).",
-            "2. Keep engine\ and extension\ folders next to Luai.exe.",
-            "3. Double-click Luai.exe to launch.",
+            "1. Extract this entire Parley folder anywhere on your PC (e.g. D:\Apps\Parley).",
+            "2. Keep engine\ and extension\ folders next to Parley.exe.",
+            "3. Double-click Parley.exe to launch.",
             "4. Open Models & Folder to pick a model storage directory, Workspace to grant single-folder AI access, and Experimental to install the Arena Agent browser bridge."
           )
           $readmeLines -join "`r`n" | Set-Content -Path (Join-Path $portableStage "README-PORTABLE.txt") -Encoding UTF8
 
-          $outPortable = Join-Path $distDir "Luai-Desktop-v1.0.0-x64-Portable.zip"
+          $outPortable = Join-Path $distDir "Parley-Desktop-v1.0.0-x64-Portable.zip"
           Compress-Archive -Path $portableStage -DestinationPath $outPortable -CompressionLevel Optimal -Force
 
-          $outExtZip = Join-Path $distDir "Luai-Arena-Extension.zip"
+          $outExtZip = Join-Path $distDir "Parley-Bridge.zip"
           Compress-Archive -Path "desktop\extension\*" -DestinationPath $outExtZip -CompressionLevel Optimal -Force
 
           Get-ChildItem -Path $distDir | Format-Table Name, Length
@@ -178,11 +178,11 @@ jobs:
       - name: Upload Windows deliverables as workflow artifact
         uses: actions/upload-artifact@v6
         with:
-          name: Luai-Desktop-v1.0.0-Windows-x64
+          name: Parley-Desktop-v1.0.0-Windows-x64
           path: |
-            dist-win/Luai-Desktop-v1.0.0-x64-Setup.exe
-            dist-win/Luai-Desktop-v1.0.0-x64-Portable.zip
-            dist-win/Luai-Arena-Extension.zip
+            dist-win/Parley-Desktop-v1.0.0-x64-Setup.exe
+            dist-win/Parley-Desktop-v1.0.0-x64-Portable.zip
+            dist-win/Parley-Bridge.zip
           retention-days: 30
 
       - name: Publish Windows GitHub Prerelease
@@ -195,10 +195,10 @@ jobs:
           $shortSha = $env:GITHUB_SHA.Substring(0, 7)
           $tag = "win-v1.0.0-b$env:GITHUB_RUN_NUMBER-$shortSha"
           gh release create $tag `
-            dist-win/Luai-Desktop-v1.0.0-x64-Setup.exe `
-            dist-win/Luai-Desktop-v1.0.0-x64-Portable.zip `
-            dist-win/Luai-Arena-Extension.zip `
+            dist-win/Parley-Desktop-v1.0.0-x64-Setup.exe `
+            dist-win/Parley-Desktop-v1.0.0-x64-Portable.zip `
+            dist-win/Parley-Bridge.zip `
             --target "$env:GITHUB_SHA" `
-            --title "Luai Windows Desktop v1.0.0 ($tag)" `
-            --notes "Windows 10/11 x64 Desktop Edition (NSIS Installer + Portable ZIP) built from commit $env:GITHUB_SHA. Includes Vulkan Hybrid llama.cpp engine tuned for NVIDIA GTX 1050 2GB + 16GB DDR4 RAM, user-selectable model install directory, Vision + Thinking GGUF catalog, and Frutiger Aero Prism UI." `
+            --title "Parley Windows Desktop v1.0.0 ($tag)" `
+            --notes "Windows 10/11 x64 Desktop Edition (NSIS Installer + Portable ZIP) built from commit $env:GITHUB_SHA. Includes Vulkan Hybrid llama.cpp engine tuned for NVIDIA GTX 1050 2GB + 16GB DDR4 RAM, user-selectable model install directory, Vision + Thinking GGUF catalog, and Parley UI." `
             --prerelease

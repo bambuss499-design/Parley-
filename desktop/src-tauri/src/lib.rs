@@ -4,6 +4,7 @@ mod downloader;
 mod engine;
 mod hardware;
 mod models;
+mod migration;
 mod voice;
 mod web;
 mod workspace;
@@ -708,7 +709,9 @@ pub fn run() {
             let default_model_dir = local_data.join("Models");
             let _ = std::fs::create_dir_all(&default_model_dir);
 
-            let db_path = local_data.join("luai.db");
+            let db_path = local_data.join("parley.db");
+            migration::migrate_database(&local_data, &db_path)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             let db = Arc::new(
                 Database::open(&db_path, &default_model_dir.to_string_lossy())
                     .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?,
