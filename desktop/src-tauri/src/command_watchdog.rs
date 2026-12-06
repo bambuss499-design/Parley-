@@ -336,6 +336,15 @@ mod tests {
     }
 
     #[test]
+    fn malformed_argument_syntax_does_not_emit_a_command() {
+        let mut parser = Watchdog::default();
+        for line in ["parley_file_read path=x path=y\n", "parley_file_read path=\n", "parley_file_read PATH=x\n", "parley_file_read path=\"x\"suffix\n", "parley_file_read path=\"unterminated\n"] {
+            assert!(parser.feed(line).is_empty());
+        }
+        assert_eq!(parser.feed("parley_file_read path=x\n").len(), 1);
+    }
+
+    #[test]
     fn rejects_oversized_or_invalid_commands() {
         let mut parser = Watchdog::default();
         assert!(parser.feed("parley_read path=x path=y\n").is_empty());

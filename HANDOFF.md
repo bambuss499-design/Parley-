@@ -111,3 +111,4 @@ Latest CI check (after ten further commits): Windows run for `341e68f` was in pr
 Added a character-by-character stream test combining fenced code, UTF-8 text and a multiline command; it checks exactly-once emission without assuming chunk boundaries.
 The untrusted-input replay guard now fails closed on abnormally long command names instead of retaining arbitrarily large names.
 Oversized untrusted input lines also fail the replay guard closed rather than being parsed into large command headers; ordinary chat remains available.
+Additional malformed-argument tests cover duplicate keys, missing values, invalid keys and malformed JSON-quoted values, followed by a valid command.
