@@ -770,6 +770,7 @@ pub fn execute_workspace_tool(
 
     match res {
         Ok(output) => {
+            let truncated = output.chars().count() > 600;
             let preview: String = output.chars().take(600).collect();
             let summary = match tool_name {
                 "list_dir" => format!("Listed {}", target_path),
@@ -789,7 +790,7 @@ pub fn execute_workspace_tool(
                 target_path,
                 summary,
                 ok: true,
-                output_preview: if output.len() > 600 {
+                output_preview: if truncated {
                     format!("{preview}…")
                 } else {
                     output
