@@ -5,13 +5,19 @@ use crate::workspace::{execute_workspace_tool, ToolExecutionRecord};
 
 const MAX_COMMANDS: usize = 40;
 
-#[derive(Default)]
 pub struct CommandSession {
+    session_id: String,
     untrusted: UntrustedCommands,
     seen: HashSet<String>,
     sequence: usize,
     external_data_seen: bool,
     mutation_done: bool,
+}
+
+impl Default for CommandSession {
+    fn default() -> Self {
+        Self { session_id: uuid::Uuid::new_v4().to_string(), untrusted: UntrustedCommands::default(), seen: HashSet::new(), sequence: 0, external_data_seen: false, mutation_done: false }
+    }
 }
 
 impl CommandSession {
@@ -23,7 +29,7 @@ impl CommandSession {
     }
 
     pub fn dispatch(&mut self, command: &Command, root: Option<&Path>, read_only: bool, snapshot_base: Option<&Path>) -> ToolExecutionRecord {
-        let id = format!("parley-command-{}", self.sequence);
+        let id = format!("parley-command-{}-{}", self.session_id, self.sequence);
         self.sequence += 1;
         let failed = |message: &str| ToolExecutionRecord {
             id: id.clone(), tool_name: command.name.clone(),
@@ -139,6 +145,14 @@ mod tests {
         let record = session.dispatch(&command, None, true, None);
         assert!(!record.ok);
         assert!(record.output_preview.contains("untrusted"));
+    }
+
+    #[test]
+    fn command_ids_are_distinct_between_responses() {
+        let command = Watchdog::default().feed("parley_file_read path=x\n").remove(0);
+        let first = CommandSession::default().dispatch(&command, None, true, None);
+        let second = CommandSession::default().dispatch(&command, None, true, None);
+        assert_ne!(first.id, second.id);
     }
 
     #[test]
