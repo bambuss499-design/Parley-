@@ -20,6 +20,7 @@ pub struct Watchdog {
     disabled: bool,
     reasoning: bool,
     quote_block: Option<&'static str>,
+    data_block: Option<&'static str>,
 }
 
 impl Watchdog {
@@ -75,6 +76,15 @@ impl Watchdog {
                 }
             }
             if self.fence.is_some() { continue; }
+            if let Some(end) = self.data_block {
+                if line.contains(end) { self.data_block = None; }
+                continue;
+            }
+            let data_tag = [("<tool_call>", "</tool_call>"), ("<tool_result>", "</tool_result>"), ("<tool_response>", "</tool_response>")];
+            if let Some((_, end)) = data_tag.iter().find(|(start, _)| line.contains(start)) {
+                if !line.contains(end) { self.data_block = Some(*end); }
+                continue;
+            }
             if let Some(end) = self.quote_block {
                 if line.contains(end) { self.quote_block = None; }
                 continue;
@@ -195,6 +205,14 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("parley_file_create path=x <<<\npartial").is_empty());
         assert!(parser.finish().is_empty());
+    }
+
+    #[test]
+    fn tool_transcript_tags_are_not_executable() {
+        let mut parser = Watchdog::default();
+        let commands = parser.feed("<tool_result>\nparley_file_delete path=x\n</tool_result>\nparley_file_read path=x\n");
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].name, "parley_file_read");
     }
 
     #[test]
