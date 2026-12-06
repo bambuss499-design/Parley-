@@ -85,7 +85,8 @@ impl Watchdog {
             }
             let data_tag = [("tool_call", "</tool_call>"), ("tool_result", "</tool_result>"), ("tool_response", "</tool_response>")];
             if let Some((_, end)) = data_tag.iter().find(|(name, _)| {
-                lower_line.match_indices(&format!("<{name}")).any(|(i, _)| {
+                let start = format!("<{name}");
+                lower_line.match_indices(start.as_str()).any(|(i, _)| {
                     lower_line[i + name.len() + 1..].chars().next().is_some_and(|c| c == '>' || c.is_ascii_whitespace())
                 })
             }) {
