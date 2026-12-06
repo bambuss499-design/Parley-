@@ -11,7 +11,7 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<(), String> {
     let mut total = incoming;
     let entries = fs::read_dir(base).map_err(|_| "Could not inspect snapshot storage.")?;
     for (index, entry) in entries.enumerate() {
-        if index >= MAX_SNAPSHOT_ENTRIES { return Err("Snapshot storage has reached its entry limit. Review saved snapshots before continuing.".into()); }
+        if index + 1 >= MAX_SNAPSHOT_ENTRIES { return Err("Snapshot storage has reached its entry limit. Review saved snapshots before continuing.".into()); }
         let entry = entry.map_err(|_| "Could not inspect snapshot storage.")?;
         let metadata = fs::symlink_metadata(entry.path()).map_err(|_| "Could not inspect snapshot storage.")?;
         if !metadata.is_dir() { return Err("Snapshot storage contains an unexpected entry. Review it before continuing.".into()); }
