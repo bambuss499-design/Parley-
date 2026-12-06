@@ -498,6 +498,7 @@ export function WorkspacePanel({
             </pre>
           ) : (
             <>
+              <p className="px-2 py-1 text-xs" style={{ color: 'var(--text-secondary)' }}>Folder listings are limited and may be incomplete.</p>
               <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold opacity-75">
                 {relPath !== '.' && (
                   <button
