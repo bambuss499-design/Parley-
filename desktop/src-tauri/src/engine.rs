@@ -210,6 +210,29 @@ fn dispatch_native_workspace_tool(root: &Path, read_only: bool, snapshots: Optio
     execute_workspace_tool(root, read_only, id, tool, args)
 }
 
+#[cfg(test)]
+mod native_snapshot_tests {
+    use super::*;
+    #[test]
+    fn native_writes_require_a_snapshot_and_preserve_original() {
+        let base = std::env::temp_dir().join(format!("parley-native-snapshot-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let snapshots = base.join("snapshots");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("note"), "before").unwrap();
+        let args = json!({"path":"note", "content":"after"});
+        assert!(!dispatch_native_workspace_tool(&root, false, None, "one", "write_file", &args).ok);
+        assert_eq!(std::fs::read_to_string(root.join("note")).unwrap(), "before");
+        assert!(!dispatch_native_workspace_tool(&root, true, Some(&snapshots), "two", "write_file", &args).ok);
+        assert!(!snapshots.exists());
+        assert!(dispatch_native_workspace_tool(&root, false, Some(&snapshots), "three", "write_file", &args).ok);
+        let entry = std::fs::read_dir(&snapshots).unwrap().next().unwrap().unwrap().path();
+        assert_eq!(std::fs::read_to_string(entry.join("original")).unwrap(), "before");
+        assert_eq!(std::fs::read_to_string(root.join("note")).unwrap(), "after");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+}
+
 pub(crate) fn dispatch_commands(
     app: &AppHandle, stream_id: &str, session: &mut crate::command_session::CommandSession,
     commands: &[crate::command_watchdog::Command], root: Option<&Path>, read_only: bool, snapshots: Option<&Path>,
