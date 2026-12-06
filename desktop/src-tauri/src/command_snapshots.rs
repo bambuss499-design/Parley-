@@ -7,6 +7,50 @@ const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SNAPSHOT_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_SNAPSHOT_ENTRIES: usize = 1_000;
 
+#[cfg(unix)]
+fn ensure_single_link(path: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::metadata(path).map_err(|_| "Could not inspect file links; no changes were made.")?;
+    if metadata.nlink() != 1 { return Err("Files with multiple hard links cannot be modified safely.".into()); }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn ensure_single_link(path: &Path) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    struct FileTime { low: u32, high: u32 }
+    #[repr(C)]
+    struct FileInformation {
+        attributes: u32,
+        creation: FileTime,
+        access: FileTime,
+        write: FileTime,
+        volume: u32,
+        size_high: u32,
+        size_low: u32,
+        link_count: u32,
+        index_high: u32,
+        index_low: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" { fn GetFileInformationByHandle(handle: *mut std::ffi::c_void, info: *mut FileInformation) -> i32; }
+    let file = fs::File::open(path).map_err(|_| "Could not inspect file links; no changes were made.")?;
+    let mut info = std::mem::MaybeUninit::<FileInformation>::uninit();
+    // The Windows API initializes the whole structure on success. The file
+    // handle remains owned and open for the duration of the call.
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
+    if ok == 0 { return Err("Could not inspect file links; no changes were made.".into()); }
+    let info = unsafe { info.assume_init() };
+    if info.link_count != 1 { return Err("Files with multiple hard links cannot be modified safely.".into()); }
+    Ok(())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn ensure_single_link(_path: &Path) -> Result<(), String> {
+    Err("Hard-link safety checks are unavailable on this platform.".into())
+}
+
 fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
     let mut total = incoming;
     let entries = fs::read_dir(base).map_err(|_| "Could not inspect snapshot storage.")?;
@@ -90,12 +134,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     if matches!(tool, "edit_file" | "move_entry" | "delete_entry") && !source.is_file() {
         return Err("Only existing files can be changed by this command.".into());
     }
-    #[cfg(unix)]
-    if matches!(tool, "write_file" | "edit_file") && source.is_file() {
-        use std::os::unix::fs::MetadataExt;
-        let metadata = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?;
-        if metadata.nlink() > 1 { return Err("Files with multiple hard links cannot be modified safely.".into()); }
-    }
+    if matches!(tool, "write_file" | "edit_file") && source.is_file() { ensure_single_link(&source)?; }
     let size = if source.is_file() {
         let size = fs::metadata(&source).map_err(|_| "Could not inspect the file for snapshotting.")?.len();
         if size > MAX_SNAPSHOT_BYTES { return Err("The file is too large to snapshot; no changes were made.".into()); }
