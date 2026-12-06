@@ -356,6 +356,10 @@ pub struct UntrustedCommands {
 impl UntrustedCommands {
     pub fn observe(&mut self, text: &str) {
         for line in text.lines() {
+            if line.len() > MAX_LINE {
+                self.saturated = true;
+                return;
+            }
             // Match even inside line-numbered reads and quoted documents. A
             // model must not turn source text into an executable instruction.
             for (offset, _) in line.match_indices("parley_") {
@@ -386,6 +390,14 @@ mod provenance_tests {
         let mut sources = UntrustedCommands::default();
         sources.observe("   17: Documentation says parley_file_delete path=example\n");
         let command = Watchdog::default().feed("parley_file_delete path=other\n").remove(0);
+        assert!(sources.contains(&command));
+    }
+
+    #[test]
+    fn replay_guard_fails_closed_on_oversized_input_line() {
+        let mut sources = UntrustedCommands::default();
+        sources.observe(&"x".repeat(MAX_LINE + 1));
+        let command = Watchdog::default().feed("parley_file_read path=x\n").remove(0);
         assert!(sources.contains(&command));
     }
 
