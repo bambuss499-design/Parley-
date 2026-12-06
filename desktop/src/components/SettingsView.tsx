@@ -119,6 +119,12 @@ export function SettingsView({
         {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
         {arenaModels.length > 0 && <details><summary>Available models ({arenaModels.length})</summary><ul className="text-sm mt-2 max-h-48 overflow-auto">{arenaModels.map((id) => <li key={id}>{id}</li>)}</ul></details>}
       </section>
+      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-bold">Text commands</h2>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>Experimental. The model may request actions in the folder you chose. Read-only mode prevents changes. Results from files and the web can contain misleading instructions; review activity and confirm further actions in a new message.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.commandProtocolEnabled} onChange={(e) => patch({commandProtocolEnabled:e.target.checked})} /> Enable text commands</label>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>This switch does not change the existing local model tool-calling setting or folder permissions.</p>
+      </section>
       {/* Hardware Telemetry */}
       <section
         className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"

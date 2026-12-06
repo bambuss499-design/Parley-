@@ -511,7 +511,7 @@ impl EngineManager {
     pub async fn start_arena_api_stream(
         self: &Arc<Self>, app: AppHandle, stream_id: String, model: String,
         system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
-        workspace_root: Option<PathBuf>, workspace_read_only: bool,
+        workspace_root: Option<PathBuf>, workspace_read_only: bool, commands_enabled: bool,
     ) -> Result<(), String> {
         let model = model.trim().to_owned();
         if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
@@ -525,7 +525,7 @@ impl EngineManager {
         }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
-        if workspace_root.is_some() { prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT); }
+        if commands_enabled && workspace_root.is_some() { prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT); }
         let mut messages = Vec::new();
         if !prompt.trim().is_empty() { messages.push(json!({"role":"system", "content": prompt})); }
         for turn in history {
@@ -545,7 +545,7 @@ impl EngineManager {
         }
         self.cancel_stream().await;
         let join = tokio::spawn(async move {
-            let result = crate::arena_api::stream_chat(app.clone(), &stream_id, key, model, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots).await;
+            let result = crate::arena_api::stream_chat(app.clone(), &stream_id, key, model, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled).await;
             let _ = app.emit("chat-done", ChatDoneEvent { stream_id, cancelled: false, tokens_per_sec: None, token_count: None, error: result.err() });
         });
         *self.active_abort.lock().await = Some(join.abort_handle());
@@ -567,6 +567,7 @@ impl EngineManager {
         workspace_root: Option<PathBuf>,
         workspace_read_only: bool,
         internet_enabled: bool,
+        commands_enabled: bool,
     ) -> Result<(), String> {
         self.cancel_stream().await;
 
@@ -599,7 +600,7 @@ impl EngineManager {
             full_system.push_str(&folder_note);
         }
 
-        if workspace_root.is_some() {
+        if commands_enabled && workspace_root.is_some() {
             full_system.push_str("\n\n");
             full_system.push_str(COMMAND_PROMPT);
         }
@@ -825,7 +826,7 @@ impl EngineManager {
 
                                 if !content_delta.is_empty() {
                                     let available = 11usize.saturating_sub(commands.len());
-                                    commands.extend(watchdog.feed(&content_delta).into_iter().take(available));
+                                    if commands_enabled { commands.extend(watchdog.feed(&content_delta).into_iter().take(available)); }
                                     round_content.push_str(&content_delta);
                                 }
                                 if !thinking_delta.is_empty() {

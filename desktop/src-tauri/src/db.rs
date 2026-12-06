@@ -189,6 +189,7 @@ impl Database {
                 .get_kv(&conn, "experimental_enabled")
                 .map(|s| s == "true")
                 .unwrap_or(false),
+            command_protocol_enabled: self.get_kv(&conn, "command_protocol_enabled").map(|s| s == "true").unwrap_or(false),
             theme_id,
             glass_blur: self
                 .get_kv(&conn, "glass_blur")
@@ -274,6 +275,7 @@ impl Database {
             "experimental_enabled",
             if s.experimental_enabled { "true" } else { "false" },
         )?;
+        self.set_kv(&conn, "command_protocol_enabled", if s.command_protocol_enabled { "true" } else { "false" })?;
         self.set_kv(&conn, "theme_id", &s.theme_id)?;
         self.set_kv(&conn, "glass_blur", &s.glass_blur.to_string())?;
         self.set_kv(&conn, "bokeh_intensity", &s.bokeh_intensity.to_string())?;

@@ -94,6 +94,7 @@ export interface AppSettings {
   workspaceMode: 'full' | 'read_only';
   internetEnabled: boolean;
   experimentalEnabled: boolean;
+  commandProtocolEnabled: boolean;
   themeId: ThemeId;
   glassBlur: number;
   bokehIntensity: number;

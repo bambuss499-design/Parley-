@@ -97,6 +97,8 @@ pub struct AppSettings {
     pub internet_enabled: bool,
     #[serde(default)]
     pub experimental_enabled: bool,
+    #[serde(default)]
+    pub command_protocol_enabled: bool,
     pub theme_id: String,
     pub glass_blur: u32,
     pub bokeh_intensity: f32,

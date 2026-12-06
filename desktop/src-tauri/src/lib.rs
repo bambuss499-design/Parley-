@@ -322,7 +322,7 @@ async fn send_arena_api_stream(
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
     let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode == "read_only").await
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode == "read_only", settings.command_protocol_enabled).await
 }
 
 #[tauri::command]
@@ -365,6 +365,7 @@ async fn send_chat_stream(
             workspace_root,
             workspace_read_only,
             settings.internet_enabled,
+            settings.command_protocol_enabled,
         )
         .await
 }

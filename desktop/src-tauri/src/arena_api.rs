@@ -83,6 +83,7 @@ pub(crate) async fn stream_chat(
     workspace_root: Option<std::path::PathBuf>,
     read_only: bool,
     snapshots: Option<std::path::PathBuf>,
+    commands_enabled: bool,
 ) -> Result<(), String> {
     use futures_util::StreamExt;
     use tauri::Emitter;
@@ -132,7 +133,7 @@ pub(crate) async fn stream_chat(
                 let reasoning = delta["reasoning_content"].as_str().unwrap_or("");
                 if !text.is_empty() {
                     let available = 11usize.saturating_sub(commands.len());
-                    commands.extend(watchdog.feed(text).into_iter().take(available));
+                    if commands_enabled { commands.extend(watchdog.feed(text).into_iter().take(available)); }
                     content.push_str(text);
                 }
                 if !text.is_empty() || !reasoning.is_empty() {
