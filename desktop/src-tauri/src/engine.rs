@@ -1170,9 +1170,11 @@ impl EngineManager {
                     let args_val: Value =
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
-                    let mut record = if !command_session.reserve_native_action() {
-                        ToolExecutionRecord { id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(), summary: "Tool limit reached".into(), ok: false, output_preview: "The action limit for this response was reached. Continue in a new message.".into() }
-                    } else if tc.name == "web_search" || tc.name == "fetch_webpage" {
+                    if !command_session.reserve_native_action() {
+                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
+                        return;
+                    }
+                    let mut record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
                         if command_session.has_untrusted_data() {
                             ToolExecutionRecord {
                                 id: tc.id.clone(), tool_name: tc.name.clone(), target_path: String::new(),

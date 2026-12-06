@@ -265,3 +265,4 @@ Added a cross-platform hard-link regression test for snapshot-backed writes/edit
 README now reflects the newly added but unverified Windows link-count check and continues to warn about hard links and concurrent filesystem races.
 Internal-link regression coverage now also verifies that a file move cannot target a linked directory in snapshot preflight.
 Windows snapshot and mutation preflight now also rejects metadata carrying `FILE_ATTRIBUTE_REPARSE_POINT` (including junctions), not only Rust's symbolic-link flag. This remains uncompiled/unverified in Windows CI and is subject to races between checks and operations.
+The local native stream now stops with an actionable error as soon as the shared action budget is exhausted instead of producing repeated blocked results and further follow-up rounds.
