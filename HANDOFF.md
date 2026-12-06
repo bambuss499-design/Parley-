@@ -231,3 +231,4 @@ Snapshot guidance now warns that backups may contain sensitive contents and have
 Snapshot preflight now refuses new snapshots when storage exceeds 2 GiB of original-file backups or 1,000 existing entries, and never deletes old backups automatically. The check is not a cross-process reservation, so simultaneous operations can exceed it; metadata overhead is not included. Users must inspect/manage backups manually when full.
 Corrected the snapshot entry-limit boundary so a 1,001st snapshot is not admitted when 1,000 entries already exist. Files growing during a copy can also exceed the estimate despite the per-file cap.
 Added a snapshot-capacity test for the size boundary and unexpected storage entries. Windows CI remains required, and the cap is deliberately non-destructive.
+The snapshot copy now also respects the remaining estimated storage budget if a source grows during copying; simultaneous processes can still race the capacity check.

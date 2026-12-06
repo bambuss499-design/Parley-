@@ -7,7 +7,7 @@ const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_SNAPSHOT_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_SNAPSHOT_ENTRIES: usize = 1_000;
 
-fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<(), String> {
+fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<u64, String> {
     let mut total = incoming;
     let entries = fs::read_dir(base).map_err(|_| "Could not inspect snapshot storage.")?;
     for (index, entry) in entries.enumerate() {
@@ -24,7 +24,7 @@ fn check_snapshot_capacity(base: &Path, incoming: u64) -> Result<(), String> {
         }
     }
     if total > MAX_SNAPSHOT_TOTAL_BYTES { return Err("Snapshot storage has reached its size limit. Review saved snapshots before continuing.".into()); }
-    Ok(())
+    Ok(MAX_SNAPSHOT_TOTAL_BYTES - total + incoming)
 }
 
 /// Save original files outside the granted workspace before modifying them.
@@ -72,7 +72,7 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
         if size > MAX_SNAPSHOT_BYTES { return Err("The file is too large to snapshot; no changes were made.".into()); }
         size
     } else { 0 };
-    check_snapshot_capacity(&base, size)?;
+    let copy_limit = check_snapshot_capacity(&base, size)?.min(MAX_SNAPSHOT_BYTES);
     let directory = base.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
     if source.is_file() {
@@ -81,8 +81,8 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
             use std::io::Read;
             let input = fs::File::open(&source).map_err(|e| e.to_string())?;
             let mut output = fs::OpenOptions::new().write(true).create_new(true).open(&original).map_err(|e| e.to_string())?;
-            let bytes = std::io::copy(&mut input.take(MAX_SNAPSHOT_BYTES + 1), &mut output).map_err(|e| e.to_string())?;
-            if bytes > MAX_SNAPSHOT_BYTES { return Err("The file grew beyond the snapshot size limit.".into()); }
+            let bytes = std::io::copy(&mut input.take(copy_limit + 1), &mut output).map_err(|e| e.to_string())?;
+            if bytes > copy_limit { return Err("The file grew beyond the available snapshot capacity.".into()); }
             output.sync_all().map_err(|e| e.to_string())?;
             Ok(())
         })();
