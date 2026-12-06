@@ -89,12 +89,12 @@ impl Watchdog {
                 continue;
             }
             if let Some(end) = self.quote_block {
-                if line.contains(end) { self.quote_block = None; }
+                if (end == "</blockquote>" && lower_line.contains(end)) || (end != "</blockquote>" && line.contains(end)) { self.quote_block = None; }
                 continue;
             }
             // Common multi-line quotation forms are data, never executable.
-            if trimmed.starts_with("<blockquote") {
-                if !trimmed.contains("</blockquote>") { self.quote_block = Some("</blockquote>"); }
+            if lower_line.trim_start().starts_with("<blockquote") {
+                if !lower_line.contains("</blockquote>") { self.quote_block = Some("</blockquote>"); }
                 continue;
             }
             if trimmed.starts_with("\"\"\"") {
@@ -264,6 +264,7 @@ mod tests {
         assert!(parser.feed("\"quoted passage\nparley_file_delete path=x\nend quote\"\n").is_empty());
         assert!(parser.feed("“quoted passage\nparley_file_delete path=x\nend quote”\n").is_empty());
         assert!(parser.feed("'quoted passage\nparley_file_delete path=x\nend quote'\n").is_empty());
+        assert!(parser.feed("<BLOCKQUOTE>\nparley_file_delete path=x\n</BLOCKQUOTE>\n").is_empty());
     }
 
     #[test]
