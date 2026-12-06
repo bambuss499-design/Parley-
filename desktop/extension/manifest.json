@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Parley Bridge",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Connects Parley to your signed-in Arena Agent Mode browser tab. Experimental.",
   "permissions": [
     "tabs",

@@ -112,14 +112,14 @@ fun SettingsSheet(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(swatchPalette.accentPrimary)
-                                .border(2.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+                                .border(2.dp, palette.glassBorder, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (selected) {
                                 Icon(
                                     Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = if (swatchPalette.isDark) Color(0xFF0B1022) else Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }

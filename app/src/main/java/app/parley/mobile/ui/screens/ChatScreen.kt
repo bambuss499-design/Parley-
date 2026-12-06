@@ -721,7 +721,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             Icon(
                                 Icons.Rounded.GraphicEq,
                                 contentDescription = "Voice Mode",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -738,7 +738,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                                 Icon(
                                     Icons.Rounded.Stop,
                                     contentDescription = "Stop generating",
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onError,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -762,7 +762,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                                 Icon(
                                     Icons.Rounded.ArrowUpward,
                                     contentDescription = "Send",
-                                    tint = Color.White,
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else palette.textSecondary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
