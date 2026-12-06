@@ -34,6 +34,7 @@ interface SidebarProps {
   onSelectConversation: (id: string) => void;
   onNewChat: () => void;
   onNewArenaChat: () => void;
+  onNewArenaApiChat: () => void;
   aKeyHeld: boolean;
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
@@ -78,6 +79,7 @@ export function Sidebar({
   onSelectConversation,
   onNewChat,
   onNewArenaChat,
+  onNewArenaApiChat,
   aKeyHeld,
   onRenameConversation,
   onDeleteConversation,
@@ -148,6 +150,7 @@ export function Sidebar({
     >
       {/* Top Action + Search */}
       <div className="p-3 space-y-2.5">
+        <button onClick={onNewArenaApiChat} className="w-full rounded-lg border px-3 py-2 text-sm text-left" style={{borderColor: 'var(--line)'}}>New Arena API chat</button>
         <div className="flex items-center gap-1.5">
           <button
             onClick={(e) => {
@@ -310,8 +313,8 @@ export function Sidebar({
                             style={{ color: 'var(--text-primary)' }}
                           >
                             <span className="truncate">{conv.title}</span>
-                            {conv.kind === 'arena_agent' && (
-                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>Arena</span>
+                            {conv.kind !== 'local' && (
+                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>{conv.kind === 'arena_api' ? 'Arena API' : 'Arena bridge'}</span>
                             )}
                           </div>
                           {conv.lastPreview && (

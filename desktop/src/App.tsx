@@ -108,7 +108,7 @@ export function App() {
 
   // Mutable ref holding raw streamed content & tool calls for active local or Arena generation
   const activeStreamRef = useRef<{
-    mode: 'local' | 'arena_agent';
+    mode: 'local' | 'arena_agent' | 'arena_api';
     streamId: string;
     msgId: string;
     convId: string;
@@ -221,7 +221,7 @@ export function App() {
     events
       .onChatDelta((ev) => {
         const cur = activeStreamRef.current;
-        if (!cur || cur.mode !== 'local' || cur.streamId !== ev.streamId) return;
+        if (!cur || cur.mode === 'arena_agent' || cur.streamId !== ev.streamId) return;
 
         cur.reasoningContent += ev.thinkingDelta;
         cur.rawContent += ev.contentDelta;
@@ -248,7 +248,7 @@ export function App() {
     events
       .onChatDone((ev) => {
         const cur = activeStreamRef.current;
-        if (!cur || cur.mode !== 'local' || cur.streamId !== ev.streamId) return;
+        if (!cur || cur.mode === 'arena_agent' || cur.streamId !== ev.streamId) return;
         activeStreamRef.current = null;
         setStreamingMsgId(null);
 
@@ -506,12 +506,12 @@ export function App() {
     void handleUpdateSettings({ ...settings, themeId: next.id });
   };
 
-  const handleNewChat = async (kind: 'local' | 'arena_agent' = 'local') => {
+  const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
     const conv: Conversation = {
       id: uid('conv'),
-      title: kind === 'arena_agent' ? 'Arena Agent Chat' : 'New Private Chat',
+      title: kind === 'arena_agent' ? 'Arena Agent Chat' : kind === 'arena_api' ? 'Arena API chat' : 'New Private Chat',
       personalityId: pid,
       kind,
       createdAt: now,
@@ -641,7 +641,7 @@ export function App() {
   const launchGeneration = async (
     convId: string,
     historyMsgs: ChatMessage[],
-    convKind: 'local' | 'arena_agent'
+    convKind: 'local' | 'arena_agent' | 'arena_api'
   ) => {
     if (!settings) return;
     const assistantMsg: ChatMessage = {
@@ -695,6 +695,10 @@ export function App() {
 
     const persona = activePersonality;
     try {
+      if (convKind === 'arena_api') {
+        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt: persona?.systemPrompt ?? '', history: promptTurns, maxTokens: settings.maxTokens });
+        return;
+      }
       await api.sendChatStream({
         streamId,
         systemPrompt: persona?.systemPrompt ?? '',
@@ -719,7 +723,7 @@ export function App() {
     const imgs = [...composerImages];
     if (!text && imgs.length === 0) return;
 
-    const convKind: 'local' | 'arena_agent' =
+    const convKind: 'local' | 'arena_agent' | 'arena_api' =
       activeConversation?.kind ?? (aKeyHeld ? 'arena_agent' : 'local');
 
     if (convKind === 'local' && engineStatus.phase !== 'ready') {
@@ -914,6 +918,7 @@ export function App() {
           onSelectConversation={handleSelectConversation}
           onNewChat={() => void handleNewChat('local')}
           onNewArenaChat={() => void handleNewChat('arena_agent')}
+          onNewArenaApiChat={() => void handleNewChat('arena_api')}
           aKeyHeld={aKeyHeld}
           onRenameConversation={handleRenameConversation}
           onDeleteConversation={handleDeleteConversation}

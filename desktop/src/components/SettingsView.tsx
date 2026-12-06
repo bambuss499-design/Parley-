@@ -68,6 +68,7 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
   const [arenaKey, setArenaKey] = useState('');
   const [arenaModels, setArenaModels] = useState<string[]>([]);
   const [arenaNotice, setArenaNotice] = useState('');
@@ -104,7 +105,10 @@ export function SettingsView({
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">Arena API</h2>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection; API chat is not available yet.</p>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection. API chats send your messages and attachments to Arena and may incur charges.</p>
+        <label className="block text-sm" htmlFor="arena-model">Model ID</label>
+        <input id="arena-model" list="arena-models" value={arenaModel} onChange={(e) => { setArenaModel(e.target.value); localStorage.setItem('parley.arena.model', e.target.value); }} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+        <datalist id="arena-models">{arenaModels.map((id) => <option key={id} value={id} />)}</datalist>
         <label className="block text-sm" htmlFor="arena-api-key">API key</label>
         <input id="arena-api-key" type="password" autoComplete="off" value={arenaKey} onChange={(e) => setArenaKey(e.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
         <div className="flex flex-wrap gap-2">

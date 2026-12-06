@@ -147,7 +147,7 @@ export interface Conversation {
   id: string;
   title: string;
   personalityId: string;
-  kind: 'local' | 'arena_agent';
+  kind: 'local' | 'arena_agent' | 'arena_api';
   createdAt: number;
   updatedAt: number;
   lastPreview: string;

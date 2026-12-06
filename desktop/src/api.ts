@@ -76,6 +76,7 @@ export const api = {
     repeatPenalty: number;
     maxTokens: number;
   }) => invoke<void>('send_chat_stream', params),
+  sendArenaApiStream: (params: { streamId: string; model: string; systemPrompt: string; history: PromptTurn[]; maxTokens: number }) => invoke<void>('send_arena_api_stream', params),
   cancelChatStream: (streamId: string) =>
     invoke<void>('cancel_chat_stream', { streamId }),
   listPersonalities: () => invoke<PersonalityPreset[]>('list_personalities'),

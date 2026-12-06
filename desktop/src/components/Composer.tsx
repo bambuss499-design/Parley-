@@ -25,7 +25,7 @@ interface ComposerProps {
   enableThinking: boolean;
   onToggleThinking: () => void;
   engineStatus: EngineStatus;
-  conversationKind?: 'local' | 'arena_agent';
+  conversationKind?: 'local' | 'arena_agent' | 'arena_api';
   activePersonality?: PersonalityPreset;
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
 }
@@ -115,7 +115,7 @@ export function Composer({
 
   const canSend =
     !isStreaming && (input.trim().length > 0 || images.length > 0);
-  const visionReady = engineStatus.phase === 'ready' && engineStatus.hasVision;
+  const visionReady = conversationKind !== 'local' || (engineStatus.phase === 'ready' && engineStatus.hasVision);
 
   return (
     <div className="px-4 pb-4 pt-2 max-w-[752px] w-full mx-auto">
@@ -142,7 +142,7 @@ export function Composer({
                 </button>
               </div>
             ))}
-            {engineStatus.phase === 'ready' && !engineStatus.hasVision && (
+            {conversationKind === 'local' && engineStatus.phase === 'ready' && !engineStatus.hasVision && (
               <div className="text-[11px] text-amber-300 self-center px-2">
                 Note: active model is text-only — switch to a VL/Vision model to analyze images.
               </div>
@@ -158,7 +158,9 @@ export function Composer({
           onKeyDown={handleKeyDown}
           rows={2}
           placeholder={
-            conversationKind === 'arena_agent'
+            conversationKind === 'arena_api'
+              ? 'Message Arena API…'
+              : conversationKind === 'arena_agent'
               ? 'Message Arena.ai Agent Mode via background browser tab… (Enter to send)'
               : engineStatus.phase === 'ready'
               ? `Message ${activePersonality?.name ?? 'Parley'}… (Enter to send · Ctrl+V to paste screenshots · Drag & drop images)`
