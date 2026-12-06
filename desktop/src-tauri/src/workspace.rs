@@ -813,6 +813,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unicode_tool_preview_only_marks_real_truncation() {
+        let root = std::env::temp_dir().join(format!("parley-unicode-preview-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "α".repeat(400)).unwrap();
+        let record = execute_workspace_tool(&root, true, "one", "read_file", &json!({"path":"note"}));
+        assert!(record.ok);
+        assert!(!record.output_preview.ends_with('…'));
+        fs::write(root.join("note"), "α".repeat(700)).unwrap();
+        let record = execute_workspace_tool(&root, true, "two", "read_file", &json!({"path":"note"}));
+        assert!(record.output_preview.ends_with('…'));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn tool_listing_reports_it_may_be_incomplete() {
         let root = std::env::temp_dir().join(format!("parley-list-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
