@@ -220,6 +220,8 @@ export function WorkspacePanel({
 
   const handleDeleteEntry = async (entry: WorkspaceEntry) => {
     if (isReadOnly || !canLeaveEditor()) return;
+    const description = entry.isDir ? 'folder and all of its contents' : 'file';
+    if (!window.confirm(`Permanently delete this ${description}?\n\n${entry.relPath}\n\nThis cannot be undone in Parley.`)) return;
     try {
       await api.wsDeleteEntry(entry.relPath);
       if (selectedFile === entry.relPath) setSelectedFile(null);
