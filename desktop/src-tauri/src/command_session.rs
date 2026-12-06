@@ -36,6 +36,8 @@ impl CommandSession {
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
     pub fn has_untrusted_data(&self) -> bool { self.external_data_seen || self.untrusted.has_mentions() }
+    pub fn mutation_already_done(&self) -> bool { self.mutation_done }
+    pub fn record_native_mutation(&mut self) { self.mutation_done = true; }
     pub fn observe_tool_result(&mut self, data: &str) {
         self.external_data_seen = true;
         self.untrusted.observe(data);
