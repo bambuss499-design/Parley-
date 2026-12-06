@@ -18,6 +18,7 @@ pub struct Watchdog {
     fence: Option<(char, usize)>,
     block: Option<Command>,
     disabled: bool,
+    reasoning: bool,
 }
 
 impl Watchdog {
@@ -67,7 +68,19 @@ impl Watchdog {
                     }
                 }
             }
-            if self.fence.is_some() || line != trimmed { continue; }
+            if self.fence.is_some() { continue; }
+            if line.contains("<think>") || line.contains("</think>") {
+                let open = line.rfind("<think>");
+                let close = line.rfind("</think>");
+                self.reasoning = match (open, close) {
+                    (Some(a), Some(b)) => a > b,
+                    (Some(_), None) => true,
+                    (None, Some(_)) => false,
+                    (None, None) => self.reasoning,
+                };
+                continue;
+            }
+            if self.reasoning || line != trimmed { continue; }
             if let Some(mut command) = parse_line(line) {
                 if command.body.is_some() {
                     command.body = Some(String::new());
@@ -135,6 +148,13 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("> parley_delete path=x\n```\nparley_delete path=x\n```\n    parley_delete path=x\nparley_read path=x").is_empty());
         assert_eq!(parser.feed("\n").len(), 1);
+    }
+
+    #[test]
+    fn reasoning_content_is_not_executable() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("<think>\nparley_file_delete path=data.txt\n</think>\n").is_empty());
+        assert_eq!(parser.feed("parley_file_read path=data.txt\n").len(), 1);
     }
 
     #[test]
