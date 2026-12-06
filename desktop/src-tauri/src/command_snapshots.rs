@@ -120,6 +120,17 @@ mod tests {
         fs::remove_dir_all(base).unwrap();
     }
 
+    #[test]
+    fn snapshot_entry_limit_blocks_further_records() {
+        let base = std::env::temp_dir().join(format!("parley-capacity-count-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&base).unwrap();
+        for index in 0..MAX_SNAPSHOT_ENTRIES - 1 { fs::create_dir(base.join(index.to_string())).unwrap(); }
+        assert!(check_snapshot_capacity(&base, 0).is_ok());
+        fs::create_dir(base.join((MAX_SNAPSHOT_ENTRIES - 1).to_string())).unwrap();
+        assert!(check_snapshot_capacity(&base, 0).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[cfg(unix)]
     #[test]
     fn dangling_links_are_not_treated_as_absent_targets() {

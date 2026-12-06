@@ -233,3 +233,4 @@ Corrected the snapshot entry-limit boundary so a 1,001st snapshot is not admitte
 Added a snapshot-capacity test for the size boundary and unexpected storage entries. Windows CI remains required, and the cap is deliberately non-destructive.
 The snapshot copy now also respects the remaining estimated storage budget if a source grows during copying; simultaneous processes can still race the capacity check.
 Snapshot capacity tests now include existing saved bytes and verify that the returned remaining allowance accounts for them.
+Added a snapshot entry-count boundary regression test using temporary empty directories; no user snapshots are removed by the application quota check.
