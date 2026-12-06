@@ -168,3 +168,4 @@ Local native workspace tools now revalidate the current folder grant and read-on
 Local native web tools now also check the current Internet Access setting at dispatch; if settings cannot be loaded, they fail closed. A request already in flight cannot be recalled.
 The local model's raw XML-like tool-call fallback is conservatively skipped when the response contains recognizable fenced, quoted, blockquote or tool-result material. Structured native tool calls remain separate, and this heuristic is not a complete provenance guarantee. The first edit attempt failed because of script quoting; the simpler corrected edit succeeded.
 Added a raw-fallback guard test covering fenced, quoted, blockquote and tool-result output; it remains pending native CI.
+Raw native tool-call fallback now rejects more than 40 parsed calls or a tool-call payload above 1 MiB, consistent with the bounded structured-stream path. Native tool authorization remains separate from text commands.

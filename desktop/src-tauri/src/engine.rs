@@ -1031,11 +1031,19 @@ impl EngineManager {
                     let mut scan = round_content.as_str();
                     let mut idx = 0usize;
                     while let Some(s) = scan.find("<tool_call>") {
+                        if idx >= 40 {
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
+                            return;
+                        }
                         let rest = &scan[s + "<tool_call>".len()..];
                         let Some(e) = rest.find("</tool_call>") else {
                             break;
                         };
                         let json_blob = rest[..e].trim();
+                        if json_blob.len() > 1024 * 1024 {
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool call.".into()) });
+                            return;
+                        }
                         if let Ok(parsed) = serde_json::from_str::<Value>(json_blob) {
                             if let Some(name) = parsed.get("name").and_then(|v| v.as_str()) {
                                 let args_str = parsed
