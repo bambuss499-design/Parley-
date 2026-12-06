@@ -102,3 +102,4 @@ Snapshot copying now bounds bytes actually read as well as the initial metadata 
 Added an oversized-file snapshot rejection test using a sparse test file; it still needs native CI execution.
 Pasted tool transcript tags now make user input ineligible for text-command authorization even if the transcript does not literally contain a command name.
 Corrected the transcript-tag iterator to pass a string slice to the Rust pattern API; grammar-only parsing cannot catch such type errors.
+A split-at-every-boundary test now covers attributed tool and reasoning tags as well as earlier fenced-code cases; native tests are pending CI.
