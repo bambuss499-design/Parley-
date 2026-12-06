@@ -60,6 +60,10 @@ pub(crate) fn incomplete_finish_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("length" | "content_filter"))
 }
 
+pub(crate) fn unexpected_post_finish_delta(finished: bool, delta: &Value) -> bool {
+    finished && delta.as_object().map_or(false, |fields| !fields.is_empty())
+}
+
 pub(crate) fn action_finish_reason(reason: Option<&str>) -> bool {
     matches!(reason, Some("stop" | "tool_calls" | "function_call"))
 }
@@ -90,6 +94,9 @@ mod streaming_tests {
         assert!(super::action_finish_reason(Some("tool_calls")));
         assert!(!super::action_finish_reason(Some("length")));
         assert!(!super::action_finish_reason(None));
+        assert!(!super::unexpected_post_finish_delta(false, &json!({"content":"x"})));
+        assert!(!super::unexpected_post_finish_delta(true, &json!({})));
+        assert!(super::unexpected_post_finish_delta(true, &json!({"content":"x"})));
     }
 
     #[test]
@@ -993,7 +1000,7 @@ impl EngineManager {
                             }
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
-                                if action_finished && choice.get("delta").and_then(Value::as_object).map_or(false, |delta| !delta.is_empty()) {
+                                if unexpected_post_finish_delta(action_finished, &choice["delta"]) {
                                     let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent data after completing the response. No actions in this round were run.".into()) });
                                     return;
                                 }

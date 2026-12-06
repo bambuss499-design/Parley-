@@ -277,3 +277,4 @@ Local and Arena streams now reject `length` and `content_filter` finish reasons 
 Actions now require a recognized OpenAI-compatible completion reason (`stop`, `tool_calls` or `function_call`) as well as stream completion. Unknown or missing reasons fail closed when actions are present; plain replies are unaffected. This is intentionally conservative and may reject provider-specific conventions until live compatibility is verified.
 README documents that actions require a recognized complete provider round and that truncated/filtered rounds do not execute.
 Both streams now fail closed if they receive another nonempty delta after a recognized completion reason, preventing a later chunk from acquiring action authority after a premature finish marker. Provider compatibility remains unverified.
+The post-completion-delta guard is shared by both providers and has predicate coverage for pre-finish, empty and nonempty post-finish deltas.
