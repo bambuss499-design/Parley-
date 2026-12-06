@@ -57,6 +57,20 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
 mod tests {
     use super::*;
     #[test]
+    fn refuses_to_mutate_files_that_exceed_snapshot_limit() {
+        let base = std::env::temp_dir().join(format!("parley-large-snapshot-{}", uuid::Uuid::new_v4()));
+        let workspace = base.join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let file = fs::File::create(workspace.join("large")).unwrap();
+        file.set_len(256 * 1024 * 1024 + 1).unwrap();
+        drop(file);
+        assert!(before_mutation(&workspace, &base.join("snapshots"), "delete_entry", &json!({"path":"large"})).is_err());
+        assert!(workspace.join("large").exists());
+        assert_eq!(fs::read_dir(base.join("snapshots")).unwrap().count(), 0);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn captures_before_edit_and_rejects_nested_storage() {
         let base = std::env::temp_dir().join(format!("parley-snapshot-test-{}", uuid::Uuid::new_v4()));
         let workspace = base.join("workspace");
