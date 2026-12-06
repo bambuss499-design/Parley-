@@ -331,6 +331,7 @@ pub fn read_editor_file(root: &Path, rel_path: &str) -> Result<String, String> {
 /// Avoid overwriting a file that changed since the editor loaded it.
 pub fn save_editor_file(root: &Path, rel_path: &str, expected: &str, content: &str) -> Result<String, String> {
     if content.len() > 2 * 1024 * 1024 { return Err("File is too large for the editor (2 MB limit).".into()); }
+    if content.as_bytes().contains(&0) { return Err("Binary files cannot be saved from the text editor.".into()); }
     use std::io::Write;
     if read_editor_file(root, rel_path)? != expected { return Err("The file changed on disk. Reopen it before saving your edits.".into()); }
     let root = validate_chosen_root(root)?;
@@ -819,6 +820,8 @@ mod tests {
         assert_eq!(read_editor_file(&base, "text").unwrap(), original);
         fs::write(base.join("text"), "changed externally").unwrap();
         assert!(save_editor_file(&base, "text", &original, "edited").is_err());
+        assert_eq!(fs::read_to_string(base.join("text")).unwrap(), "changed externally");
+        assert!(save_editor_file(&base, "text", "changed externally", "bad\0text").is_err());
         assert_eq!(fs::read_to_string(base.join("text")).unwrap(), "changed externally");
         save_editor_file(&base, "text", "changed externally", "edited\r\n").unwrap();
         assert_eq!(fs::read(base.join("text")).unwrap(), b"edited\r\n");
