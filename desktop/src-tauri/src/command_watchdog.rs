@@ -82,7 +82,7 @@ impl Watchdog {
             }
             let data_tag = [("<tool_call>", "</tool_call>"), ("<tool_result>", "</tool_result>"), ("<tool_response>", "</tool_response>")];
             if let Some((_, end)) = data_tag.iter().find(|(start, _)| line.contains(start)) {
-                if !line.contains(end) { self.data_block = Some(*end); }
+                if !line.contains(*end) { self.data_block = Some(*end); }
                 continue;
             }
             if let Some(end) = self.quote_block {
