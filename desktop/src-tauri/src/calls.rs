@@ -1,4 +1,4 @@
-//! Opt-in, LAN-only pairing prototype. Chat sync and reconnect are not yet wired.
+//! Opt-in companion pairing, encrypted read-only chat sync, and reconnect.
 use std::{net::{Ipv4Addr, SocketAddrV4}, sync::{Arc, Mutex}, time::Duration};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use futures_util::StreamExt;
@@ -145,6 +145,7 @@ async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desk
             message = async {
                 match relay_socket.as_mut() { Some(socket) => socket.next().await, None => std::future::pending().await }
             } => match message {
+                Some(Ok(Message::Binary(data))) if data.as_ref() == b"PARLEY-READY-1" => {},
                 Some(Ok(Message::Binary(data))) if !data.is_empty() && data.len() <= 256 * 1024 => {
                     if let Some(socket) = relay_socket.take() { return Ok(Peer { socket, initial: Some(data.to_vec()), direct_device: None }); }
                 }

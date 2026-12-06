@@ -1,5 +1,7 @@
 package app.parley.calls
 
+import android.os.Handler
+import android.os.Looper
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -18,6 +20,8 @@ class RelayTransport(private val events: Events) {
         fun frame(bytes: ByteArray)
         fun disconnected(message: String)
     }
+    private val main = Handler(Looper.getMainLooper())
+    private val readyMarker = "PARLEY-READY-1".toByteArray(Charsets.US_ASCII).toByteString()
     private val client = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).pingInterval(30, TimeUnit.SECONDS).build()
     private var generation = 0L
     private var socket: WebSocket? = null
@@ -41,14 +45,29 @@ class RelayTransport(private val events: Events) {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 synchronized(this@RelayTransport) {
                     if (token != generation) { webSocket.cancel(); return }
-                    socket = webSocket; open = true
+                    socket = webSocket; open = direct
                 }
-                events.connected(direct)
+                if (direct) events.connected(true)
+                else {
+                    // The relay does not queue frames. Wait until the other socket
+                    // is present before sending the first PAKE/reconnect frame.
+                    main.postDelayed({
+                        synchronized(this@RelayTransport) {
+                            if (token == generation && socket === webSocket && !open) webSocket.cancel()
+                        }
+                    }, 20_000)
+                }
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                 if (bytes.size == 0 || bytes.size > 256 * 1024) { webSocket.close(1003, "Invalid frame"); return }
-                synchronized(this@RelayTransport) { if (token != generation || socket !== webSocket || !open) return }
-                events.frame(bytes.toByteArray())
+                var becameReady = false
+                synchronized(this@RelayTransport) {
+                    if (token != generation || socket !== webSocket) return
+                    if (!open && !direct && bytes == readyMarker) { open = true; becameReady = true }
+                    else if (!open) { webSocket.close(1003, "Waiting for peer"); return }
+                    else if (!direct && bytes == readyMarker) return
+                }
+                if (becameReady) events.connected(false) else events.frame(bytes.toByteArray())
             }
             override fun onMessage(webSocket: WebSocket, text: String) { webSocket.close(1003, "Binary frames only") }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "Closed") }

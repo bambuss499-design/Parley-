@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { RelayRoom, MAX_FRAME_BYTES } from '../src.mjs';
+import worker, { RelayRoom, MAX_FRAME_BYTES, READY, announceReady } from '../src.mjs';
 
 const room = 'a'.repeat(64), device = 'b'.repeat(32);
 function request(path, headers = {}) { return new Request(`https://relay.example${path}`, { headers }); }
@@ -39,4 +39,13 @@ test('full rooms and duplicate live identities are rejected', async () => {
   assert.equal((await relay.fetch(request('/', headers))).status, 409);
   peers = [socket(device), socket('c'.repeat(32))];
   assert.equal((await relay.fetch(request('/', { ...headers, 'X-Parley-Device': 'd'.repeat(32) }))).status, 409);
+});
+
+test('readiness is announced only when both peers are present', () => {
+  const received = [];
+  const peer = () => ({ send: frame => received.push([...new Uint8Array(frame)]) });
+  announceReady([peer()]);
+  assert.equal(received.length, 0);
+  announceReady([peer(), peer()]);
+  assert.deepEqual(received, [[...READY], [...READY]]);
 });

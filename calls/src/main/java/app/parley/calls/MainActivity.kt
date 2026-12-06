@@ -217,7 +217,7 @@ private fun CallsApp() {
                         val uri = runCatching { java.net.URI(value) }.getOrNull()
                         if (value.isEmpty() || (uri?.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null)) {
                             preferences.edit().putString("relay_url", value).apply()
-                            notice = "Relay setting saved. Transport is not available yet."
+                            notice = "Relay setting saved. Use the same relay on your computer."
                         } else notice = "Enter an HTTPS URL without credentials, query or fragment."
                     }) { Text("Save") }
                     if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)

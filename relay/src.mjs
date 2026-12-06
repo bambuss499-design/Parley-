@@ -2,6 +2,12 @@
 // performed end-to-end by clients; room IDs are random routing identifiers,
 // not credentials. Do not log room IDs, device IDs, or message contents.
 export const MAX_FRAME_BYTES = 256 * 1024;
+// Unauthenticated transport readiness only; never use this as identity or proof.
+export const READY = new Uint8Array([80, 65, 82, 76, 69, 89, 45, 82, 69, 65, 68, 89, 45, 49]);
+export function announceReady(peers) {
+  if (peers.length !== 2) return;
+  for (const peer of peers) { try { peer.send(READY.buffer.slice(0)); } catch { /* peer already closed */ } }
+}
 const ROOM = /^[a-f0-9]{64}$/;
 const DEVICE = /^[a-f0-9]{32}$/;
 
@@ -31,6 +37,7 @@ export class RelayRoom {
     const [client, server] = Object.values(pair);
     server.serializeAttachment({ device });
     this.ctx.acceptWebSocket(server);
+    announceReady(this.ctx.getWebSockets());
     return new Response(null, { status: 101, webSocket: client });
   }
 
