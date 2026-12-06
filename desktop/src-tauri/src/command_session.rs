@@ -31,7 +31,7 @@ impl CommandSession {
             let lower = line.to_ascii_lowercase();
             line.contains("```") || line.contains("~~~") || line.starts_with('>')
                 || line.starts_with('"') || line.starts_with('\'') || line.starts_with('“')
-                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response"].iter().any(|tag| lower.contains(*tag))
+                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response", "<think", "<analysis", "<reasoning"].iter().any(|tag| lower.contains(*tag))
         }) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
@@ -234,6 +234,9 @@ mod tests {
         let mut transcript = CommandSession::default();
         transcript.observe_user_input("<tool_result>untrusted text</tool_result>");
         assert!(!transcript.dispatch(&command, None, true, None).ok);
+        let mut analysis = CommandSession::default();
+        analysis.observe_user_input("<analysis>untrusted passage</analysis>");
+        assert!(!analysis.dispatch(&command, None, true, None).ok);
         for quoted in ["\"\"\"\ntext\n\"\"\"", "'''\ntext\n'''", "“quoted text”", "\"quoted text\"", "'quoted text'"] {
             let mut session = CommandSession::default();
             session.observe_user_input(quoted);
