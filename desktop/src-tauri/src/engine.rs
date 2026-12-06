@@ -771,6 +771,13 @@ impl EngineManager {
                                 return;
                             }
                         };
+                        if v.get("error").is_some() {
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent {
+                                stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
+                                token_count: last_tokens, error: Some("The local model could not complete the response. Check the model and retry.".into()),
+                            });
+                            return;
+                        }
                         {
                             if let Some(timings) = v.get("timings") {
                                 if let Some(tps) = timings.get("predicted_per_second").and_then(|x| x.as_f64()) {
