@@ -106,3 +106,5 @@ A split-at-every-boundary test now covers attributed tool and reasoning tags as 
 The attributed-tag matcher now explicitly uses a string slice for `match_indices`, avoiding ambiguous owned-string pattern coercion.
 The non-replacing file creator no longer attempts to delete a temporary name if exclusive creation failed (for example on a collision).
 The large-file test explicitly closes its file handle before cleanup, including on Windows; `set_len` may allocate space depending on filesystem.
+
+Latest CI check (after ten further commits): Windows run for `341e68f` was in progress; `36e1367` Windows was pending and Android was queued. Subsequent pushes may cancel them under branch concurrency. No successful Windows build has yet confirmed the integrated watchdog. Older progress notes above describing commands as unwired are historical, not current status. Next job remains Windows CI/type-check and live streaming validation before safe undo or broader rollout.
