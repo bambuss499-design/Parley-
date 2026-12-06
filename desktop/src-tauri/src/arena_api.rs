@@ -149,6 +149,7 @@ pub(crate) async fn stream_chat(
         if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands were run.".into()); }
         let available = 11usize.saturating_sub(commands.len());
         commands.extend(watchdog.finish().into_iter().take(available));
+        if commands_enabled && watchdog.exceeded_limits() { return Err("The response exceeded the text-command limit. No text commands were run.".into()); }
         if commands.is_empty() { return Ok(()); }
         if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
         messages.push(serde_json::json!({"role":"assistant", "content":content}));
