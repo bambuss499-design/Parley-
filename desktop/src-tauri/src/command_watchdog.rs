@@ -119,9 +119,9 @@ impl Watchdog {
                 if !trimmed.contains('”') { self.quote_block = Some("”"); }
                 continue;
             }
-            if line.contains("<think>") || line.contains("</think>") {
-                let open = line.rfind("<think>");
-                let close = line.rfind("</think>");
+            if lower_line.contains("<think>") || lower_line.contains("</think>") {
+                let open = lower_line.rfind("<think>");
+                let close = lower_line.rfind("</think>");
                 self.reasoning = match (open, close) {
                     (Some(a), Some(b)) => a > b,
                     (Some(_), None) => true,
@@ -222,6 +222,13 @@ mod tests {
         let mut parser = Watchdog::default();
         assert!(parser.feed("parley_file_create path=x <<<\npartial").is_empty());
         assert!(parser.finish().is_empty());
+    }
+
+    #[test]
+    fn uppercase_reasoning_tags_are_not_executable() {
+        let mut parser = Watchdog::default();
+        assert!(parser.feed("<THINK>\nparley_file_delete path=x\n</THINK>\n").is_empty());
+        assert_eq!(parser.feed("parley_file_read path=x\n").len(), 1);
     }
 
     #[test]
