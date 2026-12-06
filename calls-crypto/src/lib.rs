@@ -130,7 +130,7 @@ impl PairedKey {
 
     /// Session IDs must be fresh, authenticated, agreed by both peers, and
     /// never accepted twice for this pairing. That policy belongs to the transport.
-    pub fn session(&self, session_id: [u8; 32]) -> Result<Session, &'static str> {
+    fn session(&self, session_id: [u8; 32]) -> Result<Session, &'static str> {
         let hkdf = Hkdf::<Sha256>::new(Some(&session_id), &*self.key);
         let mut desktop = Zeroizing::new([0u8; 32]);
         let mut phone = Zeroizing::new([0u8; 32]);
