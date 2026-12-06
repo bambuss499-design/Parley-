@@ -116,3 +116,4 @@ Local and Arena content streams now stop before buffering more than 16 MiB of re
 Native local tool-call stream indices, IDs, names and argument buffers are now bounded as well, preventing unbounded allocation from a malformed stream. This does not otherwise change the native tool authorization path, which still needs security review.
 
 Re-ran desktop TypeScript/Vite build and bundled extension validation successfully; Vite still reports a chunk-size warning. All 16 Rust files parsed with the grammar checker again, but no Rust compilation occurred. Windows and Android CI must complete on a current revision before any release.
+Recognizable triple-quoted and typographic quoted user passages now also block text-command authorization, consistent with the existing quoted-document safeguard.
