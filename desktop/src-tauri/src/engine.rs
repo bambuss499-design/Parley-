@@ -56,7 +56,7 @@ pub struct PromptTurn {
 }
 
 // Returns only complete lines, leaving any partial UTF-8 sequence in the buffer.
-fn valid_stream_line(line: &[u8]) -> bool {
+pub(crate) fn valid_stream_line(line: &[u8]) -> bool {
     line.len() <= 1024 * 1024 && std::str::from_utf8(line).is_ok()
 }
 
