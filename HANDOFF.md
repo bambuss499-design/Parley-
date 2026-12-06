@@ -174,3 +174,4 @@ Local completed-event UTF-8 and size checks now have an isolated regression test
 Local and Arena completed SSE lines now use the same tested UTF-8/size predicate; provider-specific event parsing and live behavior still need CI and integration coverage.
 Editor regression coverage now also checks that a successful replacement leaves no Parley temporary file behind.
 Workspace UI no longer makes a blanket claim that the application has zero access to computer files when the workspace grant is absent; it describes the narrower file-tool grant and backup requirement.
+Workspace grant copy now describes canonical path checks without promising absolute protection against concurrent filesystem changes.

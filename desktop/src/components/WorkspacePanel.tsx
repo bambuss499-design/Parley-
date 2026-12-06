@@ -103,7 +103,7 @@ export function WorkspacePanel({
       const picked = await open({
         directory: true,
         multiple: false,
-        title: 'Grant Parley Access to ONE Folder (Strictly Contained)',
+        title: 'Choose a workspace folder',
       });
       if (!picked || Array.isArray(picked)) return;
       const clean = await api.setWorkspaceDirectory(picked);
@@ -113,7 +113,7 @@ export function WorkspacePanel({
       setSelectedFile(null);
       setEditing(false);
       setSearchOutput(null);
-      onToast('success', `Folder access granted strictly inside: ${clean}`);
+      onToast('success', `Workspace folder granted: ${clean}`);
     } catch (e) {
       onToast('error', String(e));
     }
@@ -303,7 +303,7 @@ export function WorkspacePanel({
             style={{ color: 'var(--text-muted)' }}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Blocks `..` traversal, external drives & symlinks outside your folder</span>
+            <span>Paths are checked against the selected folder; concurrent filesystem changes can affect safety.</span>
           </div>
         </div>
       </div>
