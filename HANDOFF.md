@@ -117,3 +117,4 @@ Native local tool-call stream indices, IDs, names and argument buffers are now b
 
 Re-ran desktop TypeScript/Vite build and bundled extension validation successfully; Vite still reports a chunk-size warning. All 16 Rust files parsed with the grammar checker again, but no Rust compilation occurred. Windows and Android CI must complete on a current revision before any release.
 Recognizable triple-quoted and typographic quoted user passages now also block text-command authorization, consistent with the existing quoted-document safeguard.
+Correction: the preceding documentation commit was made after an editing script failed; this commit actually applies the quoted-passage safeguard and tests.
