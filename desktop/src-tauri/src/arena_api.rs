@@ -131,7 +131,8 @@ pub(crate) async fn stream_chat(
                 let text = delta["content"].as_str().unwrap_or("");
                 let reasoning = delta["reasoning_content"].as_str().unwrap_or("");
                 if !text.is_empty() {
-                    commands.extend(watchdog.feed(text));
+                    let available = 11usize.saturating_sub(commands.len());
+                    commands.extend(watchdog.feed(text).into_iter().take(available));
                     content.push_str(text);
                 }
                 if !text.is_empty() || !reasoning.is_empty() {

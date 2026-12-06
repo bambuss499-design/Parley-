@@ -801,7 +801,8 @@ impl EngineManager {
                                 }
 
                                 if !content_delta.is_empty() {
-                                    commands.extend(watchdog.feed(&content_delta));
+                                    let available = 11usize.saturating_sub(commands.len());
+                                    commands.extend(watchdog.feed(&content_delta).into_iter().take(available));
                                     round_content.push_str(&content_delta);
                                 }
                                 if !thinking_delta.is_empty() {
