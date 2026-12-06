@@ -201,3 +201,4 @@ Added a shared-session test for tool-result, image and pasted-document untrusted
 README now explains that native file modifications and web actions are conservatively blocked after untrusted data, including the impact on normal multi-step workflows and the limits of heuristic checks.
 Snapshot preflight now rejects special files, dangling links and target metadata errors instead of treating them as absent; this reduces the risk of native writes to pipes or device-like paths. Filesystem races still require OS-level hardening.
 Added a Unix-only regression test for dangling-link mutation rejection; Windows junction and reparse-point behavior still needs native testing.
+Single-quoted user passages now receive the same conservative text-command and native-action restrictions as other recognizable quoted documents; a matching regression case was added.
