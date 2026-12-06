@@ -37,14 +37,16 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     let directory = base.join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&directory).map_err(|_| "Could not create a snapshot.".to_string())?;
     if source.is_file() {
-        if let Err(e) = fs::copy(&source, directory.join("original")) {
+        let original = directory.join("original");
+        if let Err(e) = fs::copy(&source, &original).and_then(|_| fs::OpenOptions::new().write(true).open(&original)?.sync_all()) {
             let _ = fs::remove_dir_all(&directory);
             return Err(format!("Could not save a snapshot: {e}"));
         }
     }
     let previous_kind = if source.is_file() { "file" } else if source.is_dir() { "directory" } else { "absent" };
     let manifest = json!({"tool":tool,"workspace_root":root.to_string_lossy(),"path":clean,"destination":args.get("to_path"),"had_file":source.is_file(),"previous_kind":previous_kind});
-    if let Err(e) = fs::write(directory.join("manifest.json"), manifest.to_string()) {
+    let metadata_path = directory.join("manifest.json");
+    if let Err(e) = fs::write(&metadata_path, manifest.to_string()).and_then(|_| fs::OpenOptions::new().write(true).open(&metadata_path)?.sync_all()) {
         let _ = fs::remove_dir_all(&directory);
         return Err(format!("Could not save snapshot metadata: {e}"));
     }
