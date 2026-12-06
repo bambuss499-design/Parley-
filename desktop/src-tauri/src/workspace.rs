@@ -523,10 +523,11 @@ pub fn search_in_workspace(
         }
     }
 
+    let note = "Search is limited to the first 500 entries, 5 directory levels and files up to 512 KiB; results may be incomplete.";
     if hits.is_empty() {
-        Ok(format!("No matches for '{q}' inside the chosen folder."))
+        Ok(format!("No matches found for '{q}'. {note}"))
     } else {
-        Ok(hits.join("\n"))
+        Ok(format!("{}\n{note}", hits.join("\n")))
     }
 }
 
@@ -698,8 +699,8 @@ pub fn execute_workspace_tool(
             let p = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
             let recursive = args.get("recursive").and_then(|v| v.as_bool()).unwrap_or(false);
             list_dir(root, p, recursive, 3, false).map(|entries| {
-                if entries.is_empty() {
-                    "(empty folder)".to_string()
+                let listing = if entries.is_empty() {
+                    "(no visible entries found)".to_string()
                 } else {
                     entries
                         .into_iter()
@@ -712,7 +713,8 @@ pub fn execute_workspace_tool(
                         })
                         .collect::<Vec<_>>()
                         .join("\n")
-                }
+                };
+                format!("{listing}\nListing is bounded and may be incomplete.")
             })
         }
         "search_files" => {
