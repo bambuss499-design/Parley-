@@ -195,7 +195,7 @@ pub(crate) const MAX_STREAM_TEXT_BYTES: usize = 16 * 1024 * 1024;
 fn dispatch_native_workspace_tool(root: &Path, read_only: bool, snapshots: Option<&Path>, id: &str, tool: &str, args: &Value) -> ToolExecutionRecord {
     let snapshot_tool = match tool {
         "write_file" => Some("create_file"),
-        "edit_file" | "create_dir" | "move_entry" | "delete_entry" => Some(tool),
+        "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry" => Some(tool),
         _ => None,
     };
     if let Some(snapshot_tool) = snapshot_tool {
@@ -1158,7 +1158,7 @@ impl EngineManager {
                         if rec.ok
                             && matches!(
                                 tc.name.as_str(),
-                                "write_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
+                                "write_file" | "create_file" | "edit_file" | "create_dir" | "move_entry" | "delete_entry"
                             )
                         {
                             mutated_workspace = true;
