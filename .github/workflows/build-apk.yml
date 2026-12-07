@@ -82,6 +82,7 @@ jobs:
         run: |
           set -eu
           if [ -z "$KEYSTORE_BASE64$KEYSTORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]; then
+            echo "::notice title=PARLEY_APP signing::Debug signing; stable release secrets are not configured."
             echo "No release signing secrets configured; this CI APK uses the ephemeral debug key and cannot be used for stable updates."
             exit 0
           fi
@@ -92,6 +93,7 @@ jobs:
           for value in "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
             case "$value" in *$'\n'*|*$'\r'*) echo '::error::Signing values must be single-line.'; exit 1;; esac
           done
+          echo "::notice title=PARLEY_APP signing::Persistent signing secrets are configured."
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/PARLEY_APP.keystore"
           echo "PARLEY_APP_KEYSTORE_FILE=$RUNNER_TEMP/PARLEY_APP.keystore" >> "$GITHUB_ENV"
