@@ -1,0 +1,31 @@
+# ParleyCalls setup and current limits
+
+ParleyCalls is experimental. Pairing and encryption have not had an independent security audit, and the LAN, relay, speech and device flows have not been verified end to end. Do not use them for sensitive information until independently reviewed and tested. The companion currently handles one paired computer and one phone; attachments and full chat history are not synchronized.
+
+## Pair on a local network
+
+1. Start Parley on Windows and open Settings → ParleyCalls. Enter the computer's private IPv4 address, for example `192.168.1.10`. Allow inbound TCP port 47822 through the Windows firewall only on a trusted private network.
+2. Tap Generate pairing code. On the phone, open ParleyCalls → Pair and scan the QR code (or enter the displayed code, room and address). Keep the invitation private.
+3. Start pairing and compare the confirmation string on both devices. Approve only if it matches. Remove the pairing on both devices if either device is lost or compromised.
+4. For a new session after restarting Parley, start the paired connection in Windows settings and tap Reconnect on the phone. Open the same existing chat on the computer before sending from the phone. Refresh the phone chat to see a completed answer; snapshots omit attachments and shorten long messages.
+
+Phone messages can use the chat's configured provider and workspace permissions. If workspace tools are enabled, requests may cause file operations under the existing access settings. Review the desktop activity and keep independent backups; automatic undo is not yet available.
+
+## Optional relay
+
+The relay needs a Cloudflare account with Durable Objects. Install Node.js 22 or newer and run these commands from the repository root:
+
+```sh
+cd relay
+npm test
+npx wrangler@4 login
+npx wrangler@4 deploy
+```
+
+Copy the HTTPS Worker URL printed by Wrangler into the relay setting on both the computer and phone. Save it before pairing/reconnecting. The current relay and clients must be deployed together: clients wait for the relay's peer-ready signal before sending their initial handshake. The computer must remain running with the listener enabled. The relay is not a mailbox: it does not queue offline messages, and room IDs and device IDs are routing metadata rather than authentication. Someone who learns the room ID can occupy a slot and disrupt service. The relay cannot replace end-to-end peer verification. Cloudflare pricing and availability depend on the account, and this deployment has not been tested here.
+
+## Voice and Samsung devices
+
+The current voice conversation is foreground, push-to-talk chat, not an incoming phone call or a background call service. Open a chat, choose Voice conversation, grant microphone permission, speak, then explicitly send the transcript. The phone reads a new completed answer with Android TTS; the snapshot can be shortened. Tapping Speak stops ongoing playback. Speech recognition or TTS may use a network depending on the installed Android service. Keep the screen open: full-screen incoming call notifications, background microphone operation, and automatic wake-up are not implemented.
+
+On Samsung phones including the Galaxy A56, One UI battery restrictions may suspend network or speech services in the background. If later background support is added and verified, check Settings → Apps → ParleyCalls → Battery and the phone's sleeping-app settings; allow notifications and microphone access when prompted. Changing battery settings does not make the current foreground-only implementation a background call. No Galaxy A56 or other physical phone has been tested in this workspace.
