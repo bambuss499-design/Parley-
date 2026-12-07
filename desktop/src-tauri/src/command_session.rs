@@ -179,7 +179,7 @@ mod tests {
         let root = base.join("workspace");
         std::fs::create_dir_all(&root).unwrap();
         let body = "x".repeat(7_000);
-        let text = format!("parley_file_create path=big.txt\n<<<\n{body}\n>>>\n");
+        let text = format!("parley_file_create path=big.txt <<<\n{body}\n>>>\n");
         let command = Watchdog::default().feed(&text).remove(0);
         let mut session = CommandSession::default();
         let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
@@ -197,7 +197,7 @@ mod tests {
         let base = std::env::temp_dir().join(format!("parley-small-{}", uuid::Uuid::new_v4()));
         let root = base.join("workspace");
         std::fs::create_dir_all(&root).unwrap();
-        let command = Watchdog::default().feed("parley_file_create path=note.txt\n<<<\nhello\n>>>\n").remove(0);
+        let command = Watchdog::default().feed("parley_file_create path=note.txt <<<\nhello\n>>>\n").remove(0);
         let mut session = CommandSession::default();
         let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
         assert!(record.ok);
