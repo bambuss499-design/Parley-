@@ -621,9 +621,9 @@ pub async fn cloud_provider_balance(provider_id: String) -> Result<ProviderBalan
     let unavailable = |note: &str| ProviderBalance { available: false, currency: "USD".into(), remaining: None, used: None, note: note.into() };
     let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|_| "Could not create a network client.".to_string())?;
     let (url, auth) = match info.id {
-        "openrouter" => ("https://openrouter.ai/api/v1/credits".to_string(), format!("Bearer {key}")),
-        "deepseek" => ("https://api.deepseek.com/user/balance".to_string(), format!("Bearer {key}")),
-        "arena" => ("https://api.arena.ai/v1/credits".to_string(), format!("Bearer {key}")),
+        "openrouter" => ("https://openrouter.ai/api/v1/credits".to_string(), format!("Bearer {}", key.as_str())),
+        "deepseek" => ("https://api.deepseek.com/user/balance".to_string(), format!("Bearer {}", key.as_str())),
+        "arena" => ("https://api.arena.ai/v1/credits".to_string(), format!("Bearer {}", key.as_str())),
         _ => return Ok(unavailable(&format!("{} does not expose account balance through its public API. Check the provider dashboard for remaining credit.", info.label))),
     };
     let response = client.get(url).header(reqwest::header::AUTHORIZATION, auth).send().await
