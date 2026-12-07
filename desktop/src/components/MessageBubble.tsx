@@ -43,6 +43,12 @@ function CodeCard({
   const rawCode = String(children ?? '').replace(/\n$/, '');
   const langMatch = /language-([\w-]+)/.exec(className || '');
   const lang = langMatch ? langMatch[1] : '';
+  const isDocument = /<!doctype html|<html[\s>]/i.test(rawCode);
+  const lineCount = rawCode.split('\n').length;
+  // A generated website is written to the workspace. Keep its source out of
+  // the way instead of flooding the answer with hundreds of lines.
+  const collapsible = isDocument || rawCode.length > 3000 || lineCount > 40;
+  const [expanded, setExpanded] = useState(!collapsible);
 
   let highlighted = '';
   try {
@@ -72,9 +78,12 @@ function CodeCard({
           color: 'var(--fg-2)',
         }}
       >
-        <span className="font-mono">
-          {lang || 'code'}
+        <span className="font-mono flex items-center gap-2 min-w-0">
+          <span>{lang || (isDocument ? 'website' : 'code')}</span>
+          {collapsible && <span className="opacity-70 truncate">{lineCount} lines{isDocument ? ' · saved in your folder' : ''}</span>}
         </span>
+        <span className="flex items-center gap-1">
+        {collapsible && <button aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition cursor-pointer text-xs">{expanded ? 'Hide' : 'Show code'}</button>}
         <button
           onClick={() => {
             navigator.clipboard.writeText(rawCode).catch(() => {});
@@ -95,13 +104,14 @@ function CodeCard({
             </>
           )}
         </button>
+        </span>
       </div>
-      <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed font-mono m-0!">
+      {expanded ? <pre className="p-3.5 overflow-x-auto text-[13px] leading-relaxed font-mono m-0!">
         <code
           className="hljs"
           dangerouslySetInnerHTML={{ __html: highlighted }}
         />
-      </pre>
+      </pre> : <p className="px-3 py-2 text-[11px]" style={{ color: 'var(--fg-2)' }}>{isDocument ? 'The complete website source is in the connected workspace folder. Expand only if you need to inspect it.' : 'Large code block collapsed to keep the answer readable.'}</p>}
     </div>
   );
 }

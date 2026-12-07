@@ -1,0 +1,56 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, KeyRound, RefreshCw } from 'lucide-react';
+import { api } from '../api';
+import { modelLabel } from '../modelInfo';
+import { CLOUD_PROVIDERS, cloudProvider as getCloudProvider } from '../cloudProviders';
+import { ModelIcon } from './ModelBadge';
+
+type Props = { provider: string; model: string; onSelectProvider: (provider: string) => void; onSelectModel: (model: string) => void; onOpenKeys: () => void };
+export function ProviderModelPicker({ provider, model, onSelectProvider, onSelectModel, onOpenKeys }: Props) {
+  const [open, setOpen] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
+  const meta = getCloudProvider(provider);
+
+  async function refresh() {
+    const current = ++request.current; setBusy(true); setError('');
+    try { const result = await api.listProviderModels(provider); if (current === request.current) setModels([...new Set(result)].sort((a, b) => a.localeCompare(b))); }
+    catch (e) { if (current === request.current) { setError(String(e)); setModels(meta.fallbackModels); } }
+    finally { if (current === request.current) setBusy(false); }
+  }
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', outside); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escape); };
+  }, [open]);
+  useEffect(() => () => { request.current++; }, []);
+  useEffect(() => { setModels(meta.fallbackModels); setError(''); }, [provider]);
+  const filtered = models.filter(id => id.toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="arena-picker" ref={root}>
+    <button className="arena-picker-trigger" aria-expanded={open} aria-haspopup="dialog" onClick={() => { const next = !open; setOpen(next); if (next) void refresh(); }}>
+      <ModelIcon id={model}/><span>{meta.label} · {model ? modelLabel(model) : 'choose model'}</span><ChevronDown size={14}/>
+    </button>
+    {open && <div className="arena-picker-menu provider-picker-menu" role="dialog" aria-label="Choose provider and model">
+      <div className="arena-picker-heading"><div><strong>Provider &amp; model</strong><p>Applies to your next request, even in this chat.</p></div><button aria-label="Refresh models" title="Refresh models" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15}/></button></div>
+      <label className="provider-picker-label">Provider
+        <select value={provider} onChange={event => { onSelectProvider(event.target.value); setQuery(''); }}>
+          {CLOUD_PROVIDERS.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      <input aria-label="Search models" placeholder="Search models, or type an exact model ID…" value={query} onChange={e => setQuery(e.target.value)} />
+      {busy && <p className="arena-picker-note" role="status">Loading models…</p>}
+      {error && <p className="arena-picker-note" role="alert">{error}</p>}
+      {!busy && filtered.length === 0 && <p className="arena-picker-note">No matches. You can still use the typed model ID below.</p>}
+      <div className="arena-picker-list">{filtered.map(id => <button key={id} aria-pressed={model === id} onClick={() => { onSelectModel(id); setOpen(false); setQuery(''); }}><ModelIcon id={id}/><span>{modelLabel(id)}{id !== modelLabel(id) && <small>{id}</small>}</span>{model === id && <span aria-label="Selected">✓</span>}</button>)}</div>
+      {query.trim() && !models.some(id => id === query.trim()) && <button className="provider-custom-model" onClick={() => { onSelectModel(query.trim()); setOpen(false); setQuery(''); }}>Use model ID “{query.trim()}”</button>}
+      <div className="provider-picker-foot"><button onClick={() => { setOpen(false); onOpenKeys(); }}><KeyRound size={14}/> Manage API keys</button><a href={meta.keyUrl} target="_blank" rel="noopener noreferrer">Get a key</a></div>
+      <p className="arena-picker-note">{meta.hint} Keys are stored in Windows Credential Manager; messages and requested files are sent to {meta.label}.</p>
+    </div>}
+  </div>;
+}

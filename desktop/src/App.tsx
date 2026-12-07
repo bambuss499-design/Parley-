@@ -2,6 +2,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { closeDecision } from './windowClose';
 import { teamContext, teamKey } from './devTeam';
 import { getDefaultChatKind } from './chatDefaults';
+import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
+import { historyForPrompt } from './chatHistory';
 import { awayInvitationDue } from './awayInvitation';
 import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -105,8 +107,18 @@ export function App() {
   const [downloads, setDownloads] = useState<Record<string, DownloadProgressEvent>>({});
   const [composerInput, setComposerInput] = useState('');
   const [composerImages, setComposerImages] = useState<string[]>([]);
-  const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
-  const chooseArenaModel = (model: string) => { setArenaModel(model); localStorage.setItem('parley.arena.model', model); };
+  const [cloudProvider, setCloudProviderState] = useState(() => localStorage.getItem(CLOUD_PROVIDER_KEY) || 'arena');
+  const [arenaModel, setArenaModel] = useState(() => {
+    const provider = localStorage.getItem(CLOUD_PROVIDER_KEY) || 'arena';
+    return localStorage.getItem(modelKey(provider)) || savedModel(provider);
+  });
+  const chooseArenaModel = (model: string) => { setArenaModel(model); localStorage.setItem(modelKey(cloudProvider), model); };
+  const chooseCloudProvider = (provider: string) => {
+    if (!CLOUD_PROVIDERS.some(item => item.id === provider)) return;
+    setCloudProviderState(provider);
+    localStorage.setItem(CLOUD_PROVIDER_KEY, provider);
+    setArenaModel(savedModel(provider));
+  };
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -329,13 +341,20 @@ export function App() {
 
         const finished: ChatMessage = {
           ...cur.initialMessage,
-          content: split.content || (ev.error ? `Engine notice: ${ev.error}` : ''),
+          content: split.content,
           thinking: combinedThinking,
           toolEvents: [...cur.toolEvents],
           workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
           tokensPerSec: ev.tokensPerSec,
           tokenCount: ev.tokenCount,
         };
+        if (!finished.content.trim()) {
+          // Do not save a notice or an empty answer into the transcript: a
+          // provider refusal must not poison this chat's future requests.
+          setMessages(prev => prev.filter(message => message.id !== cur.msgId));
+          if (answerSavePending.current === cur.msgId) answerSavePending.current = null;
+          return;
+        }
         setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));
         const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
         const now = Date.now();
@@ -387,7 +406,7 @@ export function App() {
 
         answerSavePending.current = cur.msgId;
         const finalContent =
-          ev.content || cur.rawContent || (ev.error ? `Arena Bridge notice: ${ev.error}` : '');
+          ev.content || cur.rawContent;
         const finalThinking = ev.thinking || cur.reasoningContent;
 
         const finished: ChatMessage = {
@@ -675,7 +694,7 @@ export function App() {
   ) => {
     if (!settings) return false;
     // Capture once: switching during streaming affects the next request only.
-    const requestedModel = convKind === 'arena_api' ? localStorage.getItem('parley.arena.model') || 'coding-router-preview' : null;
+    const requestedModel = convKind === 'arena_api' ? localStorage.getItem(modelKey(cloudProvider)) || savedModel(cloudProvider) : null;
     const assistantMsg: ChatMessage = {
       id: uid('msg'),
       conversationId: convId,
@@ -738,11 +757,7 @@ export function App() {
       return true;
     }
 
-    const promptTurns: PromptTurn[] = historyMsgs.map((m) => ({
-      role: m.role,
-      content: m.content,
-      images: m.images,
-    }));
+    const promptTurns: PromptTurn[] = historyForPrompt(historyMsgs);
 
     if (convKind === 'arena_api') {
       const notes = teamContext(convId);
@@ -754,7 +769,7 @@ export function App() {
       : composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     try {
       if (convKind === 'arena_api') {
-        await api.sendArenaApiStream({ streamId, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
+        await api.sendArenaApiStream({ streamId, provider: cloudProvider, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
         await finishLaunch();
         return true;
       }
@@ -1147,7 +1162,9 @@ export function App() {
           <div className="flex-1 min-w-0 min-h-0" style={{ display: activeTab === 'chat' ? 'flex' : 'none' }}>
             <ChatView
               arenaModel={arenaModel}
+              cloudProvider={cloudProvider}
               onSelectArenaModel={chooseArenaModel}
+              onSelectCloudProvider={chooseCloudProvider}
               devTeamBusy={devTeamBusy}
               acquireDevTeam={() => {
                 if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response or stop autopilot first.'); return false; }
@@ -1335,6 +1352,8 @@ export function App() {
           {settings && <div className="flex-1 min-w-0 min-h-0" style={{display: activeTab === 'settings' ? 'flex' : 'none'}}>
             <SettingsView
               arenaModel={arenaModel}
+              cloudProvider={cloudProvider}
+              onSelectCloudProvider={chooseCloudProvider}
               onSelectArenaModel={chooseArenaModel}
               onNewArenaApiChat={() => void handleNewChat('arena_api')}
               awayInviteStatus={awayInviteStatus}

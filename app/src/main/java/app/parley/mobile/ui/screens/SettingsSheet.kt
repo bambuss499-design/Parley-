@@ -51,6 +51,7 @@ fun SettingsSheet(
     ramSummary: String,
     systemInfo: String,
     onSelectTheme: (ThemeStyle) -> Unit,
+    onToggleMechanicalKeys: (Boolean) -> Unit,
     onUpdateSettings: (
         contextSize: Int?,
         threadCount: Int?,
@@ -139,6 +140,29 @@ fun SettingsSheet(
                         }
                     }
                 }
+            }
+
+            // Mechanical keycap sounds while typing or generating text.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Mechanical keys", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                    Text(
+                        "Play a soft synthesised keycap click while you type and while the AI writes. Generated on your phone; no audio is downloaded.",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = settings.mechanicalKeys,
+                    onCheckedChange = onToggleMechanicalKeys
+                )
             }
 
             // Galaxy A56 / Device Tuning

@@ -27,7 +27,8 @@ data class UserSettings(
     val maxTokens: Int = 768,
     val enableThinking: Boolean = false,
     val voiceAutoContinue: Boolean = true,
-    val voiceAutoSpeak: Boolean = true
+    val voiceAutoSpeak: Boolean = true,
+    val mechanicalKeys: Boolean = false
 )
 
 class PreferencesStore(context: Context) {
@@ -45,7 +46,8 @@ class PreferencesStore(context: Context) {
             maxTokens = prefs[KEY_MAX_TOKENS] ?: 768,
             enableThinking = prefs[KEY_ENABLE_THINKING] ?: false,
             voiceAutoContinue = prefs[KEY_VOICE_AUTO_CONTINUE] ?: true,
-            voiceAutoSpeak = prefs[KEY_VOICE_AUTO_SPEAK] ?: true
+            voiceAutoSpeak = prefs[KEY_VOICE_AUTO_SPEAK] ?: true,
+            mechanicalKeys = prefs[KEY_MECHANICAL_KEYS] ?: false
         )
     }
 
@@ -89,6 +91,10 @@ class PreferencesStore(context: Context) {
         dataStore.edit { it[KEY_VOICE_AUTO_SPEAK] = enabled }
     }
 
+    suspend fun setMechanicalKeys(enabled: Boolean) {
+        dataStore.edit { it[KEY_MECHANICAL_KEYS] = enabled }
+    }
+
     companion object {
         private val KEY_THEME = stringPreferencesKey("theme_id")
         private val KEY_ACTIVE_MODEL_ID = stringPreferencesKey("active_model_id")
@@ -100,5 +106,6 @@ class PreferencesStore(context: Context) {
         private val KEY_ENABLE_THINKING = booleanPreferencesKey("enable_thinking")
         private val KEY_VOICE_AUTO_CONTINUE = booleanPreferencesKey("voice_auto_continue")
         private val KEY_VOICE_AUTO_SPEAK = booleanPreferencesKey("voice_auto_speak")
+        private val KEY_MECHANICAL_KEYS = booleanPreferencesKey("mechanical_keys")
     }
 }

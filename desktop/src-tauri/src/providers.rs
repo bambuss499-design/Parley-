@@ -1,0 +1,584 @@
+//! Cloud chat providers: Arena, OpenAI, Anthropic, Google Gemini, OpenRouter,
+//! Groq, DeepSeek, xAI, Mistral and Together. Keys live only in the OS
+//! credential store and are never written to the database or error messages.
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+use zeroize::Zeroizing;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Protocol {
+    /// OpenAI-compatible `/chat/completions` streaming.
+    OpenAi,
+    Anthropic,
+    Gemini,
+}
+
+pub struct Provider {
+    pub id: &'static str,
+    pub label: &'static str,
+    /// Base URL without a trailing slash. Gemini uses `/models`.
+    pub base: &'static str,
+    pub protocol: Protocol,
+    /// Shown only when model discovery is unavailable. The UI also accepts a
+    /// typed model ID, so new models do not require an app update.
+    pub fallback_models: &'static [&'static str],
+    pub key_url: &'static str,
+}
+
+pub const PROVIDERS: &[Provider] = &[
+    Provider { id: "arena", label: "Arena", base: "https://api.arena.ai/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["coding-router-preview"], key_url: "https://platform.arena.ai" },
+    Provider { id: "openai", label: "OpenAI", base: "https://api.openai.com/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["gpt-4.1", "gpt-4o", "o4-mini"], key_url: "https://platform.openai.com/api-keys" },
+    Provider { id: "anthropic", label: "Anthropic", base: "https://api.anthropic.com/v1", protocol: Protocol::Anthropic,
+        fallback_models: &["claude-sonnet-4-5", "claude-opus-4-1", "claude-3-7-sonnet-latest"], key_url: "https://console.anthropic.com/settings/keys" },
+    Provider { id: "google", label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", protocol: Protocol::Gemini,
+        fallback_models: &["gemini-2.5-pro", "gemini-2.5-flash"], key_url: "https://aistudio.google.com/apikey" },
+    Provider { id: "openrouter", label: "OpenRouter", base: "https://openrouter.ai/api/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["openai/gpt-4o", "anthropic/claude-sonnet-4", "google/gemini-2.5-pro"], key_url: "https://openrouter.ai/keys" },
+    Provider { id: "groq", label: "Groq", base: "https://api.groq.com/openai/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["llama-3.3-70b-versatile"], key_url: "https://console.groq.com/keys" },
+    Provider { id: "deepseek", label: "DeepSeek", base: "https://api.deepseek.com/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["deepseek-chat", "deepseek-reasoner"], key_url: "https://platform.deepseek.com/api_keys" },
+    Provider { id: "xai", label: "xAI Grok", base: "https://api.x.ai/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["grok-4", "grok-3"], key_url: "https://console.x.ai" },
+    Provider { id: "mistral", label: "Mistral", base: "https://api.mistral.ai/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["mistral-large-latest"], key_url: "https://console.mistral.ai/api-keys" },
+    Provider { id: "together", label: "Together AI", base: "https://api.together.xyz/v1", protocol: Protocol::OpenAi,
+        fallback_models: &["meta-llama/Llama-3.3-70B-Instruct-Turbo"], key_url: "https://api.together.ai/settings/api-keys" },
+];
+
+pub fn provider(id: &str) -> Result<&'static Provider, String> {
+    PROVIDERS.iter().find(|item| item.id == id).ok_or_else(|| "Choose a supported provider.".to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderStatus {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub configured: bool,
+    pub key_url: &'static str,
+    pub fallback_models: &'static [&'static str],
+}
+
+#[cfg(target_os = "windows")]
+fn credential(id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("app.parley.desktop.providers", id)
+        .map_err(|_| "Windows Credential Manager is unavailable.".to_string())
+}
+
+/// Arena keys saved by earlier versions used a different credential entry.
+#[cfg(target_os = "windows")]
+fn legacy_arena_credential() -> Result<keyring::Entry, String> {
+    keyring::Entry::new("app.parley.desktop.arena", "api-key")
+        .map_err(|_| "Windows Credential Manager is unavailable.".to_string())
+}
+
+pub(crate) fn read_key(id: &str) -> Result<Zeroizing<String>, String> {
+    let provider = provider(id)?;
+    #[cfg(target_os = "windows")]
+    {
+        let key = match credential(provider.id)?.get_password() {
+            Ok(key) => key,
+            Err(keyring::Error::NoEntry) if provider.id == "arena" => {
+                legacy_arena_credential()?.get_password().map_err(|_| "No Arena API key was found. Add one in Settings → AI providers.")?
+            }
+            Err(_) => return Err(format!("No {} API key was found. Add one in Settings → AI providers.", provider.label)),
+        };
+        if key.trim().is_empty() { return Err(format!("The saved {} key is empty. Replace it in Settings.", provider.label)); }
+        Ok(Zeroizing::new(key))
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = provider; Err("Provider keys are currently stored only on Windows.".into()) }
+}
+
+fn valid_secret(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 4096 && !key.chars().any(char::is_control)
+}
+
+#[tauri::command]
+pub fn cloud_provider_status() -> Vec<ProviderStatus> {
+    PROVIDERS.iter().map(|provider| {
+        let configured = read_key(provider.id).is_ok();
+        ProviderStatus { id: provider.id, label: provider.label, configured, key_url: provider.key_url, fallback_models: provider.fallback_models }
+    }).collect()
+}
+
+#[tauri::command]
+pub fn cloud_save_key(provider_id: String, key: String) -> Result<(), String> {
+    let provider = provider(&provider_id)?;
+    let key = Zeroizing::new(key);
+    let key = key.trim();
+    if !valid_secret(key) { return Err("Enter a valid API key.".into()); }
+    #[cfg(target_os = "windows")]
+    { credential(provider.id)?.set_password(key).map_err(|_| "Could not save the key in Windows Credential Manager.".into()) }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = key; Err("Provider keys are currently stored only on Windows.".into()) }
+}
+
+#[tauri::command]
+pub fn cloud_delete_key(provider_id: String) -> Result<(), String> {
+    let provider = provider(&provider_id)?;
+    #[cfg(target_os = "windows")]
+    {
+        let entry = credential(provider.id)?;
+        let removed = match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err("Could not remove the key from Windows Credential Manager.".to_string()),
+        };
+        // Clear the pre-provider Arena entry as well so the key is really gone.
+        if provider.id == "arena" {
+            if let Ok(legacy) = legacy_arena_credential() { let _ = legacy.delete_credential(); }
+        }
+        removed
+    }
+    #[cfg(not(target_os = "windows"))]
+    { let _ = provider; Err("Provider keys are currently stored only on Windows.".into()) }
+}
+
+fn client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(timeout_secs))
+        .build().map_err(|_| "Could not initialize the provider connection.".to_string())
+}
+
+/// Only known status codes are described. Upstream bodies are never echoed:
+/// they may repeat prompts, account details or credentials.
+fn provider_error(label: &str, status: u16, code: Option<&str>, retry_after: Option<u64>) -> String {
+    match (status, code) {
+        (401, _) => format!("{label} rejected the API key. Check the key in Settings → AI providers, save it again, then test."),
+        (402, _) | (403, Some("insufficient_quota")) => format!("{label} reports insufficient credits or quota for this request. Check your balance. Your saved chat is not affected."),
+        (403, _) => format!("{label} accepted the key but denied this request. Check key permissions, account access and the selected model."),
+        (404, _) => format!("{label} does not recognise this endpoint or model. Refresh the model list or choose another model."),
+        (413, _) => format!("The request is too large for {label}. Shorten the conversation, remove an attachment, or start a new chat."),
+        (429, _) => retry_after.map(|seconds| format!("{label} rate limit reached. Wait {seconds} seconds, then send again.")).unwrap_or_else(|| format!("{label} rate limit reached. Wait a moment, then send again.")),
+        (529, _) => format!("{label} is temporarily overloaded. Retry in a few seconds; this chat is fine."),
+        (400 | 422, Some("model_not_found" | "invalid_model" | "unsupported_model")) => format!("{label} does not offer the selected model. Refresh the list or type a valid model ID."),
+        (400 | 422, Some("billing_unbounded_request")) => format!("{label} requires an output-token limit for this request. Lower the maximum tokens setting."),
+        (400 | 422, _) => format!("{label} rejected the request (HTTP {status}). Check the model ID and try a new chat without attachments."),
+        (500..=599, _) => format!("{label} or the model provider is unavailable (HTTP {status}). Retry later or choose another model."),
+        _ => format!("{label} returned HTTP {status}. Check account access and try again."),
+    }
+}
+
+#[cfg(test)]
+mod provider_tests {
+    use super::*;
+    #[test]
+    fn only_known_providers_are_accepted() {
+        assert_eq!(provider("openai").unwrap().label, "OpenAI");
+        assert_eq!(provider("anthropic").unwrap().protocol, Protocol::Anthropic);
+        assert!(provider("unknown-provider").is_err());
+        assert!(provider("../arena").is_err());
+    }
+    #[test]
+    fn errors_never_echo_upstream_text_or_secrets() {
+        let message = provider_error("OpenAI", 400, Some("secret-user-content"), None);
+        assert!(!message.contains("secret-user-content"));
+        assert!(provider_error("Anthropic", 401, None, None).contains("key"));
+        assert!(provider_error("Arena", 402, None, None).contains("credits"));
+        assert!(provider_error("Groq", 429, None, Some(9)).contains("9 seconds"));
+    }
+    #[test]
+    fn key_validation_rejects_control_characters_and_empty_values() {
+        assert!(valid_secret("sk-test"));
+        assert!(!valid_secret(""));
+        assert!(!valid_secret("bad\nkey"));
+        assert!(!valid_secret(&"x".repeat(4097)));
+    }
+    #[test]
+    fn canonical_messages_become_provider_wire_formats() {
+        let messages = vec![
+            json!({"role":"user", "content":"hello"}),
+            json!({"role":"assistant", "content":"hi"}),
+        ];
+        let anthropic = encode_anthropic("system", &messages, "claude", 100);
+        assert_eq!(anthropic["system"], "system");
+        assert_eq!(anthropic["max_tokens"], 100);
+        let gemini = encode_gemini("system", &messages);
+        assert_eq!(gemini["contents"][0]["role"], "user");
+        assert_eq!(gemini["contents"][1]["role"], "model");
+        assert_eq!(gemini["systemInstruction"]["parts"][0]["text"], "system");
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ModelEntry { id: String }
+#[derive(serde::Deserialize)]
+struct ModelList { data: Vec<ModelEntry> }
+#[derive(serde::Deserialize)]
+struct GeminiModel { name: String }
+
+#[tauri::command]
+pub async fn cloud_list_models(provider_id: String) -> Result<Vec<String>, String> {
+    let provider = provider(&provider_id)?;
+    let key = read_key(provider.id)?;
+    let response = match provider.protocol {
+        Protocol::OpenAi => {
+            let url = if provider.id == "arena" { "https://api.arena.ai/v1/models".to_string() } else { format!("{}/models", provider.base) };
+            client(20)?.get(url).bearer_auth(key.as_str()).send().await
+        }
+        Protocol::Anthropic => client(20)?.get(format!("{}/models?limit=100", provider.base))
+            .header("x-api-key", key.as_str()).header("anthropic-version", ANTHROPIC_VERSION).send().await,
+        Protocol::Gemini => client(20)?.get(format!("{}/models?pageSize=200", provider.base)).header("x-goog-api-key", key.as_str()).send().await,
+    }.map_err(|_| format!("Could not reach {}. Check your internet connection and retry.", provider.label))?;
+    if !response.status().is_success() { return Err(describe_error(provider, response).await); }
+    match provider.protocol {
+        Protocol::OpenAi => {
+            let list: ModelList = response.json().await.map_err(|_| format!("{} returned an invalid model list. Retry later.", provider.label))?;
+            Ok(list.data.into_iter().map(|model| model.id).collect())
+        }
+        Protocol::Anthropic => {
+            let value: Value = response.json().await.map_err(|_| "Anthropic returned an invalid model list. Retry later.".to_string())?;
+            Ok(value["data"].as_array().map(|items| items.iter().filter_map(|item| item["id"].as_str().map(str::to_owned)).collect()).unwrap_or_default())
+        }
+        Protocol::Gemini => {
+            let value: Value = response.json().await.map_err(|_| "Google returned an invalid model list. Retry later.".to_string())?;
+            let models: Vec<GeminiModel> = serde_json::from_value(value["models"].clone()).unwrap_or_default();
+            Ok(models.into_iter().map(|model| model.name.trim_start_matches("models/").to_owned()).filter(|id| !id.contains("embedding") && !id.contains("aqa")).collect())
+        }
+    }
+}
+
+async fn describe_error(provider: &Provider, response: reqwest::Response) -> String {
+    use futures_util::StreamExt;
+    let status = response.status().as_u16();
+    let retry = response.headers().get(reqwest::header::RETRY_AFTER).and_then(|value| value.to_str().ok()).and_then(|value| value.parse().ok());
+    let mut stream = response.bytes_stream();
+    let mut body = Vec::new();
+    while let Some(Ok(chunk)) = stream.next().await {
+        if body.len() + chunk.len() > 16 * 1024 { break; }
+        body.extend_from_slice(&chunk);
+    }
+    let code = serde_json::from_slice::<Value>(&body).ok()
+        .and_then(|value| value.get("error").and_then(|error| error.get("code").or_else(|| error.get("type"))).and_then(|code| code.as_str()).map(str::to_owned));
+    provider_error(provider.label, status, code.as_deref(), retry)
+}
+
+/// A user-triggered, low-token connection test. It contains only a fixed prompt
+/// and may be billed by the provider.
+#[tauri::command]
+pub async fn cloud_test_chat(provider_id: String, model: String) -> Result<String, String> {
+    let provider = provider(&provider_id)?;
+    let model = model.trim();
+    if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) { return Err("Choose a model first.".into()); }
+    let key = read_key(provider.id)?;
+    let system = "";
+    let messages = vec![json!({"role":"user", "content":"Reply with the single word OK."})];
+    let (url, body) = match provider.protocol {
+        Protocol::OpenAi => (format!("{}/chat/completions", provider.base), json!({"model": model, "messages": messages, "max_tokens": 32})),
+        Protocol::Anthropic => { let mut body = encode_anthropic(system, &messages, model, 32); body["stream"] = json!(false); (format!("{}/messages", provider.base), body) }
+        Protocol::Gemini => (format!("{}/models/{}:generateContent", provider.base, model), encode_gemini(system, &messages)),
+    };
+    let mut builder = client(60)?.post(url).json(&body);
+    builder = match provider.protocol {
+        Protocol::OpenAi => builder.bearer_auth(key.as_str()),
+        Protocol::Anthropic => builder.header("x-api-key", key.as_str()).header("anthropic-version", ANTHROPIC_VERSION),
+        Protocol::Gemini => builder.header("x-goog-api-key", key.as_str()),
+    };
+    let response = builder.send().await.map_err(|_| format!("Could not reach {}. Check your connection and retry.", provider.label))?;
+    if !response.status().is_success() { return Err(describe_error(provider, response).await); }
+    let value: Value = response.json().await.map_err(|_| format!("{} returned an invalid test response.", provider.label))?;
+    let text = match provider.protocol {
+        Protocol::OpenAi => value["choices"][0]["message"]["content"].as_str().unwrap_or("").to_owned(),
+        Protocol::Anthropic => value["content"].as_array().map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect::<String>()).unwrap_or_default(),
+        Protocol::Gemini => value["candidates"][0]["content"]["parts"].as_array().map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect::<String>()).unwrap_or_default(),
+    };
+    if text.trim().is_empty() { Err(format!("{} returned no text. Try another model or check account access.", provider.label)) }
+    else { Ok(format!("{} replied. Open a cloud chat to start talking.", provider.label)) }
+}
+
+const ANTHROPIC_VERSION: &str = "2023-06-01";
+
+fn data_url(image: &str) -> Option<(String, String)> {
+    let rest = image.strip_prefix("data:")?;
+    let (meta, data) = rest.split_once(',')?;
+    let media = meta.strip_suffix(";base64")?;
+    if !media.starts_with("image/") || data.is_empty() || data.len() > 20_000_000 { return None; }
+    Some((media.to_owned(), data.to_owned()))
+}
+
+/// Convert canonical OpenAI-style messages into Anthropic Messages API bodies.
+fn encode_anthropic(system: &str, messages: &[Value], model: &str, max_tokens: u32) -> Value {
+    let mut wire = Vec::new();
+    for message in messages {
+        let role = message["role"].as_str().unwrap_or("user");
+        if role != "user" && role != "assistant" { continue; }
+        let mut blocks = Vec::new();
+        if let Some(text) = message["content"].as_str() {
+            if !text.is_empty() { blocks.push(json!({"type":"text", "text":text})); }
+        } else if let Some(parts) = message["content"].as_array() {
+            for part in parts {
+                if let Some(text) = part["text"].as_str() {
+                    if !text.is_empty() { blocks.push(json!({"type":"text", "text":text})); }
+                } else if let Some(url) = part["image_url"]["url"].as_str() {
+                    if let Some((media, data)) = data_url(url) {
+                        blocks.push(json!({"type":"image", "source":{"type":"base64", "media_type":media, "data":data}}));
+                    }
+                }
+            }
+        }
+        if blocks.is_empty() { blocks.push(json!({"type":"text", "text":"(empty)"})); }
+        wire.push(json!({"role": role, "content": blocks}));
+    }
+    let mut body = json!({"model": model, "max_tokens": max_tokens.max(1), "messages": wire, "stream": true});
+    if !system.trim().is_empty() { body["system"] = json!(system); }
+    body
+}
+
+fn encode_gemini(system: &str, messages: &[Value]) -> Value {
+    let mut contents = Vec::new();
+    for message in messages {
+        let role = message["role"].as_str().unwrap_or("user");
+        if role != "user" && role != "assistant" { continue; }
+        let mut parts = Vec::new();
+        if let Some(text) = message["content"].as_str() {
+            if !text.is_empty() { parts.push(json!({"text": text})); }
+        } else if let Some(blocks) = message["content"].as_array() {
+            for block in blocks {
+                if let Some(text) = block["text"].as_str() {
+                    if !text.is_empty() { parts.push(json!({"text": text})); }
+                } else if let Some(url) = block["image_url"]["url"].as_str() {
+                    if let Some((media, data)) = data_url(url) {
+                        parts.push(json!({"inlineData": {"mimeType": media, "data": data}}));
+                    }
+                }
+            }
+        }
+        if parts.is_empty() { continue; }
+        contents.push(json!({"role": if role == "assistant" { "model" } else { "user" }, "parts": parts}));
+    }
+    let mut body = json!({"contents": contents});
+    if !system.trim().is_empty() { body["systemInstruction"] = json!({"parts":[{"text": system}]}); }
+    body
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stop { Complete, Truncated, Filtered }
+
+#[derive(Default)]
+struct Round {
+    text: String,
+    thinking: String,
+    stop: Option<Stop>,
+}
+
+fn stop_from_openai(reason: Option<&str>) -> Stop {
+    match reason {
+        Some("length") => Stop::Truncated,
+        Some("content_filter") => Stop::Filtered,
+        _ => Stop::Complete,
+    }
+}
+
+fn stop_from_anthropic(reason: Option<&str>) -> Stop {
+    match reason {
+        Some("max_tokens") => Stop::Truncated,
+        Some("refusal") => Stop::Filtered,
+        _ => Stop::Complete,
+    }
+}
+
+fn stop_from_gemini(reason: Option<&str>) -> Stop {
+    match reason {
+        Some("MAX_TOKENS") => Stop::Truncated,
+        Some("SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII") => Stop::Filtered,
+        _ => Stop::Complete,
+    }
+}
+
+/// Stream one request and emit deltas. Returns the round text and stop class.
+async fn stream_round(
+    app: &tauri::AppHandle,
+    stream_id: &str,
+    provider: &Provider,
+    key: &str,
+    model: &str,
+    system: &str,
+    messages: &[Value],
+    max_tokens: u32,
+    prior_bytes: usize,
+) -> Result<Round, String> {
+    use futures_util::StreamExt;
+    use tauri::Emitter;
+    let client = client(300)?;
+    let mut builder = match provider.protocol {
+        Protocol::OpenAi => {
+            let mut body = json!({"model": model, "messages": messages, "stream": true, "max_tokens": max_tokens});
+            if let Some(system) = (!system.trim().is_empty()).then_some(json!({"role":"system", "content": system})) {
+                if let Some(array) = body["messages"].as_array_mut() { array.insert(0, system); }
+            }
+            client.post(format!("{}/chat/completions", provider.base)).bearer_auth(key).json(&body)
+        }
+        Protocol::Anthropic => client.post(format!("{}/messages", provider.base))
+            .header("x-api-key", key).header("anthropic-version", ANTHROPIC_VERSION)
+            .json(&encode_anthropic(system, messages, model, max_tokens)),
+        Protocol::Gemini => client.post(format!("{}/models/{}:streamGenerateContent?alt=sse", provider.base, model))
+            .header("x-goog-api-key", key).json(&encode_gemini(system, messages)),
+    };
+    builder = builder.header(reqwest::header::ACCEPT, "text/event-stream");
+    let response = builder.send().await.map_err(|_| format!("Could not reach {}. Check your internet connection and retry.", provider.label))?;
+    if !response.status().is_success() { return Err(describe_error(provider, response).await); }
+    let mut stream = response.bytes_stream();
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut round = Round::default();
+    let mut emitted = 0usize;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| format!("{} connection interrupted. Retry your message.", provider.label))?;
+        buffer.extend_from_slice(&chunk);
+        while let Some(position) = buffer.iter().position(|byte| *byte == b'\n') {
+            if !crate::engine::valid_stream_line(&buffer[..position]) { return Err(format!("{} sent invalid stream data.", provider.label)); }
+            let line = String::from_utf8_lossy(&buffer[..position]).trim().to_owned();
+            buffer.drain(..=position);
+            let Some(data) = line.strip_prefix("data:") else { continue };
+            let data = data.trim();
+            if data.is_empty() || data == "[DONE]" { continue; }
+            let event: Value = serde_json::from_str(data).map_err(|_| format!("{} sent invalid stream data.", provider.label))?;
+            if let Some(error) = event.get("error") {
+                if !error.is_null() {
+                    let code = error.get("type").or_else(|| error.get("code")).and_then(|value| value.as_str());
+                    return Err(provider_error(provider.label, 502, code, None));
+                }
+            }
+            let (text, thinking, stop) = match provider.protocol {
+                Protocol::OpenAi => {
+                    let delta = &event["choices"][0]["delta"];
+                    if crate::engine::malformed_stream_delta(delta) { return Err(format!("{} sent invalid stream data.", provider.label)); }
+                    (delta["content"].as_str().unwrap_or("").to_owned(),
+                     delta["reasoning_content"].as_str().unwrap_or("").to_owned(),
+                     event["choices"][0]["finish_reason"].as_str().map(stop_from_openai))
+                }
+                Protocol::Anthropic => match event["type"].as_str() {
+                    Some("content_block_delta") => {
+                        let delta = &event["delta"];
+                        match delta["type"].as_str() {
+                            Some("thinking_delta") => (String::new(), delta["thinking"].as_str().unwrap_or("").to_owned(), None),
+                            _ => (delta["text"].as_str().unwrap_or("").to_owned(), String::new(), None),
+                        }
+                    }
+                    Some("message_delta") => {
+                        let stop = event["delta"]["stop_reason"].as_str().map(stop_from_anthropic);
+                        if stop == Some(Stop::Filtered) { return Err(refusal_message(provider)); }
+                        (String::new(), String::new(), stop)
+                    }
+                    // message_stop must not overwrite a max_tokens stop reason.
+                    Some("message_stop") => (String::new(), String::new(), None),
+                    Some("error") => {
+                        return Err(provider_error(provider.label, 502, event["error"]["type"].as_str(), None));
+                    }
+                    _ => (String::new(), String::new(), None),
+                },
+                Protocol::Gemini => {
+                    if let Some(block) = event["promptFeedback"]["blockReason"].as_str() {
+                        return Err(gemini_block_message(provider, block));
+                    }
+                    let candidate = &event["candidates"][0];
+                    let mut text = String::new();
+                    if let Some(parts) = candidate["content"]["parts"].as_array() {
+                        for part in parts { if let Some(value) = part["text"].as_str() { text.push_str(value); } }
+                    }
+                    let stop = candidate["finishReason"].as_str().map(stop_from_gemini);
+                    if stop == Some(Stop::Filtered) { return Err(gemini_block_message(provider, "SAFETY")); }
+                    (text, String::new(), stop)
+                }
+            };
+            if !text.is_empty() || !thinking.is_empty() {
+                if prior_bytes.saturating_add(round.text.len()).saturating_add(text.len()) > crate::engine::MAX_STREAM_TEXT_BYTES {
+                    return Err("The response exceeded the size limit. Retry with a shorter answer.".into());
+                }
+                round.text.push_str(&text);
+                round.thinking.push_str(&thinking);
+                emitted += 1;
+                let _ = app.emit("chat-delta", crate::engine::ChatDeltaEvent {
+                    stream_id: stream_id.to_owned(),
+                    content_delta: text,
+                    thinking_delta: thinking,
+                });
+            }
+            if let Some(stop) = stop { round.stop = Some(stop); }
+        }
+        if buffer.len() > 1024 * 1024 { return Err(format!("{} sent an oversized stream event.", provider.label)); }
+    }
+    if round.stop.is_none() {
+        if emitted == 0 { return Err(format!("{} ended the response without text. Retry, or choose another model.", provider.label)); }
+        round.stop = Some(Stop::Complete);
+    }
+    Ok(round)
+}
+
+fn refusal_message(provider: &Provider) -> String {
+    format!("{} blocked this response with a safety filter. Any partial answer is kept, nothing is locked, and the chat still works. Reword or shorten your message, or retry. This is not a billing error.", provider.label)
+}
+
+fn gemini_block_message(provider: &Provider, reason: &str) -> String {
+    let hint = match reason {
+        "SAFETY" => "a safety filter",
+        "RECITATION" => "possible reproduced copyrighted text",
+        "PROHIBITED_CONTENT" => "prohibited content",
+        _ => "a content filter",
+    };
+    format!("{} stopped the response because of {hint}. Nothing was added to the saved chat and the rest of the chat still works. Reword the request or retry.", provider.label)
+}
+
+/// Stream a chat, execute the existing text-command protocol, and continue
+/// automatically when the provider stops because of the output-token limit.
+/// Command safety limits and workspace revalidation are unchanged.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn stream_chat(
+    app: tauri::AppHandle,
+    stream_id: &str,
+    provider_id: &str,
+    key: Zeroizing<String>,
+    model: String,
+    system_prompt: String,
+    mut messages: Vec<Value>,
+    max_tokens: u32,
+    mut session: crate::command_session::CommandSession,
+    workspace_root: Option<std::path::PathBuf>,
+    read_only: bool,
+    snapshots: Option<std::path::PathBuf>,
+    commands_enabled: bool,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    let provider = provider(provider_id)?;
+    let mut total_bytes = 0usize;
+    for round in 0..10 {
+        let mut round_text = String::new();
+        let mut continuations = 0;
+        let stop = loop {
+            let result = stream_round(&app, stream_id, provider, key.as_str(), &model, &system_prompt, &messages, max_tokens, total_bytes).await?;
+            total_bytes = total_bytes.saturating_add(result.text.len());
+            round_text.push_str(&result.text);
+            let stop = result.stop.unwrap_or(Stop::Complete);
+            if stop == Stop::Truncated && continuations < 3 {
+                continuations += 1;
+                messages.push(json!({"role":"assistant", "content": round_text.clone()}));
+                messages.push(json!({"role":"user", "content": "Continue exactly where you stopped. Do not repeat text already shown and do not restart the answer."}));
+                continue;
+            }
+            break stop;
+        };
+        if stop == Stop::Filtered { return Err(refusal_message(provider)); }
+        if stop == Stop::Truncated {
+            return Err(format!("{} hit the output limit three times. The partial answer is kept; raise Maximum Generation Tokens or ask for a smaller step.", provider.label));
+        }
+        let mut watchdog = crate::command_watchdog::Watchdog::default();
+        let mut commands = if commands_enabled { watchdog.feed(&round_text) } else { Vec::new() };
+        if commands_enabled { commands.extend(watchdog.finish()); }
+        if commands_enabled && watchdog.exceeded_limits() {
+            return Err("The response exceeded the text-command limit. No text commands in this round were run.".into());
+        }
+        if commands.is_empty() { return Ok(()); }
+        if round == 9 { return Err("The command follow-up limit was reached. Continue in a new message.".into()); }
+        if session.actions_exhausted() { return Err("The action limit for this response was reached. Continue in a new message.".into()); }
+        messages.push(json!({"role":"assistant", "content": round_text.clone()}));
+        tokio::task::yield_now().await; // Allow cancellation before synchronous file work.
+        let results = crate::engine::dispatch_commands(&app, stream_id, &mut session, &commands, workspace_root.as_deref(), read_only, snapshots.as_deref(), true);
+        messages.push(json!({"role":"user", "content": crate::engine::private_command_results(results)}));
+        let _ = app.emit("chat-delta", crate::engine::ChatDeltaEvent { stream_id: stream_id.to_owned(), content_delta: "\n\n".into(), thinking_delta: String::new() });
+    }
+    Ok(())
+}

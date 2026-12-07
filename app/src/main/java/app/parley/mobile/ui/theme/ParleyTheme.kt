@@ -56,6 +56,32 @@ data class ParleyPalette(
 val LocalParleyPalette = staticCompositionLocalOf { paletteFor(ThemeStyle.LIGHT) }
 
 fun paletteFor(style: ThemeStyle, systemDark: Boolean = false): ParleyPalette {
+    // Claude-inspired warm palette: cream paper, ink text and terracotta accent.
+    if (style == ThemeStyle.CLAUDE) {
+        val dark = systemDark
+        return ParleyPalette(
+            style = style, isDark = dark,
+            bgTop = if (dark) Color(0xFF262624) else Color(0xFFFAF9F5),
+            bgMid = if (dark) Color(0xFF262624) else Color(0xFFFAF9F5),
+            bgBottom = if (dark) Color(0xFF1F1E1D) else Color(0xFFF5F3EC),
+            orbBubbleA = Color(0xFFD97757), orbBubbleB = Color(0xFFE5B96B), orbBubbleC = Color(0xFFC96442),
+            glassSurface = if (dark) Color(0xFF30302E) else Color(0xFFFFFFFF),
+            glassElevated = if (dark) Color(0xFF383836) else Color(0xFFFFFFFF),
+            glassBorder = if (dark) Color(0xFF46463F) else Color(0xFFE6E2D6),
+            userBubbleStart = if (dark) Color(0xFF3A3936) else Color(0xFFF0EEE6),
+            userBubbleEnd = if (dark) Color(0xFF3A3936) else Color(0xFFF0EEE6),
+            userBubbleText = if (dark) Color(0xFFF5F4EF) else Color(0xFF1F1E1B),
+            textPrimary = if (dark) Color(0xFFF5F4EF) else Color(0xFF1F1E1B),
+            textSecondary = if (dark) Color(0xFFB7B4AA) else Color(0xFF6E6B62),
+            accentPrimary = if (dark) Color(0xFFD97757) else Color(0xFFC96442),
+            accentSecondary = if (dark) Color(0xFFE5B96B) else Color(0xFFB05730),
+            codeBackground = if (dark) Color(0xFF1F1E1D) else Color(0xFFF0EEE6),
+            prideGradient = listOf(Color(0xFFD97757), Color(0xFFC96442)),
+            statusSuccess = if (dark) Color(0xFF7FBF8F) else Color(0xFF3F7D52),
+            statusWarning = if (dark) Color(0xFFE5B96B) else Color(0xFF9A7125),
+            statusError = if (dark) Color(0xFFF0866B) else Color(0xFFB23A2A)
+        )
+    }
     val dark = style == ThemeStyle.DARK || (style == ThemeStyle.SYSTEM && systemDark)
     val bg = if (dark) Color(0xFF0E121A) else Color(0xFFF1F3F7)
     val surface = if (dark) Color(0xFF141924) else Color.White
@@ -120,6 +146,12 @@ private val ParleyTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp
     )
+)
+
+private val ClaudeTypography = Typography(
+    headlineMedium = ParleyTypography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+    titleLarge = ParleyTypography.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal, fontSize = 21.sp),
+    titleMedium = ParleyTypography.titleMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal)
 )
 
 @Composable
@@ -211,7 +243,7 @@ fun ParleyTheme(
     CompositionLocalProvider(LocalParleyPalette provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = ParleyTypography,
+            typography = if (style == ThemeStyle.CLAUDE) ClaudeTypography else ParleyTypography,
             content = content
         )
     }

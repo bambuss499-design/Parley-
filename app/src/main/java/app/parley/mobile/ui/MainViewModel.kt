@@ -216,6 +216,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _bannerMessage.value = msg
     }
 
+    fun setMechanicalKeys(enabled: Boolean) {
+        viewModelScope.launch { prefs.setMechanicalKeys(enabled) }
+    }
+
     fun setTheme(theme: ThemeStyle) {
         viewModelScope.launch { prefs.setTheme(theme) }
     }

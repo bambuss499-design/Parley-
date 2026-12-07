@@ -17,6 +17,8 @@ import { api } from '../api';
 import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSystemPrompt } from '../behavior';
 import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
+import { mechanicalKeysEnabled, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
+import { CLOUD_PROVIDERS, cloudProvider as getCloudProvider } from '../cloudProviders';
 import {
   AERO_THEMES,
   type AppSettings,
@@ -27,6 +29,8 @@ import {
 
 interface SettingsViewProps {
   arenaModel: string;
+  cloudProvider: string;
+  onSelectCloudProvider: (provider: string) => void;
   onSelectArenaModel: (model: string) => void;
   onNewArenaApiChat: () => void;
   awayInviteStatus: string;
@@ -77,6 +81,8 @@ const PROFILES: {
 
 export function SettingsView({
   arenaModel,
+  cloudProvider,
+  onSelectCloudProvider,
   onSelectArenaModel,
   onNewArenaApiChat,
   awayInviteStatus,
@@ -107,10 +113,18 @@ export function SettingsView({
   const [override, setOverride] = useState<string | null>(null);
   useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
   const [commandReference, setCommandReference] = useState('');
-  const [arenaKey, setArenaKey] = useState('');
-  const [arenaModels, setArenaModels] = useState<string[]>([]);
-  const [arenaNotice, setArenaNotice] = useState('');
-  const [arenaBusy, setArenaBusy] = useState(false);
+  const [cloudKey, setCloudKey] = useState('');
+  const [cloudModels, setCloudModels] = useState<string[]>([]);
+  const [cloudNotice, setCloudNotice] = useState('');
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [providerId, setProviderId] = useState(cloudProvider);
+  const [providerStatuses, setProviderStatuses] = useState<{ id: string; configured: boolean }[]>([]);
+  const [keysOn, setKeysOn] = useState(mechanicalKeysEnabled);
+  const cloudMeta = getCloudProvider(providerId);
+  useEffect(() => subscribeMechanicalKeys(() => setKeysOn(mechanicalKeysEnabled())), []);
+  useEffect(() => { if (category === 'general') void api.providerStatus().then(setProviderStatuses).catch(() => setProviderStatuses([])); }, [category, cloudNotice]);
+  useEffect(() => { setProviderId(cloudProvider); }, [cloudProvider]);
+  useEffect(() => { setCloudModels([]); setCloudNotice(''); }, [providerId]);
   const [logs, setLogs] = useState<string[]>([]);
   const [showLogs, setShowLogs] = useState(false);
 
@@ -171,30 +185,36 @@ export function SettingsView({
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">New chats</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>The New chat button and Ctrl+N use this provider. Existing chats keep their current provider.</p>
-        <label className="block text-sm">Default provider <select value={defaultChat} onChange={event => { const kind = event.target.value as ChatKind; setDefaultChat(kind); localStorage.setItem(DEFAULT_CHAT_KEY, kind); }} className="block w-full rounded-lg border p-2 mt-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}><option value="arena_api">Arena API</option><option value="local">Local model</option><option value="arena_agent">Arena browser Agent bridge</option></select></label>
+        <label className="block text-sm">Default provider <select value={defaultChat} onChange={event => { const kind = event.target.value as ChatKind; setDefaultChat(kind); localStorage.setItem(DEFAULT_CHAT_KEY, kind); }} className="block w-full rounded-lg border p-2 mt-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}><option value="arena_api">Cloud API (Arena, OpenAI, Anthropic, …)</option><option value="local">Local model</option><option value="arena_agent">Arena browser Agent bridge</option></select></label>
       </section>
-      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
-        <h2 className="text-lg font-bold">Arena API</h2>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>1. Paste an Arena API dashboard key and save it. 2. Test the connection and choose an available model. 3. Open a new Arena API chat below. The browser Agent bridge is separate and does not use this key.</p>
-        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Test chat request sends a short fixed prompt and may incur charges. Keys are stored in Windows Credential Manager. API requests may incur charges and send messages, attachments and requested workspace content to Arena. Never share your key.</p>
-        <label className="block text-sm" htmlFor="arena-model">Model ID</label>
-        <input id="arena-model" list="arena-models" value={arenaModel} onChange={(e) => { onSelectArenaModel(e.target.value); }} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
-        <datalist id="arena-models">{arenaModels.map((id) => <option key={id} value={id} />)}</datalist>
-        <label className="block text-sm" htmlFor="arena-api-key">API key</label>
-        <input id="arena-api-key" type="password" autoComplete="off" value={arenaKey} onChange={(e) => setArenaKey(e.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+        <h2 className="text-lg font-bold">AI providers</h2>
+        <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Arena is the default. You can also use your own OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral or Together key. Each provider has its own key, models and billing; Parley never shares one key with another provider. Keys are stored in Windows Credential Manager and never in the database.</p>
+        <label className="block text-sm">Provider
+          <select value={providerId} onChange={event => { setProviderId(event.target.value); onSelectCloudProvider(event.target.value); }} className="block w-full rounded-lg border p-2 mt-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }}>
+            {CLOUD_PROVIDERS.map(provider => <option value={provider.id} key={provider.id}>{provider.label}{providerStatuses.find(status => status.id === provider.id)?.configured ? ' — key saved' : ''}</option>)}
+          </select>
+        </label>
+        <p className="text-xs" style={{ color: 'var(--fg-3)' }}>{cloudMeta.hint} <a href={cloudMeta.keyUrl} target="_blank" rel="noopener noreferrer" className="underline">Get a key</a></p>
+        <label className="block text-sm" htmlFor="cloud-model">Model ID</label>
+        <input id="cloud-model" list="cloud-models" value={arenaModel} onChange={event => onSelectArenaModel(event.target.value)} placeholder={cloudMeta.fallbackModels[0]} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+        <datalist id="cloud-models">{cloudModels.map(id => <option key={id} value={id} />)}</datalist>
+        <label className="block text-sm" htmlFor="cloud-api-key">{cloudMeta.keyHint}</label>
+        <input id="cloud-api-key" type="password" autoComplete="off" value={cloudKey} onChange={event => setCloudKey(event.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
         <div className="flex flex-wrap gap-2">
-          <button disabled={arenaBusy || !arenaKey.trim()} onClick={async () => { setArenaBusy(true); try { await api.saveArenaApiKey(arenaKey); setArenaKey(''); setArenaNotice('Key saved.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Save key</button>
-          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { setArenaModels(await api.listArenaApiModels()); setArenaNotice('Key accepted. Choose a model, then open an Arena API chat. This checks the model list, not a chat response.'); } catch (e) { setArenaModels([]); setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test connection</button>
-          <button disabled={arenaBusy || !arenaModel.trim()} onClick={async () => { setArenaBusy(true); setArenaNotice('Sending a short test message to Arena…'); try { setArenaNotice(await api.testArenaApiChat(arenaModel)); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test chat request</button>
-          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { await api.deleteArenaApiKey(); setArenaKey(''); setArenaModels([]); setArenaNotice('Key removed.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Remove key</button>
+          <button disabled={cloudBusy || !cloudKey.trim()} onClick={async () => { setCloudBusy(true); try { await api.saveProviderKey(providerId, cloudKey); setCloudKey(''); setCloudNotice('Key saved for ' + cloudMeta.label + '.'); } catch (error) { setCloudNotice(String(error)); } finally { setCloudBusy(false); } }} className="rounded-lg border px-3 py-2">Save key</button>
+          <button disabled={cloudBusy} onClick={async () => { setCloudBusy(true); try { setCloudModels(await api.listProviderModels(providerId)); setCloudNotice('Key accepted. Choose a model below.'); } catch (error) { setCloudModels(cloudMeta.fallbackModels); setCloudNotice(String(error)); } finally { setCloudBusy(false); } }} className="rounded-lg border px-3 py-2">Test connection</button>
+          <button disabled={cloudBusy || !arenaModel.trim()} onClick={async () => { setCloudBusy(true); setCloudNotice('Sending a short test message to ' + cloudMeta.label + '…'); try { setCloudNotice(await api.testProviderChat(providerId, arenaModel)); } catch (error) { setCloudNotice(String(error)); } finally { setCloudBusy(false); } }} className="rounded-lg border px-3 py-2">Test chat request</button>
+          <button disabled={cloudBusy} onClick={async () => { setCloudBusy(true); try { await api.deleteProviderKey(providerId); setCloudKey(''); setCloudModels([]); setCloudNotice('Key removed for ' + cloudMeta.label + '.'); } catch (error) { setCloudNotice(String(error)); } finally { setCloudBusy(false); } }} className="rounded-lg border px-3 py-2">Remove key</button>
         </div>
-        {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
-        {arenaModels.length > 0 && <label className="block text-sm">Available models
-          <select value={arenaModels.includes(arenaModel) ? arenaModel : ''} onChange={event => { onSelectArenaModel(event.target.value); }} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
+        {cloudNotice && <p role="status" className="text-sm">{cloudNotice}</p>}
+        {cloudModels.length > 0 && <label className="block text-sm">Available models
+          <select value={cloudModels.includes(arenaModel) ? arenaModel : ''} onChange={event => onSelectArenaModel(event.target.value)} className="w-full rounded-lg border p-2 mt-1" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }}>
             <option value="" disabled>Select an available model</option>
-            {arenaModels.map(id => <option key={id} value={id}>{id}</option>)}
+            {cloudModels.map(id => <option key={id} value={id}>{id}</option>)}
           </select></label>}
-        <button onClick={onNewArenaApiChat} className="rounded-lg px-4 py-2 text-sm aero-btn-primary">Open new Arena API chat</button>
+        <p className="text-xs" style={{ color: 'var(--fg-3)' }}>Test chat sends a fixed two-word prompt and may incur charges. Cloud requests send messages, attachments and requested workspace files to the selected provider.</p>
+        <button onClick={onNewArenaApiChat} className="rounded-lg px-4 py-2 text-sm aero-btn-primary">Open new cloud chat</button>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Behavior instructions</h2>
@@ -617,6 +637,10 @@ export function SettingsView({
             <Palette className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
             <span>Appearance</span>
           </h2>
+          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+            <span><strong>Mechanical keys</strong><br /><small style={{ color: 'var(--fg-2)' }}>Play a synthesized keycap click while you type and while an answer streams. No sound files are downloaded.</small></span>
+            <input type="checkbox" checked={keysOn} onChange={event => { setKeysOn(event.target.checked); setMechanicalKeys(event.target.checked); }} />
+          </label>
 
           <div className="grid grid-cols-2 gap-2.5">
             {AERO_THEMES.map((t) => {

@@ -763,16 +763,17 @@ impl EngineManager {
         Ok(ready_status)
     }
 
-    pub async fn start_arena_api_stream(
-        self: &Arc<Self>, app: AppHandle, stream_id: String, model: String,
+    pub async fn start_cloud_stream(
+        self: &Arc<Self>, app: AppHandle, stream_id: String, provider: String, model: String,
         system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
         workspace_root: Option<PathBuf>, workspace_read_only: bool, commands_enabled: bool,
     ) -> Result<(), String> {
         let model = model.trim().to_owned();
         if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) {
-            return Err("Choose an Arena model in settings.".into());
+            return Err("Choose a model in the model picker.".into());
         }
-        let key = crate::arena_api::api_key()?;
+        let provider_info = crate::providers::provider(&provider)?;
+        let key = crate::providers::read_key(provider_info.id)?;
         let mut session = crate::command_session::CommandSession::default();
         for turn in &history {
             session.observe_chat_content(&turn.content);
@@ -781,11 +782,11 @@ impl EngineManager {
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
         if commands_enabled && workspace_root.is_some() {
-            prompt.push_str(if workspace_read_only { "\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to Arena when read." } else { "\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to Arena when read." });
+            prompt.push_str(if workspace_read_only { format!("\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read.", provider_info.label) } else { format!("\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read. When you build or edit a website or app, save files with the file commands and keep your chat reply to a short summary; never paste a complete file into the chat.", provider_info.label) });
             prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT);
         }
+        let system_prompt = prompt;
         let mut messages = Vec::new();
-        if !prompt.trim().is_empty() { messages.push(json!({"role":"system", "content": prompt})); }
         for turn in history {
             if turn.role != "user" && turn.role != "assistant" { return Err("Invalid chat role.".into()); }
             if turn.images.is_empty() {
@@ -804,7 +805,7 @@ impl EngineManager {
         self.cancel_stream().await;
         let active_id = stream_id.clone();
         let join = tokio::spawn(async move {
-            let result = crate::arena_api::stream_chat(app.clone(), &stream_id, key, model, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled).await;
+            let result = crate::providers::stream_chat(app.clone(), &stream_id, provider_info.id, key, model, system_prompt, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled).await;
             let _ = app.emit("chat-done", ChatDoneEvent { stream_id, cancelled: false, tokens_per_sec: None, token_count: None, error: result.err() });
         });
         *self.active_abort.lock().await = Some((active_id, join.abort_handle()));
@@ -1065,7 +1066,7 @@ impl EngineManager {
                                 let finish_reason = choice.get("finish_reason").and_then(Value::as_str);
                                 if action_finish_reason(finish_reason) { action_finished = true; }
                                 if incomplete_finish_reason(finish_reason) {
-                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model response was truncated or filtered. No actions in this round were run; retry with a shorter request.".into()) });
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The local model stopped at its output limit or a content filter before finishing. No commands in this round were run. Nothing was saved into this chat; raise Maximum Generation Tokens or retry. The chat is not locked.".into()) });
                                     return;
                                 }
                                 let delta = choice.get("delta").unwrap_or(&Value::Null);

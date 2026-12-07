@@ -1,4 +1,5 @@
-import { ArenaModelPicker } from './ArenaModelPicker';
+import { ProviderModelPicker } from './ProviderModelPicker';
+import { mechanicalKeysEnabled, playMechanicalKey, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
 import { getDefaultChatKind } from '../chatDefaults';
 import { DevTeamPanel } from './DevTeamPanel';
 import { useEffect, useRef, useState } from 'react';
@@ -43,7 +44,9 @@ import { WorkspacePanel } from './WorkspacePanel';
 
 interface ChatViewProps {
   arenaModel: string;
+  cloudProvider: string;
   onSelectArenaModel: (model: string) => void;
+  onSelectCloudProvider: (provider: string) => void;
   devTeamBusy: boolean;
   acquireDevTeam: () => boolean;
   releaseDevTeam: () => void;
@@ -113,7 +116,9 @@ const STARTER_PROMPTS = [
 
 export function ChatView({
   arenaModel,
+  cloudProvider,
   onSelectArenaModel,
+  onSelectCloudProvider,
   devTeamBusy,
   acquireDevTeam,
   releaseDevTeam,
@@ -154,6 +159,16 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [keysOn, setKeysOn] = useState(mechanicalKeysEnabled);
+  useEffect(() => subscribeMechanicalKeys(() => setKeysOn(mechanicalKeysEnabled())), []);
+  useEffect(() => { if (keysOn) playMechanicalKey('type'); }, [input, keysOn]);
+  const lastGeneratedRef = useRef(0);
+  useEffect(() => {
+    if (!keysOn || !streamingMsgId) return;
+    const length = messages.find(message => message.id === streamingMsgId)?.content.length ?? 0;
+    if (length > lastGeneratedRef.current) playMechanicalKey('ai');
+    lastGeneratedRef.current = length;
+  }, [messages, streamingMsgId, keysOn]);
   const [teamOpen, setTeamOpen] = useState(false);
   useEffect(() => { setTeamOpen(false); }, [conversation?.id]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -222,7 +237,7 @@ export function ChatView({
   return (
     <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1><button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}
         {/* Top Chat Toolbar */}
         <div
@@ -234,7 +249,7 @@ export function ChatView({
         >
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             {isArenaApi ? (
-              <ArenaModelPicker selected={arenaModel} onSelect={onSelectArenaModel} />
+              <ProviderModelPicker provider={cloudProvider} model={arenaModel} onSelectProvider={onSelectCloudProvider} onSelectModel={onSelectArenaModel} onOpenKeys={() => onNavigate('settings')} />
             ) : isArenaChat ? (
               <button
                 onClick={() => onNavigate('experimental')}
@@ -644,7 +659,7 @@ export function ChatView({
       />
       </div>
 
-      {teamOpen && conversation && settings && (conversation.kind === 'arena_api' ? <DevTeamPanel key={conversation.id} conversationId={conversation.id} messages={messages} settings={settings} busyElsewhere={!!streamingMsgId || autoRunning} acquire={acquireDevTeam} release={releaseDevTeam} onClose={() => setTeamOpen(false)} /> : <aside className="dev-team-panel"><div className="dev-team-heading"><strong>Dev Team</strong><button aria-label="Close Dev Team" onClick={() => setTeamOpen(false)}><X size={18}/></button></div><p className="dev-team-note">Dev Team currently works in Arena API chats. Create one using New chat after selecting Arena API in Settings.</p></aside>)}
+      {teamOpen && conversation && settings && (conversation.kind === 'arena_api' ? <DevTeamPanel key={conversation.id} conversationId={conversation.id} provider={cloudProvider} messages={messages} settings={settings} busyElsewhere={!!streamingMsgId || autoRunning} acquire={acquireDevTeam} release={releaseDevTeam} onClose={() => setTeamOpen(false)} /> : <aside className="dev-team-panel"><div className="dev-team-heading"><strong>Dev Team</strong><button aria-label="Close Dev Team" onClick={() => setTeamOpen(false)}><X size={18}/></button></div><p className="dev-team-note">Dev Team currently works in Arena API chats. Create one using New chat after selecting Arena API in Settings.</p></aside>)}
       {activityOpen && (
         <aside className="activity-panel" aria-label="Sources and activity">
           <div className="activity-heading"><h2>Sources and activity</h2><button aria-label="Close sources and activity" onClick={() => setActivityOpen(false)}><X size={18} /></button></div>

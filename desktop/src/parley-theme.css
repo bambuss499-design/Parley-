@@ -141,3 +141,10 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .team-activity { margin:4px 0 0 40px; font-size:11px; color:var(--fg-2); overflow-wrap:anywhere; }.team-activity p { margin-top:4px; }
 .team-compose { flex:none; border-top:1px solid var(--line); padding:10px 14px 14px; background:var(--surface); }.team-compose p { font-size:11px; color:var(--fg-2); min-height:0; }.team-compose textarea { margin-top:5px; width:100%; resize:none; padding:10px; background:var(--sunk); border:1px solid var(--line); border-radius:12px; font-size:13px; color:var(--fg); }.team-compose-actions { display:flex; gap:8px; margin-top:7px; }.team-compose-actions button { padding:7px 11px; border-radius:8px; background:var(--accent); color:var(--on-accent); font-size:12px; font-weight:600; }.team-compose-actions button:disabled { opacity:.45; }.team-compose-actions .team-clear { background:var(--sunk); color:var(--fg-2); }
 .team-resize { position:absolute; right:0; bottom:0; width:18px; height:18px; cursor:nwse-resize; touch-action:none; background:linear-gradient(135deg, transparent 50%, var(--line) 50%, var(--line) 60%, transparent 60%, transparent 70%, var(--line) 70%); }
+.provider-picker-menu { width: min(420px, calc(100vw - 28px)); }
+.provider-picker-label { display:flex; align-items:center; gap:8px; padding:8px 12px 0; font-size:11px; color:var(--fg-2); }
+.provider-picker-label select { flex:1; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--sunk); color:var(--fg); font-size:12px; }
+.provider-custom-model { margin:0 12px 6px; padding:7px 9px; border:1px dashed var(--line); border-radius:8px; text-align:left; font-size:12px; color:var(--accent); }
+.provider-picker-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-top:1px solid var(--line); font-size:11px; }
+.provider-picker-foot button { display:flex; align-items:center; gap:5px; padding:5px 8px; border:1px solid var(--line); border-radius:7px; }
+.provider-picker-foot a { color:var(--accent); text-decoration:underline; }

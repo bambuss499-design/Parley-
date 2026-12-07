@@ -24,10 +24,11 @@ import type {
 
 export const api = {
   getCommandReference: () => invoke<string>('get_command_reference'),
-  saveArenaApiKey: (key: string) => invoke<void>('arena_save_api_key', { key }),
-  deleteArenaApiKey: () => invoke<void>('arena_delete_api_key'),
-  listArenaApiModels: () => invoke<string[]>('arena_list_api_models'),
-  testArenaApiChat: (model: string) => invoke<string>('arena_test_api_chat', { model }),
+  providerStatus: () => invoke<{ id: string; label: string; configured: boolean; keyUrl: string; fallbackModels: string[] }[]>('cloud_provider_status'),
+  saveProviderKey: (providerId: string, key: string) => invoke<void>('cloud_save_key', { providerId, key }),
+  deleteProviderKey: (providerId: string) => invoke<void>('cloud_delete_key', { providerId }),
+  listProviderModels: (providerId: string) => invoke<string[]>('cloud_list_models', { providerId }),
+  testProviderChat: (providerId: string, model: string) => invoke<string>('cloud_test_chat', { providerId, model }),
   getCuratedModels: () => invoke<CuratedModel[]>('get_curated_models'),
   getHardwareProfile: () => invoke<HardwareProfile>('get_hardware_profile'),
   getDiskInfo: (path: string) => invoke<DiskSpaceInfo>('get_disk_info', { path }),
@@ -80,7 +81,7 @@ export const api = {
     maxTokens: number;
     forceReadOnly?: boolean;
   }) => invoke<void>('send_chat_stream', params),
-  sendArenaApiStream: (params: { streamId: string; model: string; systemPrompt: string; history: PromptTurn[]; maxTokens: number; forceReadOnly?: boolean }) => invoke<void>('send_arena_api_stream', params),
+  sendArenaApiStream: (params: { streamId: string; provider: string; model: string; systemPrompt: string; history: PromptTurn[]; maxTokens: number; forceReadOnly?: boolean }) => invoke<void>('send_arena_api_stream', params),
   cancelChatStream: (streamId: string) =>
     invoke<void>('cancel_chat_stream', { streamId }),
   listPersonalities: () => invoke<PersonalityPreset[]>('list_personalities'),

@@ -289,7 +289,7 @@ export function Sidebar({
                           >
                             <span className="truncate">{conv.title}</span>
                             {conv.kind !== 'local' && (
-                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>{conv.kind === 'arena_api' ? 'Arena API' : 'Arena bridge'}</span>
+                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>{conv.kind === 'arena_api' ? 'Cloud API' : 'Arena bridge'}</span>
                             )}
                           </div>
                           {conv.lastPreview && (

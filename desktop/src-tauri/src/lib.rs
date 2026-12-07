@@ -1,4 +1,4 @@
-mod arena_api;
+mod providers;
 mod command_session;
 mod command_snapshots;
 mod command_watchdog;
@@ -359,14 +359,14 @@ mod request_permission_tests {
 #[tauri::command]
 async fn send_arena_api_stream(
     app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
-    system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32, force_read_only: Option<bool>,
+    system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32, force_read_only: Option<bool>, provider: Option<String>,
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
     // A selected folder is the permission grant for API file tools. Fail clearly
     // if it no longer exists rather than silently removing access.
     let workspace_root = settings.workspace_dir.as_deref().map(Path::new).map(validate_chosen_root).transpose()?;
     let commands_enabled = workspace_root.is_some();
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, request_is_read_only(&settings.workspace_mode, force_read_only), commands_enabled).await
+    state.engine.start_cloud_stream(app, stream_id, provider.unwrap_or_else(|| "arena".into()), model, system_prompt, history, max_tokens, workspace_root, request_is_read_only(&settings.workspace_mode, force_read_only), commands_enabled).await
 }
 
 #[tauri::command]
@@ -886,10 +886,11 @@ pub fn run() {
             calls::calls_approve_pairing,
             calls::calls_cancel_pairing,
             calls::calls_unpair,
-            arena_api::arena_save_api_key,
-            arena_api::arena_delete_api_key,
-            arena_api::arena_list_api_models,
-            arena_api::arena_test_api_chat,
+            providers::cloud_provider_status,
+            providers::cloud_save_key,
+            providers::cloud_delete_key,
+            providers::cloud_list_models,
+            providers::cloud_test_chat,
             get_curated_models,
             get_hardware_profile,
             get_disk_info,

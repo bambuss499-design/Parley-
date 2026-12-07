@@ -3,12 +3,14 @@ package app.parley.mobile.model
 enum class ThemeStyle(val id: String, val label: String, val subtitle: String) {
     LIGHT("light", "Light", "Use the light theme"),
     DARK("dark", "Dark", "Use the dark theme"),
-    SYSTEM("system", "System", "Follow your device setting");
+    SYSTEM("system", "System", "Follow your device setting"),
+    CLAUDE("claude", "Claude", "Warm paper, serif headings and terracotta accents");
 
     companion object {
         fun fromId(id: String?): ThemeStyle = when (id) {
             "light", "aero_prism", "progress_pride", "trans_aurora", "claude_warm" -> LIGHT
             "dark", "bi_twilight", "nonbinary_solar", "chatgpt_noir" -> DARK
+            "claude" -> CLAUDE
             else -> SYSTEM
         }
     }

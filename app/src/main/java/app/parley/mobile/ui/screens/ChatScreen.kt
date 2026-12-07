@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -79,6 +80,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +120,7 @@ import app.parley.mobile.ui.components.MarkdownText
 import app.parley.mobile.ui.components.VoiceModeOverlay
 import app.parley.mobile.ui.theme.LocalParleyPalette
 import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.util.MechanicalKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,6 +158,13 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
     var composerText by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val keySounds = remember { MechanicalKeys(context) }
+    LaunchedEffect(settings.mechanicalKeys) { keySounds.enabled = settings.mechanicalKeys }
+    LaunchedEffect(composerText) { if (composerText.isNotEmpty()) keySounds.click() }
+    LaunchedEffect(streaming.answer.length, streaming.isStreaming) {
+        if (streaming.isStreaming && streaming.answer.isNotEmpty()) keySounds.click(ai = true)
+    }
+    DisposableEffect(Unit) { onDispose { keySounds.release() } }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -424,37 +434,6 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             )
                         }
 
-                        // Active Model Pill
-                        val dotColor = when (engineStatus.phase) {
-                            EnginePhase.READY -> palette.statusSuccess
-                            EnginePhase.LOADING, EnginePhase.THINKING, EnginePhase.GENERATING -> palette.accentPrimary
-                            EnginePhase.ERROR -> palette.statusError
-                            EnginePhase.UNLOADED -> palette.statusWarning
-                        }
-                        Row(
-                            modifier = Modifier
-                                .frutigerGlass(palette, RoundedCornerShape(50), elevated = true, prismBorder = engineStatus.phase == EnginePhase.READY)
-                                .clickable { showModelsSheet = true }
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                            Text(
-                                text = engineStatus.loadedModelName?.substringBefore(" ")
-                                    ?: if (downloadState.isDownloading) "${(downloadState.progress * 100).toInt()}%" else "Model",
-                                color = palette.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -612,6 +591,39 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Thumb-friendly model selector sits in the composer, like the
+                    // current Claude mobile app, instead of the top title bar.
+                    val modelDotColor = when (engineStatus.phase) {
+                        EnginePhase.READY -> palette.statusSuccess
+                        EnginePhase.LOADING, EnginePhase.THINKING, EnginePhase.GENERATING -> palette.accentPrimary
+                        EnginePhase.ERROR -> palette.statusError
+                        EnginePhase.UNLOADED -> palette.statusWarning
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50))
+                            .clickable { showModelsSheet = true }
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(modelDotColor))
+                        Text(
+                            text = engineStatus.loadedModelName?.substringBefore(" ")
+                                ?: if (downloadState.isDownloading) "Downloading ${(downloadState.progress * 100).toInt()}%" else "Choose model",
+                            color = palette.textSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Change model", tint = palette.textSecondary, modifier = Modifier.size(15.dp))
+                        if (settings.enableThinking && activeModel.supportsThinking) {
+                            Text("· thinking", color = palette.accentPrimary, fontSize = 11.sp)
                         }
                     }
 
@@ -836,6 +848,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
             ramSummary = viewModel.deviceRamSummary(),
             systemInfo = systemInfo,
             onSelectTheme = { viewModel.setTheme(it) },
+            onToggleMechanicalKeys = { viewModel.setMechanicalKeys(it) },
             onUpdateSettings = { ctx, thr, maxT, think, autoC, autoS ->
                 viewModel.updateRuntimeSettings(ctx, thr, maxT, think, autoC, autoS)
             },

@@ -248,7 +248,7 @@ impl Database {
             max_tokens: self
                 .get_kv(&conn, "max_tokens")
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(1536),
+                .unwrap_or(4096),
             tts_voice: self
                 .get_kv(&conn, "tts_voice")
                 .filter(|s| !s.is_empty())
