@@ -50,14 +50,15 @@ jobs:
             name=${item%%:*}; id=${item#*:}
             if [ -z "$id" ]; then missing="$missing $name"; continue; fi
             case "$id" in *[!0-9]*) echo 'Invalid run ID'; exit 1;; esac
-            run=$(gh run view "$id" --json headSha,headBranch,conclusion,workflowName)
+            run=$(gh run view "$id" --json headSha,headBranch,conclusion)
             case "$name" in
-              windows) expected='Build Parley Windows Desktop (.exe)' ;;
-              android) expected='Build Parley Android APK' ;;
-              calls) expected='Build ParleyCalls Android APK' ;;
-              extension) expected='Build Parley browser extension' ;;
+              windows) expected='.github/workflows/build-windows.yml' ;;
+              android) expected='.github/workflows/build-apk.yml' ;;
+              calls) expected='.github/workflows/build-calls.yml' ;;
+              extension) expected='.github/workflows/build-extension.yml' ;;
             esac
-            [ "$(printf '%s' "$run" | jq -r .workflowName)" = "$expected" ] || { echo "Run $id is not the expected build workflow"; exit 1; }
+            path=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .path)
+            [ "$path" = "$expected" ] || { echo "Run $id is not the expected build workflow"; exit 1; }
             [ "$(printf '%s' "$run" | jq -r .headSha)" = "$GITHUB_SHA" ] || { echo "Run $id is for a different commit"; exit 1; }
             [ "$(printf '%s' "$run" | jq -r .headBranch)" = "$GITHUB_REF_NAME" ] || { echo "Run $id is for a different branch"; exit 1; }
             [ "$(printf '%s' "$run" | jq -r .conclusion)" = success ] || { echo "Run $id did not succeed"; exit 1; }
