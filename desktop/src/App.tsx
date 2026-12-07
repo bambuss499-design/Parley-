@@ -859,9 +859,10 @@ export function App() {
     const cur = activeStreamRef.current;
     if (!cur) return;
     if (cur.mode === 'arena_agent') {
-      await api.cancelArenaBridgePrompt(cur.streamId).catch(() => {});
-      activeStreamRef.current = null;
-      setStreamingMsgId(null);
+      // The bridge emits a completion event with the partial text. Let that
+      // event persist it rather than clearing the stream before it arrives.
+      try { await api.cancelArenaBridgePrompt(cur.streamId); }
+      catch (error) { pushToast('error', `Could not stop the bridge: ${String(error)}`); }
       return;
     }
     await api.cancelChatStream(cur.streamId).catch(() => {});
