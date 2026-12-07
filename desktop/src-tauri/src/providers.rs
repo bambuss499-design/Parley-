@@ -632,8 +632,17 @@ pub async fn cloud_provider_balance(provider_id: String) -> Result<ProviderBalan
         return Ok(unavailable(&format!("{} did not return a balance. Check the provider dashboard for remaining credit.", info.label)));
     }
     let body: Value = response.json().await.map_err(|_| format!("{} returned a balance response Parley could not read.", info.label))?;
-    let remaining = number_at(&body, &[&["remaining"], &["balance"], &["credits"], &["data", "remaining"], &["data", "balance"], &["data", "total_credits"], &["balance_infos", "0", "total_balance"]]);
     let used = number_at(&body, &[&["used"], &["usage"], &["data", "total_usage"], &["data", "used"]]);
+    // OpenRouter reports purchased credits and lifetime usage separately, so
+    // remaining is the difference rather than the purchased total.
+    let remaining = if info.id == "openrouter" {
+        match (number_at(&body, &[&["data", "total_credits"]]), used) {
+            (Some(total), Some(used)) => Some(total - used),
+            (total, _) => total,
+        }
+    } else {
+        number_at(&body, &[&["remaining"], &["balance"], &["credits"], &["data", "remaining"], &["data", "balance"], &["balance_infos", "0", "total_balance"]])
+    };
     // DeepSeek returns a list of currency balances; read the first entry explicitly.
     let remaining = remaining.or_else(|| body["balance_infos"].as_array().and_then(|items| items.first()).and_then(|item| item["total_balance"].as_str()).and_then(|value| value.parse::<f64>().ok()));
     match remaining {
