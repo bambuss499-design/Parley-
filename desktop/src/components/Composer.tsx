@@ -126,7 +126,7 @@ export function Composer({
   return (
     <div className="px-4 pb-4 pt-2 max-w-[752px] w-full mx-auto">
       <div
-        className="composer-card rounded-2xl border p-2.5"
+        className="composer-card rounded-xl border p-2.5"
         style={{ borderColor: 'var(--line)' }}
       >
         {/* Attached Image Thumbnails */}
@@ -137,19 +137,19 @@ export function Composer({
                 <img
                   src={src}
                   alt={`Preview ${idx + 1}`}
-                  className="h-16 w-16 rounded-xl object-cover border shadow"
+                  className="h-16 w-16 rounded-lg object-cover border"
                   style={{ borderColor: 'var(--glass-border-strong)' }}
                 />
                 <button
                   onClick={() => onRemoveImage(idx)}
-                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900/90 text-white flex items-center justify-center border border-white/25 hover:bg-rose-500 transition cursor-pointer"
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[var(--surface)] text-[var(--fg-2)] flex items-center justify-center border border-[var(--line)] hover:text-[var(--bad)] transition cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
               </div>
             ))}
             {conversationKind === 'local' && engineStatus.phase === 'ready' && !engineStatus.hasVision && (
-              <div className="text-[11px] text-amber-300 self-center px-2">
+              <div className="text-[11px] text-[var(--accent)] self-center px-2">
                 Note: active model is text-only — switch to a VL/Vision model to analyze images.
               </div>
             )}
@@ -188,7 +188,7 @@ export function Composer({
                   ? 'Attach image for local Vision AI (or Ctrl+V / drag-drop)'
                   : 'Attach image (load a Vision model like Qwen3-VL 4B to analyze)'
               }
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition hover:bg-[var(--sunk)] cursor-pointer"
               style={{
                 borderColor: 'var(--glass-border)',
                 color: visionReady ? 'var(--accent-primary)' : 'var(--text-secondary)',
@@ -202,8 +202,8 @@ export function Composer({
             <button
               onClick={onToggleVoiceMic}
               title="Offline Windows Speech dictation"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition cursor-pointer ${
-                listening ? '' : 'hover:bg-white/10'
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
+                listening ? '' : 'hover:bg-[var(--sunk)]'
               }`}
               style={{
                 borderColor: listening
@@ -224,7 +224,7 @@ export function Composer({
             <button
               onClick={onToggleThinking}
               title="Toggle step-by-step <think> reasoning on supported models (Qwen3)"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs border transition cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer"
               style={{
                 borderColor: enableThinking
                   ? 'var(--glass-border-strong)'

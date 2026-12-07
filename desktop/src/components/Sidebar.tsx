@@ -158,7 +158,7 @@ export function Sidebar({
           <button
             onClick={onNewArenaChat}
             title={brand === 'Claude' ? 'New experimental browser Agent chat' : 'New experimental Arena browser Agent chat'}
-            className="p-2.5 rounded-md border hover:bg-white/5 transition cursor-pointer shrink-0"
+            className="p-2.5 rounded-md border hover:bg-transparent transition cursor-pointer shrink-0"
             style={{
               borderColor: 'var(--line)',
               background: 'var(--glass-bg-soft)',
@@ -236,7 +236,7 @@ export function Sidebar({
                       if (editingId !== conv.id) onSelectConversation(conv.id);
                     }}
                     className={`group rounded-md px-2.5 py-1.5 flex items-center gap-2 cursor-pointer transition border ${
-                      isActive ? 'aero-gloss' : 'border-transparent hover:bg-white/5'
+                      isActive ? 'aero-gloss' : 'border-transparent hover:bg-transparent'
                     }`}
                     style={
                       isActive
@@ -269,7 +269,7 @@ export function Sidebar({
                                 setEditingId(null);
                               }
                             }}
-                            className="w-full bg-black/25 rounded px-1.5 py-0.5 text-xs outline-none border"
+                            className="w-full bg-[var(--sunk)] rounded px-1.5 py-0.5 text-xs outline-none border"
                             style={{
                               borderColor: 'var(--accent-primary)',
                               color: 'var(--text-primary)',
@@ -280,7 +280,7 @@ export function Sidebar({
                               onRenameConversation(conv.id, editDraft);
                               setEditingId(null);
                             }}
-                            className="p-0.5 text-emerald-400 hover:brightness-125 cursor-pointer"
+                            className="p-0.5 cursor-pointer hover:opacity-80"
                           >
                             <Check className="w-3.5 h-3.5" />
                           </button>
@@ -319,7 +319,7 @@ export function Sidebar({
                             setEditDraft(conv.title);
                           }}
                           title="Rename"
-                          className="p-1 rounded-md hover:bg-white/10 cursor-pointer"
+                          className="p-1 rounded-md hover:bg-[var(--sunk)] cursor-pointer"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           <Pencil className="w-3 h-3" />
@@ -327,7 +327,7 @@ export function Sidebar({
                         <button
                           onClick={() => onDeleteConversation(conv.id)}
                           title="Delete"
-                          className="p-1 rounded-md hover:bg-rose-500/25 hover:text-rose-300 cursor-pointer"
+                          className="p-1 rounded-md hover:bg-[var(--sunk)] hover:text-[var(--bad)] cursor-pointer"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           <Trash2 className="w-3 h-3" />
@@ -362,7 +362,7 @@ export function Sidebar({
                   {Math.round(activeDownload.progress * 100)}%
                 </span>
               </div>
-              <div className="h-1 overflow-hidden bg-black/25">
+              <div className="h-1 overflow-hidden bg-[var(--sunk)]">
                 <div
                   className="h-full transition-[width] duration-200"
                   style={{
@@ -401,7 +401,7 @@ export function Sidebar({
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
               className={`nav-row w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs font-medium transition cursor-pointer ${
-                active ? 'border' : 'hover:bg-white/5 border border-transparent'
+                active ? 'border' : 'hover:bg-transparent border border-transparent'
               }`}
               style={
                 active

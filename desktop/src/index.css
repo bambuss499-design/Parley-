@@ -17,12 +17,15 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(130, 175, 220, 0.22);
-  border-radius: 999px;
+  background: var(--line);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px; /* scrollbar: round is the platform shape, not decoration */
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(130, 175, 220, 0.40);
+  background: var(--rule);
+  background-clip: padding-box;
 }
 
 /* Markdown & Highlight.js code blocks */
@@ -48,7 +51,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
 .parley-prose h2,
 .parley-prose h3,
 .parley-prose h4 {
-  font-weight: 700;
+  font-weight: 600;
   margin: 0.95rem 0 0.45rem;
   line-height: 1.3;
 }

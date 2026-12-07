@@ -83,7 +83,7 @@ function CodeCard({
 
   return (
     <div
-      className="my-2.5 rounded-xl overflow-hidden border"
+      className="my-2.5 rounded-lg overflow-hidden border"
       style={{
         background: 'var(--code-bg)',
         borderColor: 'var(--glass-border)',
@@ -102,19 +102,19 @@ function CodeCard({
           {collapsible && <span className="opacity-70 truncate">{lineCount} lines{isDocument ? ' · saved in your folder' : ''}</span>}
         </span>
         <span className="flex items-center gap-1">
-        {collapsible && <button aria-expanded={expanded} onClick={toggleExpanded} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition cursor-pointer text-xs">{expanded ? 'Hide' : 'Show code'}</button>}
+        {collapsible && <button aria-expanded={expanded} onClick={toggleExpanded} className="px-2 py-0.5 rounded-md hover:bg-[var(--sunk)] transition cursor-pointer text-xs">{expanded ? 'Hide' : 'Show code'}</button>}
         <button
           onClick={() => {
             navigator.clipboard.writeText(rawCode).catch(() => {});
             setCopied(true);
             setTimeout(() => setCopied(false), 1600);
           }}
-          className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/10 transition cursor-pointer text-xs"
+          className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-[var(--sunk)] transition cursor-pointer text-xs"
         >
           {copied ? (
             <>
-              <Check className="w-3 h-3 text-emerald-400" />
-              <span className="text-emerald-300">Copied</span>
+              <Check className="w-3 h-3 text-[var(--ok)]" />
+              <span className="text-[var(--ok)]">Copied</span>
             </>
           ) : (
             <>
@@ -142,7 +142,7 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
 
   return (
     <div
-      className="rounded-xl border overflow-hidden text-xs"
+      className="rounded-lg border overflow-hidden text-xs"
       style={{
         borderColor: record.ok
           ? 'var(--glass-border)'
@@ -152,7 +152,7 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
     >
       <button
         onClick={() => setOpen((o) => !o)}
-        className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-white/5 transition cursor-pointer text-left"
+        className="w-full px-3 py-1.5 flex items-center justify-between gap-2 hover:bg-transparent transition cursor-pointer text-left"
       >
         <div className="flex items-center gap-2 min-w-0">
           {isWeb ? (
@@ -165,9 +165,9 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
 
         <div className="flex items-center gap-1.5 shrink-0">
           {record.ok ? (
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ok)]" />
           ) : (
-            <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+            <AlertCircle className="w-3.5 h-3.5 text-[var(--bad)]" />
           )}
           {open ? (
             <ChevronDown className="w-3.5 h-3.5 opacity-70" />
@@ -234,7 +234,7 @@ function MessageBubbleImpl({
 
           {editing ? (
             <div
-              className="rounded-2xl p-3 border aero-glass-elevated space-y-2 min-w-[320px]"
+              className="rounded-xl p-3 border aero-glass-elevated space-y-2 min-w-[320px]"
               style={{ borderColor: 'var(--glass-border-strong)' }}
             >
               <textarea
@@ -250,7 +250,7 @@ function MessageBubbleImpl({
                     setEditText(message.content);
                     setEditing(false);
                   }}
-                  className="px-3 py-1 rounded-lg text-xs hover:bg-white/10 cursor-pointer"
+                  className="px-3 py-1 rounded-lg text-xs hover:bg-[var(--sunk)] cursor-pointer"
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   Cancel
@@ -278,11 +278,11 @@ function MessageBubbleImpl({
                     setTimeout(() => setCopied(false), 1500);
                   }}
                   title="Copy prompt"
-                  className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   {copied ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-[var(--ok)]" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
@@ -294,7 +294,7 @@ function MessageBubbleImpl({
                       setEditing(true);
                     }}
                     title="Edit & Resend"
-                    className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                    className="p-1.5 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -362,7 +362,7 @@ function MessageBubbleImpl({
         {/* Collapsible Thinking Card */}
         {hasThinking && (
           <div
-            className="rounded-xl border overflow-hidden"
+            className="rounded-lg border overflow-hidden"
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--glass-bg-soft)',
@@ -370,7 +370,7 @@ function MessageBubbleImpl({
           >
             <button
               onClick={() => setThinkingOpen((o) => !o)}
-              className="w-full px-3 py-1.5 flex items-center justify-between text-xs font-medium cursor-pointer hover:bg-white/5 transition"
+              className="w-full px-3 py-1.5 flex items-center justify-between text-xs font-medium cursor-pointer hover:bg-transparent transition"
               style={{ color: 'var(--text-secondary)' }}
             >
               <span className="flex items-center gap-1.5">
@@ -466,7 +466,7 @@ function MessageBubbleImpl({
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1600);
               }}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-white/10 cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--sunk)] cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
               {copied ? (
@@ -486,7 +486,7 @@ function MessageBubbleImpl({
               onClick={() =>
                 isSpeaking ? onStopSpeak?.() : onSpeak(displayContent)
               }
-              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-white/10 cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--sunk)] cursor-pointer"
               style={{
                 color: isSpeaking ? 'var(--accent-primary)' : 'var(--text-secondary)',
               }}
@@ -510,7 +510,7 @@ function MessageBubbleImpl({
             {onRegenerate && (
               <button
                 onClick={onRegenerate}
-                className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-white/10 cursor-pointer"
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--sunk)] cursor-pointer"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 <RotateCcw className="w-3 h-3" />

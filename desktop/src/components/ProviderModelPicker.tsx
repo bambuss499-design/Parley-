@@ -66,7 +66,7 @@ export function ProviderModelPicker({ provider, model, onSelectProvider, onSelec
       {busy && <p className="arena-picker-note" role="status">Loading models…</p>}
       {error && <p className="arena-picker-note" role="alert">{error}</p>}
       {!busy && filtered.length === 0 && <p className="arena-picker-note">No matches. You can still use the typed model ID below.</p>}
-      <div className="arena-picker-list">{filtered.map(id => <button key={id} aria-pressed={model === id} onClick={() => { onSelectModel(id); setOpen(false); setQuery(''); }}><ModelIcon id={id}/><span>{modelLabel(id)}{id !== modelLabel(id) && <small>{id}</small>}<small className="provider-price">{priceLabel(priceForModel(id))}</small></span>{model === id && <span aria-label="Selected">✓</span>}</button>)}</div>
+      <div className="arena-picker-list">{filtered.map(id => <button key={id} aria-pressed={model === id} onClick={() => { onSelectModel(id); setOpen(false); setQuery(''); }}><ModelIcon id={id}/><span>{modelLabel(id)}{id !== modelLabel(id) && <small>{id}</small>}<small className="provider-price">{priceLabel(priceForModel(id))}</small></span>{model === id && <span aria-label="Selected">selected</span>}</button>)}</div>
       {query.trim() && !models.some(id => id === query.trim()) && <button className="provider-custom-model" onClick={() => { onSelectModel(query.trim()); setOpen(false); setQuery(''); }}>Use model ID “{query.trim()}”</button>}
       <div className="provider-balance" role="status">
         {balance ? (balance.available

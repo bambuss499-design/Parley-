@@ -279,7 +279,7 @@ export function ChatView({
             ) : isArenaChat ? (
               <button
                 onClick={() => onNavigate('experimental')}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs border cursor-pointer"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs border cursor-pointer"
                 style={{
                   borderColor: bridgeStatus.agentModeReady
                     ? 'var(--ok)'
@@ -303,7 +303,7 @@ export function ChatView({
               <>
                 {/* Quick Local Model Switcher */}
                 <div
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs"
                   style={{
                     borderColor: 'var(--glass-border)',
                     background: 'var(--glass-bg)',
@@ -324,7 +324,7 @@ export function ChatView({
                     className="bg-transparent outline-none text-xs font-medium cursor-pointer max-w-[210px] truncate"
                     style={{ color: 'var(--text-primary)' }}
                   >
-                    <option value="" className="bg-slate-900 text-slate-200">
+                    <option value="" className="bg-[var(--surface)] text-[var(--fg)]">
                       {localModels.length === 0
                         ? 'No local models installed…'
                         : 'Select installed model…'}
@@ -333,26 +333,26 @@ export function ChatView({
                       <option
                         key={m.modelPath}
                         value={m.modelPath}
-                        className="bg-slate-900 text-slate-100"
+                        className="bg-[var(--surface)] text-[var(--fg)]"
                       >
                         {m.name} ({formatBytes(m.sizeBytes)}){m.hasVision ? ' · Vision' : ''}
                       </option>
                     ))}
                     {engineStatus.phase === 'ready' && (
-                      <option value="__unload__" className="bg-slate-900 text-rose-300">
+                      <option value="__unload__" className="bg-[var(--surface)] text-[var(--bad)]">
                         Eject model from VRAM/RAM
                       </option>
                     )}
                   </select>
 
                   {!isArenaApi && !isArenaChat && engineStatus.phase === 'loading' && (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
                   )}
                 </div>
 
                 {/* Personality Quick Selector */}
                 <div
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs"
                   style={{
                     borderColor: 'var(--glass-border)',
                     background: 'var(--glass-bg)',
@@ -369,7 +369,7 @@ export function ChatView({
                       <option
                         key={p.id}
                         value={p.id}
-                        className="bg-slate-900 text-slate-100"
+                        className="bg-[var(--surface)] text-[var(--fg)]"
                       >
                         {p.name}
                       </option>
@@ -405,7 +405,7 @@ export function ChatView({
                     })
                   }
                   title="Toggle live Internet Search & Webpage Fetch tools for local AI"
-                  className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg text-xs border transition hover:bg-[var(--sunk)] cursor-pointer flex items-center gap-1.5"
                   style={{
                     borderColor: settings.internetEnabled
                       ? 'var(--glass-border-strong)'
@@ -429,7 +429,7 @@ export function ChatView({
                       ? `Scoped Folder Access: ${settings.workspaceDir}`
                       : 'Grant single-folder access to PC files'
                   }
-                  className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+                  className="px-2.5 py-1.5 rounded-lg text-xs border transition hover:bg-[var(--sunk)] cursor-pointer flex items-center gap-1.5"
                   style={{
                     borderColor: settings.workspaceDir
                       ? 'var(--glass-border-strong)'
@@ -455,7 +455,7 @@ export function ChatView({
             {messages.length > 0 && (
               <button
                 onClick={handleExportMarkdown}
-                className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg text-xs border transition hover:bg-[var(--sunk)] cursor-pointer"
                 style={{
                   borderColor: 'var(--glass-border)',
                   color: 'var(--text-secondary)',
@@ -467,7 +467,7 @@ export function ChatView({
             )}
             <button
               onClick={() => onNavigate(isArenaApi ? 'settings' : isArenaChat ? 'experimental' : 'models')}
-              className="px-2.5 py-1.5 rounded-xl text-xs border transition hover:bg-white/10 cursor-pointer flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded-lg text-xs border transition hover:bg-[var(--sunk)] cursor-pointer flex items-center gap-1.5"
               style={{
                 borderColor: 'var(--glass-border)',
                 color: 'var(--accent-primary)',
@@ -492,7 +492,7 @@ export function ChatView({
       {/* Engine Loading / Error Status Banner */}
       {!isArenaApi && !isArenaChat && engineStatus.phase === 'loading' && (
         <div
-          className="mx-4 mt-3 px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs aero-glass"
+          className="mx-4 mt-3 px-4 py-2.5 rounded-lg border flex items-center justify-between gap-3 text-xs aero-glass"
           style={{ borderColor: 'var(--glass-border-strong)' }}
         >
           <div className="flex items-center gap-2.5">
@@ -506,11 +506,11 @@ export function ChatView({
       )}
 
       {!isArenaApi && !isArenaChat && engineStatus.phase === 'error' && (
-        <div className="mx-4 mt-3 px-4 py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-xs text-rose-200 flex items-center justify-between gap-3">
+        <div className="mx-4 mt-3 px-4 py-2.5 rounded-lg border border-[var(--bad)] bg-[var(--sunk)] text-xs text-[var(--bad)] flex items-center justify-between gap-3">
           <div className="truncate">{engineStatus.message}</div>
           <button
             onClick={() => onNavigate('settings')}
-            className="px-2.5 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[var(--sunk)] hover:bg-[var(--sunk)] shrink-0 cursor-pointer"
           >
             Tune / View Logs
           </button>
@@ -527,12 +527,12 @@ export function ChatView({
           <div className="max-w-3xl mx-auto h-full flex flex-col justify-center py-6 space-y-6">
             {/* Hero Welcome Card */}
             <div
-              className="rounded-3xl p-6 border aero-glass-elevated aero-gloss text-center space-y-3"
+              className="rounded-xl p-6 border aero-glass-elevated aero-gloss text-center space-y-3"
               style={{ borderColor: 'var(--glass-border-strong)' }}
             >
               <svg className="w-11 h-11 mx-auto" viewBox="0 0 22 22" aria-hidden="true"><rect width="22" height="22" rx="6" fill="var(--accent)"/><path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)"/></svg>
               <div className="space-y-1">
-                <h1 className="text-2xl font-bold tracking-tight">
+                <h1 className="text-2xl font-semibold tracking-tight">
                   Start a conversation
                 </h1>
                 <p className="text-sm max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
@@ -547,7 +547,7 @@ export function ChatView({
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     onClick={() => onNavigate('experimental')}
-                    className="px-4 py-2.5 rounded-xl text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
+                    className="px-4 py-2.5 rounded-lg text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
                   >
                     <FlaskConical className="w-4 h-4" />
                     <span>
@@ -561,14 +561,14 @@ export function ChatView({
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     onClick={() => onNavigate('models')}
-                    className="px-4 py-2.5 rounded-xl text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
+                    className="px-4 py-2.5 rounded-lg text-sm aero-btn-primary flex items-center gap-2 cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     <span>Pick Storage Folder & Download Model</span>
                   </button>
                   <button
                     onClick={() => onNavigate('settings')}
-                    className="px-3.5 py-2.5 rounded-xl text-xs border hover:bg-white/10 transition flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2.5 rounded-lg text-xs border hover:bg-[var(--sunk)] transition flex items-center gap-1.5 cursor-pointer"
                     style={{
                       borderColor: 'var(--glass-border)',
                       color: 'var(--text-secondary)',
@@ -584,7 +584,7 @@ export function ChatView({
                     <button
                       key={m.modelPath}
                       onClick={() => onLoadModel(m)}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold aero-btn-primary flex items-center gap-2 cursor-pointer"
+                      className="px-3.5 py-2 rounded-lg text-xs font-semibold aero-btn-primary flex items-center gap-2 cursor-pointer"
                     >
                       <Cpu className="w-3.5 h-3.5" />
                       <span>Load {m.name}</span>
@@ -608,7 +608,7 @@ export function ChatView({
                     onClick={() => {
                       onChangeInput(card.prompt);
                     }}
-                    className="text-left p-4 rounded-2xl border aero-glass aero-gloss transition hover:brightness-110 hover:-translate-y-0.5 cursor-pointer space-y-1.5"
+                    className="text-left p-4 rounded-lg border aero-glass transition hover:border-[var(--rule)] cursor-pointer space-y-1.5"
                     style={{ borderColor: 'var(--glass-border)' }}
                   >
                     <div className="flex items-center gap-2 text-xs font-semibold">
@@ -670,7 +670,7 @@ export function ChatView({
 
       {/* Composer */}
       {cooldownMs > 0 && (
-        <div role="status" className="mx-4 mb-2 rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-3" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)', color: 'var(--fg)' }}>
+        <div role="status" className="mx-4 mb-2 rounded-lg border px-3 py-2 text-xs flex items-center justify-between gap-3" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)', color: 'var(--fg)' }}>
           <span>Money-saving cooldown: {formatCooldown(cooldownMs)} left. New messages are paused until it ends.</span>
           <button type="button" onClick={onDisableCooldown} className="rounded-lg border px-2.5 py-1 font-semibold" style={{ borderColor: 'var(--accent-line)' }}>Turn off cooldown</button>
         </div>

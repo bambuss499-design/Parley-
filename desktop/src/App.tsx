@@ -1539,7 +1539,7 @@ export function App() {
           {toasts.map((t) => (
             <div
               key={t.id}
-              className="px-4 py-2.5 rounded-xl border text-xs font-medium aero-glass-elevated pointer-events-auto"
+              className="px-4 py-2.5 rounded-lg border text-xs font-medium aero-glass-elevated pointer-events-auto"
               style={{
                 borderColor:
                   t.tone === 'error'

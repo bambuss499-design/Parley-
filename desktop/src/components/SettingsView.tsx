@@ -181,15 +181,15 @@ export function SettingsView({
       <nav className="settings-categories" aria-label="Settings categories">{([['general','General & AI'],['workspace','Workspace'],['hardware','Local model'],['appearance','Appearance & voice'],['calls','Phone pairing'],['automation','Automation']] as const).map(([id, label]) => <button key={id} aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>)}</nav>
       <div hidden={category !== 'calls'} className="space-y-6">
       <CallsPairingPanel />
-      <div className="space-y-2 rounded-xl border p-4" style={{borderColor:'var(--glass-border)'}}>
+      <div className="space-y-2 rounded-lg border p-4" style={{borderColor:'var(--glass-border)'}}>
         <h3 className="font-semibold">Ten-minute away invitation (experimental)</h3>
         <p className="text-xs">Arm for the current chat. After ten minutes of Windows inactivity, send one invitation to the connected phone. Enable background listening on the phone for a notification; accepting opens a speech conversation, not a cellular call. Idle detection is approximate and delivery is not guaranteed.</p>
         <p className="text-xs" role="status">{awayInviteStatus}</p>
         <div className="flex gap-2"><button className="rounded-lg border px-3 py-2" onClick={onArmAwayInvitation}>Arm for this chat</button><button className="rounded-lg border px-3 py-2" onClick={onDisarmAwayInvitation}>Disarm</button></div>
       </div>
       </div><div hidden={category !== 'automation'} className="space-y-6">
-      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
-        <h2 className="text-lg font-bold">Read-only autopilot</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-semibold">Read-only autopilot</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Explicitly start repeated prompts in the current local or Arena API chat, at most once a minute. Folder tools are forced read-only for these turns. The app must remain open; API usage may incur charges. This does not provide background calls or undo.</p>
         <label htmlFor="auto-instructions" className="block text-sm">Instructions for each turn</label>
         <textarea id="auto-instructions" maxLength={4000} disabled={autoRunning} value={autoPrompt} onChange={event => setAutoPrompt(event.target.value)} rows={3} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />
@@ -202,13 +202,13 @@ export function SettingsView({
         <p role="status" className="text-sm">{autoStatus}</p>
       </section>
       </div><div hidden={category !== 'general'} className="space-y-6">
-      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
-        <h2 className="text-lg font-bold">New chats</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+        <h2 className="text-lg font-semibold">New chats</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>The New chat button and Ctrl+N use this provider. Existing chats keep their current provider.</p>
         <label className="block text-sm">Default provider <select value={defaultChat} onChange={event => { const kind = event.target.value as ChatKind; setDefaultChat(kind); localStorage.setItem(DEFAULT_CHAT_KEY, kind); }} className="block w-full rounded-lg border p-2 mt-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}><option value="arena_api">Cloud API (Arena, OpenAI, Anthropic, …)</option><option value="local">Local model</option><option value="arena_agent">Arena browser Agent bridge</option></select></label>
       </section>
-      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
-        <h2 className="text-lg font-bold">AI providers</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+        <h2 className="text-lg font-semibold">AI providers</h2>
         <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Arena is the default. You can also use your own OpenAI, Anthropic, Google Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral or Together key. Each provider has its own key, models and billing; Parley never shares one key with another provider. Keys are stored in Windows Credential Manager and never in the database.</p>
         <label className="block text-sm">Provider
           <select value={providerId} onChange={event => { setProviderId(event.target.value); onSelectCloudProvider(event.target.value); }} className="block w-full rounded-lg border p-2 mt-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }}>
@@ -236,8 +236,8 @@ export function SettingsView({
         <p className="text-xs" style={{ color: 'var(--fg-3)' }}>Test chat sends a fixed two-word prompt and may incur charges. Cloud requests send messages, attachments and requested workspace files to the selected provider.</p>
         <button onClick={onNewArenaApiChat} className="rounded-lg px-4 py-2 text-sm aero-btn-primary">Open new cloud chat</button>
       </section>
-      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
-        <h2 className="text-lg font-bold">Smart routing</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-semibold">Smart routing</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Off by default. Parley can send easy requests to a cheap model and hard work to a stronger one. The choice is made locally from message length, code, images, keywords and Team use; when a task is ambiguous, that single new message may be sent to your Cheap provider for a one-digit difficulty score. No history, files, personality, keys or Team context are included. A routed chat stays on its model until you pick another one.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={routingConfig.enabled} onChange={event => { const next = { ...routingConfig, enabled: event.target.checked }; onUpdateRouting(next); saveRouting(next); }} /> Enable smart routing</label>
         <div className="space-y-2">
@@ -257,8 +257,8 @@ export function SettingsView({
         </div>
         <p className="text-xs" style={{color:'var(--fg-3)'}}>Routing is only used for cloud chats. Local-only chats never send a classifier request. Prices are estimates from the model picker; your provider invoice is authoritative.</p>
       </section>
-      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
-        <h2 className="text-lg font-bold">Behavior instructions</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-semibold">Behavior instructions</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>These instructions are sent to local and Arena API models and can be repeated. Do not put secrets here. Arena API chats do not use the local personality prompt unless you explicitly enable it below. The browser bridge does not support hidden instructions.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={apiPersonality} onChange={event => { setApiPersonality(event.target.checked); localStorage.setItem(API_PERSONALITY_KEY, String(event.target.checked)); }} /> Use the selected personality prompt in cloud chats</label>
         <p className="text-xs" style={{color:'var(--fg-3)'}}>On by default. Turning this off keeps Parley's accurate model-identity instruction but removes the personality text from cloud requests. Existing chat history and custom instructions can still influence answers.</p>
@@ -271,8 +271,8 @@ export function SettingsView({
         <details><summary>Preview for the current chat</summary><p className="text-xs" style={{color:'var(--fg-3)'}}>Additional tool instructions may be added by Parley when enabled.</p><pre className="whitespace-pre-wrap text-sm mt-2">{conversation?.kind === 'arena_api' ? composeApiSystemPrompt(personalityPrompt, conversation.id, apiPersonality) : [personalityPrompt.trim(), (override ?? behavior).trim()].filter(Boolean).join('\n\n') || 'No additional instructions.'}</pre></details>
       </section>
       </div><div hidden={category !== 'workspace'} className="space-y-6">
-      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
-        <h2 className="text-lg font-bold">Text commands</h2>
+      <section className="rounded-xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-semibold">Text commands</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Experimental. The model may request actions in the folder you chose. Read-only mode prevents changes. Results from files and the web can contain misleading instructions; review activity and confirm further actions in a new message.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.commandProtocolEnabled} onChange={(e) => patch({commandProtocolEnabled:e.target.checked})} /> Enable text commands</label>
         <p className="text-xs" style={{color:'var(--fg-3)'}}>Arena API uses file commands automatically when a folder is connected; this switch controls the optional text protocol for local models. It does not disable native local model tools. Pre-change snapshots have no automatic undo, and filesystem checks can race other processes. Keep an independent backup.</p>
@@ -281,12 +281,12 @@ export function SettingsView({
       </div><div hidden={category !== 'hardware'} className="space-y-6">
       {/* Hardware Telemetry */}
       <section
-        className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"
+        className="rounded-xl p-5 border aero-glass-elevated aero-gloss space-y-4"
         style={{ borderColor: 'var(--glass-border-strong)' }}
       >
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight flex items-center gap-2">
+            <h1 className="text-lg font-semibold tracking-tight flex items-center gap-2">
               <Cpu className="w-5 h-5" style={{ color: 'var(--accent-primary)' }} />
               <span>Hardware Detection & GTX 1050 2GB Hybrid Tuner</span>
             </h1>
@@ -296,7 +296,7 @@ export function SettingsView({
           </div>
           <button
             onClick={onRefreshHardware}
-            className="px-3 py-1.5 rounded-xl text-xs border hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 rounded-lg text-xs border hover:bg-[var(--sunk)] flex items-center gap-1.5 cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -307,13 +307,13 @@ export function SettingsView({
         {hardware && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div
-              className="p-3.5 rounded-2xl border space-y-1"
+              className="p-3.5 rounded-xl border space-y-1"
               style={{
                 borderColor: 'var(--glass-border)',
                 background: 'var(--glass-bg-soft)',
               }}
             >
-              <div className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
                 Processor
               </div>
               <div className="font-semibold text-xs truncate" title={hardware.cpuBrand}>
@@ -325,14 +325,14 @@ export function SettingsView({
             </div>
 
             <div
-              className="p-3.5 rounded-2xl border space-y-1.5"
+              className="p-3.5 rounded-xl border space-y-1.5"
               style={{
                 borderColor: 'var(--glass-border)',
                 background: 'var(--glass-bg-soft)',
               }}
             >
               <div className="flex items-center justify-between text-[11px]">
-                <span className="uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-medium" style={{ color: 'var(--text-muted)' }}>
                   System Memory
                 </span>
                 <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
@@ -342,7 +342,7 @@ export function SettingsView({
               <div className="font-semibold text-xs">
                 {(hardware.totalRamMb / 1024).toFixed(1)} GB Total RAM
               </div>
-              <div className="h-1 bg-black/25 overflow-hidden">
+              <div className="h-1 bg-[var(--sunk)] overflow-hidden">
                 <div
                   className="h-full"
                   style={{
@@ -358,14 +358,14 @@ export function SettingsView({
             </div>
 
             <div
-              className="p-3.5 rounded-2xl border space-y-1.5"
+              className="p-3.5 rounded-xl border space-y-1.5"
               style={{
                 borderColor: 'var(--glass-border)',
                 background: 'var(--glass-bg-soft)',
               }}
             >
               <div className="flex items-center justify-between text-[11px]">
-                <span className="uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-medium" style={{ color: 'var(--text-muted)' }}>
                   Vulkan GPU
                 </span>
                 {hardware.gpuVramFreeMb !== null && (
@@ -378,7 +378,7 @@ export function SettingsView({
                 {hardware.gpuName ?? 'No discrete GPU detected (CPU fallback)'}
               </div>
               {vramTotal > 0 ? (
-                <div className="h-1 bg-black/25 overflow-hidden">
+                <div className="h-1 bg-[var(--sunk)] overflow-hidden">
                   <div
                     className="h-full"
                     style={{
@@ -400,14 +400,14 @@ export function SettingsView({
       {/* Performance Presets */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+          <h2 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
             <Zap className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
             <span>Performance Profile</span>
           </h2>
           {engineStatus.modelPath && (
             <button
               onClick={onReloadActiveModel}
-              className="px-3.5 py-1.5 rounded-xl text-xs aero-btn-primary flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg text-xs aero-btn-primary flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Apply & Reload Active Model</span>
@@ -422,7 +422,7 @@ export function SettingsView({
               <button
                 key={p.id}
                 onClick={() => patch({ performanceProfile: p.id })}
-                className="text-left p-4 rounded-2xl border aero-glass aero-gloss transition cursor-pointer space-y-1"
+                className="text-left p-4 rounded-xl border aero-glass aero-gloss transition cursor-pointer space-y-1"
                 style={{
                   borderColor: selected
                     ? 'var(--glass-border-strong)'
@@ -433,7 +433,7 @@ export function SettingsView({
                 }}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs">{p.title}</span>
+                  <span className="font-semibold text-xs">{p.title}</span>
                   {selected && (
                     <span
                       className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm"
@@ -457,10 +457,10 @@ export function SettingsView({
 
       {/* Fine Engine Controls */}
       <section
-        className="rounded-3xl p-5 border aero-glass space-y-4"
+        className="rounded-xl p-5 border aero-glass space-y-4"
         style={{ borderColor: 'var(--glass-border)' }}
       >
-        <h2 className="text-sm font-bold flex items-center gap-2">
+        <h2 className="text-sm font-semibold flex items-center gap-2">
           <Gauge className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
           <span>Advanced Engine Tuning</span>
         </h2>
@@ -490,7 +490,7 @@ export function SettingsView({
                 step={1}
                 value={settings.gpuLayers < 0 ? 16 : settings.gpuLayers}
                 onChange={(e) => patch({ gpuLayers: Number(e.target.value) })}
-                className="flex-1 accent-cyan-400"
+                className="flex-1 accent-[var(--accent)]"
               />
             </div>
           </div>
@@ -519,7 +519,7 @@ export function SettingsView({
                 step={1}
                 value={settings.threads <= 0 ? hardware?.physicalCores ?? 4 : settings.threads}
                 onChange={(e) => patch({ threads: Number(e.target.value) })}
-                className="flex-1 accent-cyan-400"
+                className="flex-1 accent-[var(--accent)]"
               />
             </div>
           </div>
@@ -529,11 +529,11 @@ export function SettingsView({
             <select
               value={settings.ctxSize}
               onChange={(e) => patch({ ctxSize: Number(e.target.value) })}
-              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              className="w-full px-3 py-2 rounded-lg border bg-[var(--sunk)] outline-none"
               style={{ borderColor: 'var(--glass-border)' }}
             >
               {[2048, 4096, 6144, 8192, 12288, 16384].map((c) => (
-                <option key={c} value={c} className="bg-slate-900">
+                <option key={c} value={c} className="bg-[var(--surface)]">
                   {c.toLocaleString()} tokens {c === 8192 ? '(Recommended for 16GB RAM)' : ''}
                 </option>
               ))}
@@ -547,16 +547,16 @@ export function SettingsView({
               onChange={(e) =>
                 patch({ kvOffload: e.target.value as AppSettings['kvOffload'] })
               }
-              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              className="w-full px-3 py-2 rounded-lg border bg-[var(--sunk)] outline-none"
               style={{ borderColor: 'var(--glass-border)' }}
             >
-              <option value="auto" className="bg-slate-900">
+              <option value="auto" className="bg-[var(--surface)]">
                 Auto (DDR4 RAM on 2GB GPUs, VRAM on 6GB+ GPUs)
               </option>
-              <option value="off" className="bg-slate-900">
+              <option value="off" className="bg-[var(--surface)]">
                 Force Keep in DDR4 RAM (--no-kv-offload)
               </option>
-              <option value="on" className="bg-slate-900">
+              <option value="on" className="bg-[var(--surface)]">
                 Force Offload KV to GPU VRAM
               </option>
             </select>
@@ -569,12 +569,12 @@ export function SettingsView({
               onChange={(e) =>
                 patch({ flashAttn: e.target.value as AppSettings['flashAttn'] })
               }
-              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              className="w-full px-3 py-2 rounded-lg border bg-[var(--sunk)] outline-none"
               style={{ borderColor: 'var(--glass-border)' }}
             >
-              <option value="auto" className="bg-slate-900">Auto (Recommended)</option>
-              <option value="on" className="bg-slate-900">Always On</option>
-              <option value="off" className="bg-slate-900">Off</option>
+              <option value="auto" className="bg-[var(--surface)]">Auto (Recommended)</option>
+              <option value="on" className="bg-[var(--surface)]">Always On</option>
+              <option value="off" className="bg-[var(--surface)]">Off</option>
             </select>
           </label>
 
@@ -592,7 +592,7 @@ export function SettingsView({
                   if (Number.isFinite(next)) patch({ maxTokens: Math.min(32768, Math.max(128, Math.round(next))) });
                 }}
                 aria-label="Exact maximum generation tokens"
-                className="w-28 px-2 py-1 rounded-lg border bg-black/25 text-right font-semibold"
+                className="w-28 px-2 py-1 rounded-lg border bg-[var(--sunk)] text-right font-semibold"
                 style={{ borderColor: 'var(--glass-border)', color: 'var(--accent-primary)' }}
               />
             </div>
@@ -603,7 +603,7 @@ export function SettingsView({
               step={128}
               value={settings.maxTokens}
               onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
-              className="w-full accent-cyan-400"
+              className="w-full accent-[var(--accent)]"
             />
             <span className="block text-xs" style={{ color: 'var(--fg-2)' }}>
               Type any exact limit (128–32768) or drag. Cloud models may cap output lower than this; your provider bills per token actually generated. Parley auto-continues a truncated reply up to 3 times.
@@ -615,32 +615,32 @@ export function SettingsView({
       </div><div hidden={category !== 'workspace'} className="space-y-6">
       {/* Capabilities: Internet & Single-Folder Access */}
       <section
-        className="rounded-3xl p-5 border aero-glass space-y-3"
+        className="rounded-xl p-5 border aero-glass space-y-3"
         style={{ borderColor: 'var(--glass-border)' }}
       >
-        <h2 className="text-sm font-bold flex items-center gap-2">
+        <h2 className="text-sm font-semibold flex items-center gap-2">
           <Globe className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
           <span>Internet & Single-Folder Permissions</span>
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div
-            className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
+            className="p-3.5 rounded-xl border flex items-center justify-between gap-3"
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--glass-bg-soft)',
             }}
           >
             <div>
-              <div className="font-bold">Live Internet Search & Fetch</div>
+              <div className="font-semibold">Live Internet Search & Fetch</div>
               <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                 Lets local models search DuckDuckGo & fetch public pages safely (SSRF-guarded).
               </div>
             </div>
             <button
               onClick={() => patch({ internetEnabled: !settings.internetEnabled })}
-              className={`px-3 py-1.5 rounded-xl font-semibold cursor-pointer ${
-                settings.internetEnabled ? 'aero-btn-primary' : 'border hover:bg-white/10'
+              className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                settings.internetEnabled ? 'aero-btn-primary' : 'border hover:bg-[var(--sunk)]'
               }`}
               style={!settings.internetEnabled ? { borderColor: 'var(--glass-border)' } : undefined}
             >
@@ -649,14 +649,14 @@ export function SettingsView({
           </div>
 
           <div
-            className="p-3.5 rounded-2xl border flex items-center justify-between gap-3"
+            className="p-3.5 rounded-xl border flex items-center justify-between gap-3"
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--glass-bg-soft)',
             }}
           >
             <div className="min-w-0">
-              <div className="font-bold flex items-center gap-1.5">
+              <div className="font-semibold flex items-center gap-1.5">
                 <FolderLock className="w-3.5 h-3.5" style={{ color: 'var(--accent-secondary)' }} />
                 <span>Chosen PC Folder</span>
               </div>
@@ -685,30 +685,30 @@ export function SettingsView({
       {/* Aero Prism Themes & Voice */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <section
-          className="rounded-3xl p-5 border aero-glass space-y-4"
+          className="rounded-xl p-5 border aero-glass space-y-4"
           style={{ borderColor: 'var(--glass-border)' }}
         >
-          <h2 className="text-sm font-bold flex items-center gap-2">
+          <h2 className="text-sm font-semibold flex items-center gap-2">
             <Palette className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
             <span>Appearance</span>
           </h2>
-          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+          <label className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
             <span><strong>Mechanical keys</strong><br /><small style={{ color: 'var(--fg-2)' }}>Play a synthesized keycap click while you type and while an answer streams. No sound files are downloaded.</small></span>
             <input type="checkbox" checked={keysOn} onChange={event => { setKeysOn(event.target.checked); setMechanicalKeys(event.target.checked); }} />
           </label>
 
-          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+          <label className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
             <span><strong>Theme song</strong><br /><small style={{ color: 'var(--fg-2)' }}>Loop an original 32-second NASA-style orbital ambience while Parley is open. Generated on this PC; no audio is downloaded.</small></span>
             <input type="checkbox" checked={spaceMusicOn} onChange={event => { setSpaceMusicOn(event.target.checked); setThemeSong(event.target.checked); }} />
           </label>
-          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+          <label className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
             <span><strong>Background particles</strong><br /><small style={{ color: 'var(--fg-2)' }}>A slow field of drifting stars behind the interface. Off, subtle or full density; motion is skipped when your system asks for reduced motion.</small></span>
             <select value={particles} onChange={event => { const level = event.target.value as ParticleLevel; setParticleLevel(level); setParticles(level); }} className="rounded-lg border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--fg)' }} aria-label="Background particle density">
               <option value="off">Off</option><option value="low">Subtle</option><option value="high">Full</option>
             </select>
           </label>
 
-          <div className="rounded-xl border p-3 space-y-2 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+          <div className="rounded-lg border p-3 space-y-2 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
             <label className="flex items-start justify-between gap-3">
               <span><strong>Money-saving cooldown</strong><br /><small style={{ color: 'var(--fg-2)' }}>When you send {budget.threshold} messages within 15 minutes, Parley pauses new messages until the cooldown ends. You can always turn this off here, or from the chat banner.</small></span>
               <input type="checkbox" checked={budget.enabled} onChange={event => patchBudget({ enabled: event.target.checked, ...(event.target.checked ? {} : { cooldownUntil: 0, turns: [] }) })} />
@@ -764,11 +764,11 @@ export function SettingsView({
         </section>
 
         <section
-          className="rounded-3xl p-5 border aero-glass space-y-4"
+          className="rounded-xl p-5 border aero-glass space-y-4"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold flex items-center gap-2">
+            <h2 className="text-sm font-semibold flex items-center gap-2">
               <Volume2 className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
               <span>Offline Windows Speech & TTS</span>
             </h2>
@@ -780,7 +780,7 @@ export function SettingsView({
                   settings.ttsPitch
                 )
               }
-              className="px-3 py-1 rounded-xl text-xs border hover:bg-white/10 cursor-pointer"
+              className="px-3 py-1 rounded-lg text-xs border hover:bg-[var(--sunk)] cursor-pointer"
               style={{ borderColor: 'var(--glass-border)' }}
             >
               Test Voice
@@ -792,14 +792,14 @@ export function SettingsView({
             <select
               value={settings.ttsVoice}
               onChange={(e) => patch({ ttsVoice: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border bg-black/25 outline-none"
+              className="w-full px-3 py-2 rounded-lg border bg-[var(--sunk)] outline-none"
               style={{ borderColor: 'var(--glass-border)' }}
             >
-              <option value="auto" className="bg-slate-900">
+              <option value="auto" className="bg-[var(--surface)]">
                 System Default Windows Voice
               </option>
               {ttsVoices.map((v) => (
-                <option key={v} value={v} className="bg-slate-900">
+                <option key={v} value={v} className="bg-[var(--surface)]">
                   {v}
                 </option>
               ))}
@@ -816,7 +816,7 @@ export function SettingsView({
                 step={0.05}
                 value={settings.ttsRate}
                 onChange={(e) => patch({ ttsRate: Number(e.target.value) })}
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
             <label className="space-y-1">
@@ -828,7 +828,7 @@ export function SettingsView({
                 step={0.05}
                 value={settings.ttsPitch}
                 onChange={(e) => patch({ ttsPitch: Number(e.target.value) })}
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
           </div>
@@ -843,7 +843,7 @@ export function SettingsView({
       </div><div hidden={category !== 'hardware'} className="space-y-6">
       {/* Diagnostic Engine Log Drawer */}
       <section
-        className="rounded-2xl border aero-glass overflow-hidden"
+        className="rounded-xl border aero-glass overflow-hidden"
         style={{ borderColor: 'var(--glass-border)' }}
       >
         <div className="px-4 py-3 flex items-center justify-between">
@@ -859,7 +859,7 @@ export function SettingsView({
           {showLogs && (
             <button
               onClick={loadLogs}
-              className="text-xs px-2.5 py-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              className="text-xs px-2.5 py-1 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
               style={{ color: 'var(--accent-primary)' }}
             >
               Refresh

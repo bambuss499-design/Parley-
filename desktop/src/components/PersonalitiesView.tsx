@@ -45,7 +45,7 @@ export function PersonalitiesView({
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="text-xl font-semibold tracking-tight flex items-center gap-2">
             <Sparkles className="w-5 h-5" style={{ color: 'var(--accent-primary)' }} />
             <span>AI Personalities & System Prompts</span>
           </h1>
@@ -55,7 +55,7 @@ export function PersonalitiesView({
         </div>
         <button
           onClick={openCreator}
-          className="px-4 py-2 rounded-xl text-xs aero-btn-primary flex items-center gap-1.5 self-start cursor-pointer"
+          className="px-4 py-2 rounded-lg text-xs aero-btn-primary flex items-center gap-1.5 self-start cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>New Custom Personality</span>
@@ -65,18 +65,18 @@ export function PersonalitiesView({
       {/* Editor Drawer/Card */}
       {editing && (
         <div
-          className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"
+          className="rounded-xl p-5 border aero-glass-elevated aero-gloss space-y-4"
           style={{ borderColor: 'var(--glass-border-strong)' }}
         >
           <div className="flex items-center justify-between">
-            <h2 className="font-bold text-sm">
+            <h2 className="font-semibold text-sm">
               {personalities.some((p) => p.id === editing.id)
                 ? `Editing ${editing.name}`
                 : 'Create Custom Personality'}
             </h2>
             <button
               onClick={() => setEditing(null)}
-              className="text-xs px-2.5 py-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              className="text-xs px-2.5 py-1 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
               Close
@@ -89,7 +89,7 @@ export function PersonalitiesView({
               <input
                 value={editing.name}
                 onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border bg-black/20 outline-none text-xs"
+                className="w-full px-3 py-2 rounded-lg border bg-transparent outline-none text-xs"
                 style={{ borderColor: 'var(--glass-border)' }}
               />
             </label>
@@ -114,7 +114,7 @@ export function PersonalitiesView({
             <input
               value={editing.tagline}
               onChange={(e) => setEditing({ ...editing, tagline: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl border bg-black/20 outline-none text-xs"
+              className="w-full px-3 py-2 rounded-lg border bg-transparent outline-none text-xs"
               style={{ borderColor: 'var(--glass-border)' }}
             />
           </label>
@@ -127,7 +127,7 @@ export function PersonalitiesView({
               onChange={(e) =>
                 setEditing({ ...editing, systemPrompt: e.target.value })
               }
-              className="w-full px-3 py-2 rounded-xl border bg-black/20 outline-none text-xs leading-relaxed"
+              className="w-full px-3 py-2 rounded-lg border bg-transparent outline-none text-xs leading-relaxed"
               style={{ borderColor: 'var(--glass-border)' }}
             />
           </label>
@@ -144,7 +144,7 @@ export function PersonalitiesView({
                 onChange={(e) =>
                   setEditing({ ...editing, temperature: Number(e.target.value) })
                 }
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
             <label className="space-y-1">
@@ -158,7 +158,7 @@ export function PersonalitiesView({
                 onChange={(e) =>
                   setEditing({ ...editing, topP: Number(e.target.value) })
                 }
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
             <label className="space-y-1">
@@ -172,7 +172,7 @@ export function PersonalitiesView({
                 onChange={(e) =>
                   setEditing({ ...editing, repeatPenalty: Number(e.target.value) })
                 }
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
             <label className="space-y-1">
@@ -186,7 +186,7 @@ export function PersonalitiesView({
                 onChange={(e) =>
                   setEditing({ ...editing, ttsRate: Number(e.target.value) })
                 }
-                className="w-full accent-cyan-400"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
           </div>
@@ -200,7 +200,7 @@ export function PersonalitiesView({
                   editing.ttsPitch
                 )
               }
-              className="px-3 py-2 rounded-xl text-xs border hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg text-xs border hover:bg-[var(--sunk)] flex items-center gap-1.5 cursor-pointer"
               style={{ borderColor: 'var(--glass-border)' }}
             >
               <Volume2 className="w-3.5 h-3.5" /> Test Voice
@@ -211,7 +211,7 @@ export function PersonalitiesView({
                 onSelectPersonality(editing.id);
                 setEditing(null);
               }}
-              className="px-4 py-2 rounded-xl text-xs aero-btn-primary flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-lg text-xs aero-btn-primary flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" /> Save & Activate
             </button>
@@ -226,7 +226,7 @@ export function PersonalitiesView({
           return (
             <div
               key={p.id}
-              className="rounded-xl p-4 border aero-glass flex flex-col justify-between gap-3.5"
+              className="rounded-lg p-4 border aero-glass flex flex-col justify-between gap-3.5"
               style={{
                 borderColor: active ? 'var(--accent)' : 'var(--glass-border)',
                 borderLeft: active ? '2px solid var(--accent)' : '2px solid transparent',
@@ -246,10 +246,10 @@ export function PersonalitiesView({
                       {(p.emoji || p.name.slice(0, 2)).slice(0, 2).toUpperCase()}
                     </div>
                     <div>
-                      <div className="font-bold text-sm flex items-center gap-1.5">
+                      <div className="font-semibold text-sm flex items-center gap-1.5">
                         <span>{p.name}</span>
                         {active && (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-[var(--ok)]" />
                         )}
                       </div>
                       <div
@@ -263,7 +263,7 @@ export function PersonalitiesView({
                 </div>
 
                 <p
-                  className="text-xs leading-relaxed line-clamp-3 p-2.5 rounded-xl border"
+                  className="text-xs leading-relaxed line-clamp-3 p-2.5 rounded-lg border"
                   style={{
                     borderColor: 'var(--glass-border)',
                     background: 'var(--glass-bg-soft)',
@@ -274,17 +274,17 @@ export function PersonalitiesView({
                 </p>
 
                 <div className="flex flex-wrap gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  <span className="px-2 py-0.5 rounded bg-black/20">
+                  <span className="px-2 py-0.5 rounded bg-transparent">
                     Temp {p.temperature.toFixed(2)}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-black/20">
+                  <span className="px-2 py-0.5 rounded bg-transparent">
                     Top-P {p.topP.toFixed(2)}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-black/20">
+                  <span className="px-2 py-0.5 rounded bg-transparent">
                     Top-K {p.topK}
                   </span>
                   {!p.isBuiltIn && (
-                    <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300">
+                    <span className="px-2 py-0.5 rounded bg-[var(--sunk)] text-[var(--accent)]">
                       Custom
                     </span>
                   )}
@@ -294,9 +294,9 @@ export function PersonalitiesView({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => onSelectPersonality(p.id)}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${
                     active
-                      ? 'border border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                      ? 'border border-[var(--line)] bg-[var(--sunk)] text-[var(--ok)]'
                       : 'aero-btn-primary'
                   }`}
                 >
@@ -305,7 +305,7 @@ export function PersonalitiesView({
 
                 <button
                   onClick={() => setEditing({ ...p })}
-                  className="px-3 py-2 rounded-xl text-xs border hover:bg-white/10 transition cursor-pointer"
+                  className="px-3 py-2 rounded-lg text-xs border hover:bg-[var(--sunk)] transition cursor-pointer"
                   style={{
                     borderColor: 'var(--glass-border)',
                     color: 'var(--text-secondary)',
@@ -318,7 +318,7 @@ export function PersonalitiesView({
                   <button
                     onClick={() => onDeletePersonality(p.id)}
                     title="Delete custom personality"
-                    className="p-2 rounded-xl border hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
+                    className="p-2 rounded-lg border hover:bg-[var(--sunk)] hover:text-[var(--bad)] cursor-pointer"
                     style={{
                       borderColor: 'var(--glass-border)',
                       color: 'var(--text-muted)',

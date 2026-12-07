@@ -30,7 +30,7 @@ export function CiTerminal({ onClose }: { onClose: () => void }) {
     setLines(previous => [...previous, `$ ${command}`]);
     try {
       const result: CiResult = await api.ciRun(command);
-      setLines(previous => [...previous, result.output.trim() || '(no output)', result.ok ? `✓ ${command} passed` : `✕ ${command} failed${result.code === null ? '' : ` (exit ${result.code})`}`]);
+      setLines(previous => [...previous, result.output.trim() || '(no output)', result.ok ? `ok: ${command} passed` : `failed: ${command} failed${result.code === null ? '' : ` (exit ${result.code})`}`]);
       if (!result.ok) setError(`${command} failed. Read the output above; nothing was changed outside your workspace.`);
     } catch (reason) {
       setLines(previous => [...previous, String(reason)]);
@@ -70,7 +70,7 @@ export function CiTerminal({ onClose }: { onClose: () => void }) {
           </>
         )}
         <div className="ci-output" ref={outputRef} aria-live="polite" aria-label="CI output">
-          {lines.length === 0 ? <span className="ci-muted">Output appears here. Commands time out after 10 minutes.</span> : lines.map((line, index) => <pre key={`${index}-${line.slice(0, 20)}`} className={line.startsWith('$ ') ? 'ci-cmd' : line.startsWith('✓') ? 'ci-ok' : line.startsWith('✕') ? 'ci-fail' : ''}>{line}</pre>)}
+          {lines.length === 0 ? <span className="ci-muted">Output appears here. Commands time out after 10 minutes.</span> : lines.map((line, index) => <pre key={`${index}-${line.slice(0, 20)}`} className={line.startsWith('$ ') ? 'ci-cmd' : line.startsWith('ok:') ? 'ci-ok' : line.startsWith('failed:') ? 'ci-fail' : ''}>{line}</pre>)}
         </div>
         <footer className="ci-foot">
           <span><Square size={11} /> No arbitrary shell · PATH-only environment · output capped</span>

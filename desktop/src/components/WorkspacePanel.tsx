@@ -324,23 +324,23 @@ export function WorkspacePanel({
         }}
       >
         <div
-          className="max-w-lg mx-auto rounded-3xl p-6 border aero-glass-elevated aero-gloss text-center space-y-4"
+          className="max-w-lg mx-auto rounded-xl p-6 border aero-glass-elevated aero-gloss text-center space-y-4"
           style={{ borderColor: 'var(--glass-border-strong)' }}
         >
           <div
-            className="w-14 h-14 mx-auto rounded-xl flex items-center justify-center"
+            className="w-14 h-14 mx-auto rounded-lg flex items-center justify-center"
             style={{ background: 'var(--accent-gradient)' }}
           >
-            <FolderLock className="w-7 h-7 text-slate-950" />
+            <FolderLock className="w-7 h-7 text-[var(--on-accent)]" />
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-center gap-2">
-              <h2 className="text-lg font-bold">Single-Folder PC Access</h2>
+              <h2 className="text-lg font-semibold">Single-Folder PC Access</h2>
               {compact && onCloseDrawer && (
                 <button
                   onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
                   aria-label="Close workspace"
-                  className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -353,7 +353,7 @@ export function WorkspacePanel({
 
           <button
             onClick={handlePickFolder}
-            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold aero-btn-primary flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold aero-btn-primary flex items-center justify-center gap-2 cursor-pointer"
           >
             <FolderOpen className="w-4 h-4" />
             <span>Grant Access to 1 Folder…</span>
@@ -361,7 +361,7 @@ export function WorkspacePanel({
 
           <button
             onClick={() => void handleOpenSnapshots()}
-            className="w-full py-2 px-4 rounded-xl text-xs border cursor-pointer"
+            className="w-full py-2 px-4 rounded-lg text-xs border cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
             Open snapshots
@@ -371,7 +371,7 @@ export function WorkspacePanel({
             className="text-[11px] flex items-center justify-center gap-1.5 pt-1"
             style={{ color: 'var(--text-muted)' }}
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--ok)]" />
             <span>Paths are checked against the selected folder; concurrent filesystem changes can affect safety.</span>
           </div>
         </div>
@@ -391,7 +391,7 @@ export function WorkspacePanel({
     >
       {/* Header */}
       <div
-        className={`rounded-2xl border p-3.5 aero-glass-elevated space-y-2.5 shrink-0 ${
+        className={`rounded-xl border p-3.5 aero-glass-elevated space-y-2.5 shrink-0 ${
           compact ? 'mb-2.5' : 'mb-4'
         }`}
         style={{ borderColor: 'var(--glass-border-strong)' }}
@@ -400,7 +400,7 @@ export function WorkspacePanel({
           <div className="flex items-center gap-2 min-w-0">
             <FolderLock className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-secondary)' }} />
             <div className="min-w-0">
-              <div className="text-xs font-bold truncate" title={settings.workspaceDir}>
+              <div className="text-xs font-semibold truncate" title={settings.workspaceDir}>
                 {settings.workspaceDir.split(/[/\\]/).filter(Boolean).pop() || settings.workspaceDir}
               </div>
               <div className="text-[10px] truncate opacity-75" title={settings.workspaceDir}>
@@ -412,7 +412,7 @@ export function WorkspacePanel({
             <button
               onClick={() => { if (canLeaveEditor()) onCloseDrawer(); }}
               aria-label="Close workspace"
-              className="p-1 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
+              className="p-1 rounded-lg hover:bg-[var(--sunk)] cursor-pointer shrink-0"
               style={{ color: 'var(--text-secondary)' }}
             >
               <X className="w-4 h-4" />
@@ -423,7 +423,7 @@ export function WorkspacePanel({
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={handlePickFolder}
-            className="px-2.5 py-1 rounded-lg text-[11px] border hover:bg-white/10 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg text-[11px] border hover:bg-[var(--sunk)] cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
             Switch Folder
@@ -436,7 +436,7 @@ export function WorkspacePanel({
                 workspaceMode: isReadOnly ? 'full' : 'read_only',
               })
             }
-            className="px-2.5 py-1 rounded-lg text-[11px] border hover:bg-white/10 cursor-pointer flex items-center gap-1"
+            className="px-2.5 py-1 rounded-lg text-[11px] border hover:bg-[var(--sunk)] cursor-pointer flex items-center gap-1"
             style={{
               borderColor: 'var(--glass-border)',
               color: isReadOnly ? 'var(--fg-2)' : 'var(--ok)',
@@ -450,7 +450,7 @@ export function WorkspacePanel({
           <button
             onClick={() => void api.wsOpenInExplorer().catch(() => {})}
             title="Open chosen folder in File Explorer"
-            className="p-1.5 rounded-lg border hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-lg border hover:bg-[var(--sunk)] cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
             <ExternalLink className="w-3 h-3" />
@@ -470,7 +470,7 @@ export function WorkspacePanel({
 
           <button
             onClick={handleRevokeFolder}
-            className="px-2.5 py-1 rounded-lg text-[11px] border border-rose-500/35 text-rose-300 hover:bg-rose-500/15 cursor-pointer ml-auto"
+            className="px-2.5 py-1 rounded-lg text-[11px] border border-[var(--bad)] text-[var(--bad)] hover:bg-[var(--sunk)] cursor-pointer ml-auto"
           >
             Revoke
           </button>
@@ -494,7 +494,7 @@ export function WorkspacePanel({
         {/* Search + Actions */}
         <div className="flex items-center gap-1.5">
           <div
-            className="flex-1 flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs"
+            className="flex-1 flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs"
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--glass-bg-soft)',
@@ -526,7 +526,7 @@ export function WorkspacePanel({
           <button
             onClick={() => void refreshDir(relPath)}
             title="Refresh"
-            className="p-1.5 rounded-xl border hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-lg border hover:bg-[var(--sunk)] cursor-pointer"
             style={{ borderColor: 'var(--glass-border)' }}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -540,7 +540,7 @@ export function WorkspacePanel({
                   setNewItemName('');
                 }}
                 title="New File inside current subfolder"
-                className="p-1.5 rounded-xl border hover:bg-white/10 cursor-pointer"
+                className="p-1.5 rounded-lg border hover:bg-[var(--sunk)] cursor-pointer"
                 style={{ borderColor: 'var(--glass-border)' }}
               >
                 <FilePlus2 className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -551,7 +551,7 @@ export function WorkspacePanel({
                   setNewItemName('');
                 }}
                 title="New Folder inside current subfolder"
-                className="p-1.5 rounded-xl border hover:bg-white/10 cursor-pointer"
+                className="p-1.5 rounded-lg border hover:bg-[var(--sunk)] cursor-pointer"
                 style={{ borderColor: 'var(--glass-border)' }}
               >
                 <FolderPlus className="w-3.5 h-3.5" style={{ color: 'var(--accent-secondary)' }} />
@@ -571,7 +571,7 @@ export function WorkspacePanel({
                 if (e.key === 'Escape') setCreatingKind(null);
               }}
               placeholder={creatingKind === 'dir' ? 'New folder name…' : 'New filename (e.g. notes.md)…'}
-              className="flex-1 px-2.5 py-1 rounded-lg border bg-black/25 text-xs outline-none"
+              className="flex-1 px-2.5 py-1 rounded-lg border bg-[var(--sunk)] text-xs outline-none"
               style={{ borderColor: 'var(--accent-primary)' }}
             />
             <button
@@ -582,7 +582,7 @@ export function WorkspacePanel({
             </button>
             <button
               onClick={() => setCreatingKind(null)}
-              className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+              className="p-1 rounded-lg hover:bg-[var(--sunk)] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -594,7 +594,7 @@ export function WorkspacePanel({
       <div className={`flex-1 min-h-0 flex ${compact ? 'flex-col gap-2.5' : 'gap-4'}`}>
         {/* Directory List or Search Output */}
         <div
-          className={`${compact ? 'max-h-[46%]' : 'w-80 shrink-0'} rounded-2xl border aero-glass overflow-y-auto p-2 space-y-0.5`}
+          className={`${compact ? 'max-h-[46%]' : 'w-80 shrink-0'} rounded-xl border aero-glass overflow-y-auto p-2 space-y-0.5`}
           style={{ borderColor: 'var(--glass-border)' }}
         >
           {searchOutput !== null ? (
@@ -608,7 +608,7 @@ export function WorkspacePanel({
                 {relPath !== '.' && (
                   <button
                     onClick={goParent}
-                    className="p-0.5 rounded hover:bg-white/10 cursor-pointer"
+                    className="p-0.5 rounded hover:bg-[var(--sunk)] cursor-pointer"
                     title="Up one folder"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
@@ -624,10 +624,10 @@ export function WorkspacePanel({
                   <div
                     key={entry.relPath}
                     onClick={() => void handleOpenFile(entry)}
-                    className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs cursor-pointer transition ${
+                    className={`group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
                       selectedFile === entry.relPath
-                        ? 'bg-white/12 font-semibold'
-                        : 'hover:bg-white/5'
+                        ? 'bg-[var(--sunk)] font-semibold'
+                        : 'hover:bg-transparent'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -652,7 +652,7 @@ export function WorkspacePanel({
                             onInsertReference(`\`${entry.relPath}\` `);
                           }}
                           title="Insert relative path into chat prompt"
-                          className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded bg-white/10 text-[10px] cursor-pointer"
+                          className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded bg-[var(--sunk)] text-[10px] cursor-pointer"
                         >
                           @
                         </button>
@@ -664,7 +664,7 @@ export function WorkspacePanel({
                             void handleDeleteEntry(entry);
                           }}
                           title="Delete inside folder"
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/25 hover:text-rose-300 cursor-pointer"
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-[var(--sunk)] hover:text-[var(--bad)] cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -679,7 +679,7 @@ export function WorkspacePanel({
 
         {/* File Preview / Editor */}
         <div
-          className="flex-1 min-h-0 rounded-2xl border aero-glass flex flex-col overflow-hidden"
+          className="flex-1 min-h-0 rounded-xl border aero-glass flex flex-col overflow-hidden"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           {selectedFile ? (
@@ -695,7 +695,7 @@ export function WorkspacePanel({
                       onClick={() =>
                         onInsertReference(`Inspect and help with \`${selectedFile}\`: `)
                       }
-                      className="px-2 py-1 rounded-lg text-[11px] border hover:bg-white/10 cursor-pointer"
+                      className="px-2 py-1 rounded-lg text-[11px] border hover:bg-[var(--sunk)] cursor-pointer"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
                       Ask AI
@@ -709,7 +709,7 @@ export function WorkspacePanel({
                   {!isReadOnly && !editing && (
                     <button
                       onClick={() => void handleStartEdit()}
-                      className="px-2 py-1 rounded-lg text-[11px] border hover:bg-white/10 flex items-center gap-1 cursor-pointer"
+                      className="px-2 py-1 rounded-lg text-[11px] border hover:bg-[var(--sunk)] flex items-center gap-1 cursor-pointer"
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
                       <Edit3 className="w-3 h-3" />

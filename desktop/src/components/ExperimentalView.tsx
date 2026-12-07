@@ -98,7 +98,7 @@ export function ExperimentalView({
       <RobloxStudioPanel onToast={onToast} />
       {/* Header Banner */}
       <section
-        className="rounded-3xl p-6 border aero-glass-elevated aero-gloss space-y-4"
+        className="rounded-xl p-6 border aero-glass-elevated aero-gloss space-y-4"
         style={{ borderColor: 'var(--glass-border-strong)' }}
       >
         <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -107,7 +107,7 @@ export function ExperimentalView({
               <FlaskConical className="w-3.5 h-3.5" />
               <span>Experimental · Arena.ai Agent Mode Bridge</span>
             </div>
-            <h1 className="text-xl font-bold tracking-tight">
+            <h1 className="text-xl font-semibold tracking-tight">
               Use Parley as an Alternate GUI for Arena.ai Agent Mode
             </h1>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -120,7 +120,7 @@ export function ExperimentalView({
           <div className="flex items-center gap-2">
             <button
               onClick={() => void onRefreshBridge()}
-              className="px-3 py-2 rounded-xl text-xs border hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg text-xs border hover:bg-[var(--sunk)] flex items-center gap-1.5 cursor-pointer"
               style={{ borderColor: 'var(--glass-border)' }}
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -128,7 +128,7 @@ export function ExperimentalView({
             </button>
             <button
               onClick={onStartArenaChat}
-              className="px-4 py-2 rounded-xl text-xs font-bold aero-btn-primary flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-lg text-xs font-semibold aero-btn-primary flex items-center gap-1.5 cursor-pointer"
             >
               <Zap className="w-3.5 h-3.5" />
               <span>New Arena Agent Chat</span>
@@ -137,11 +137,11 @@ export function ExperimentalView({
         </div>
 
         {/* Strict Agent-Mode-Only Notice */}
-        <div className="rounded-2xl p-3.5 border border-amber-400/30 bg-amber-500/10 flex items-start gap-2.5 text-xs text-amber-200">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+        <div className="rounded-xl p-3.5 border border-[var(--accent-line)] bg-[var(--sunk)] flex items-start gap-2.5 text-xs text-[var(--fg-2)]">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent)]" />
           <div>
             <strong>Agent Mode Only:</strong> By design, this experimental bridge strictly verifies and operates inside{' '}
-            <strong>Agent Mode</strong> on your open signed-in <code className="px-1 rounded bg-black/30">arena.ai</code> tab. Non-Agent battle/compare tabs are ignored or auto-switched.
+            <strong>Agent Mode</strong> on your open signed-in <code className="px-1 rounded bg-[var(--sunk)]">arena.ai</code> tab. Non-Agent battle/compare tabs are ignored or auto-switched.
           </div>
         </div>
       </section>
@@ -151,7 +151,7 @@ export function ExperimentalView({
         {checks.map((c) => (
           <div
             key={c.label}
-            className="rounded-2xl p-4 border aero-glass space-y-2"
+            className="rounded-xl p-4 border aero-glass space-y-2"
             style={{
               borderColor: c.ok
                 ? 'var(--ok)'
@@ -160,13 +160,13 @@ export function ExperimentalView({
           >
             <div className="flex items-center justify-between gap-2">
               <CheckCircle2
-                className={`w-4 h-4 ${c.ok ? 'text-emerald-400' : 'text-slate-500'}`}
+                className={`w-4 h-4 ${c.ok ? 'text-[var(--ok)]' : 'text-[var(--fg-3)]'}`}
               />
               <span
                 className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm ${
                   c.ok
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : 'bg-amber-500/15 text-amber-300'
+                    ? 'bg-[var(--sunk)] text-[var(--ok)]'
+                    : 'bg-[var(--sunk)] text-[var(--accent)]'
                 }`}
               >
                 {c.hint}
@@ -180,25 +180,25 @@ export function ExperimentalView({
       {/* Step-by-Step Extension Download & Setup */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <section
-          className="rounded-3xl p-5 border aero-glass space-y-4"
+          className="rounded-xl p-5 border aero-glass space-y-4"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           <div className="flex items-center gap-2">
             <Puzzle className="w-5 h-5" style={{ color: 'var(--accent-primary)' }} />
-            <h2 className="text-sm font-bold">Step 1 · Get & Install the Browser Extension</h2>
+            <h2 className="text-sm font-semibold">Step 1 · Get & Install the Browser Extension</h2>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
             <button
               onClick={handleExtractFolder}
-              className="flex-1 min-w-[200px] py-2.5 px-4 rounded-xl text-xs font-bold aero-btn-primary flex items-center justify-center gap-2 cursor-pointer"
+              className="flex-1 min-w-[200px] py-2.5 px-4 rounded-lg text-xs font-semibold aero-btn-primary flex items-center justify-center gap-2 cursor-pointer"
             >
               <FolderArchive className="w-4 h-4" />
               <span>Extract Extension Folder (Recommended)…</span>
             </button>
             <button
               onClick={handleDownloadZip}
-              className="py-2.5 px-4 rounded-xl text-xs font-semibold border hover:bg-white/10 flex items-center justify-center gap-2 cursor-pointer"
+              className="py-2.5 px-4 rounded-lg text-xs font-semibold border hover:bg-[var(--sunk)] flex items-center justify-center gap-2 cursor-pointer"
               style={{ borderColor: 'var(--glass-border)' }}
             >
               <Download className="w-4 h-4" />
@@ -211,46 +211,46 @@ export function ExperimentalView({
               Click <strong style={{ color: 'var(--text-primary)' }}>Extract Extension Folder</strong> (for example onto your Desktop or Downloads).
             </li>
             <li>
-              Open <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">chrome://extensions</code> (or <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">edge://extensions</code> / <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">brave://extensions</code>).
+              Open <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] text-[var(--accent)]">chrome://extensions</code> (or <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] text-[var(--accent)]">edge://extensions</code> / <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] text-[var(--accent)]">brave://extensions</code>).
             </li>
             <li>
-              Turn on <strong style={{ color: 'var(--text-primary)' }}>Developer mode</strong>, click <strong style={{ color: 'var(--text-primary)' }}>Load unpacked</strong>, and select the <code className="px-1.5 py-0.5 rounded bg-black/35">Parley-Bridge</code> folder.
+              Turn on <strong style={{ color: 'var(--text-primary)' }}>Developer mode</strong>, click <strong style={{ color: 'var(--text-primary)' }}>Load unpacked</strong>, and select the <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)]">Parley-Bridge</code> folder.
             </li>
             <li>
-              <em>Firefox:</em> open <code className="px-1.5 py-0.5 rounded bg-black/35 text-cyan-300">about:debugging#/runtime/this-firefox</code> → <strong>Load Temporary Add-on</strong> → pick <code className="px-1.5 py-0.5 rounded bg-black/35">manifest.json</code>.
+              <em>Firefox:</em> open <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] text-[var(--accent)]">about:debugging#/runtime/this-firefox</code> then <strong>Load Temporary Add-on</strong> then pick <code className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)]">manifest.json</code>.
             </li>
           </ol>
         </section>
 
         <section
-          className="rounded-3xl p-5 border aero-glass space-y-4"
+          className="rounded-xl p-5 border aero-glass space-y-4"
           style={{ borderColor: 'var(--glass-border)' }}
         >
           <div className="flex items-center gap-2">
             <Keyboard className="w-5 h-5" style={{ color: 'var(--accent-secondary)' }} />
-            <h2 className="text-sm font-bold">Step 2 · Launch Arena Agent Chats Anywhere</h2>
+            <h2 className="text-sm font-semibold">Step 2 · Launch Arena Agent Chats Anywhere</h2>
           </div>
 
           <div className="space-y-2.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             <div
-              className="p-3 rounded-2xl border space-y-1"
+              className="p-3 rounded-xl border space-y-1"
               style={{
                 borderColor: 'var(--glass-border)',
                 background: 'var(--glass-bg-soft)',
               }}
             >
               <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Hold <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 text-[11px]">A</kbd> + Click "New Private Chat" (or press <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 text-[11px]">Ctrl+Shift+A</kbd>)
+                Hold <kbd className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] border border-[var(--line)] text-[11px]">A</kbd> + Click "New Private Chat" (or press <kbd className="px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] border border-[var(--line)] text-[11px]">Ctrl+Shift+A</kbd>)
               </div>
               <p>
-                Holding the <strong>A</strong> key while creating a new chat switches the button into <strong>New Arena Agent Chat</strong> which routes messages automatically to your background <code className="px-1 rounded bg-black/30">arena.ai</code> Agent tab!
+                Holding the <strong>A</strong> key while creating a new chat switches the button into <strong>New Arena Agent Chat</strong> which routes messages automatically to your background <code className="px-1 rounded bg-[var(--sunk)]">arena.ai</code> Agent tab!
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 onClick={() => void api.openArenaWebsite().catch(() => {})}
-                className="px-3.5 py-2 rounded-xl text-xs border hover:bg-white/10 flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-lg text-xs border hover:bg-[var(--sunk)] flex items-center gap-1.5 cursor-pointer"
                 style={{ borderColor: 'var(--glass-border)' }}
               >
                 <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -260,7 +260,7 @@ export function ExperimentalView({
               {fullyReady && (
                 <button
                   onClick={onStartArenaChat}
-                  className="px-4 py-2 rounded-xl text-xs font-bold aero-btn-primary flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold aero-btn-primary flex items-center gap-1.5 cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
                   <span>Bridge Ready — Start Chatting!</span>

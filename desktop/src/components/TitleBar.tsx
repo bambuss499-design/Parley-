@@ -83,7 +83,7 @@ export function TitleBar({
       ? 'bg-[var(--accent)]'
       : engineStatus.phase === 'error'
       ? 'bg-[var(--bad)]'
-      : 'bg-slate-400/70';
+      : 'bg-[var(--fg-3)]';
 
   const gpuShort = hardware?.gpuName
     ? hardware.gpuName
@@ -105,7 +105,7 @@ export function TitleBar({
         <button
           onClick={onToggleSidebar}
           title={sidebarOpen ? 'Hide Sidebar (Ctrl+B)' : 'Show Sidebar (Ctrl+B)'}
-          className="p-1.5 rounded-md transition hover:bg-white/5 cursor-pointer"
+          className="p-1.5 rounded-md transition hover:bg-transparent cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           <PanelLeft className="w-4 h-4" />
@@ -235,7 +235,7 @@ export function TitleBar({
         <button
           onClick={onCycleTheme}
           title={`Theme: ${themeMeta.name} (Click to switch)`}
-          className="flex items-center gap-1.5 px-2.5 py-1 mr-1.5 rounded-lg text-xs transition hover:bg-white/10 cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 py-1 mr-1.5 rounded-lg text-xs transition hover:bg-[var(--sunk)] cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           <Palette className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
@@ -245,7 +245,7 @@ export function TitleBar({
         <button
           onClick={() => appWindow.minimize().catch(() => {})}
           aria-label="Minimize"
-          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-white/10 cursor-pointer"
+          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-[var(--sunk)] cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           <Minus className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export function TitleBar({
         <button
           onClick={() => appWindow.toggleMaximize().catch(() => {})}
           aria-label={maximized ? 'Restore' : 'Maximize'}
-          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-white/10 cursor-pointer"
+          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-[var(--sunk)] cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           {maximized ? (
@@ -267,7 +267,7 @@ export function TitleBar({
         <button
           onClick={() => appWindow.close().catch(() => onCloseError('Could not close the window. Save your work and try again.'))}
           aria-label="Close"
-          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-rose-500/85 hover:text-white cursor-pointer"
+          className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-[var(--surface)] hover:text-[var(--fg)] cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           <X className="w-4 h-4" />
