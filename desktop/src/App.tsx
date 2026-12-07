@@ -816,7 +816,7 @@ export function App() {
     const now = performance.now();
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
-    if (reason && (reason !== 'Turn limit reached' || !isOwnStream)) { stopAutopilot(reason); return; }
+    if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
     if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || now - run.lastAt < 60_000) return;
     if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
@@ -831,7 +831,7 @@ export function App() {
         const next = [...history, message]; setMessages(next);
         if (autoRef.current?.id !== run.id) return;
         const started = await launchGeneration(run.conversationId, next, activeConversation.kind, run.id);
-        if (!started && autoRef.current?.id === run.id) run.errors++;
+        if (!started && autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
       } catch {
         if (autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
       } finally { remoteBusy.current = false; }
@@ -841,7 +841,7 @@ export function App() {
   const handleSend = async (overrideText?: string) => {
     if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
     const text = (overrideText ?? composerInput).trim();
-    const imgs = [...composerImages];
+    const imgs = overrideText === undefined ? [...composerImages] : [];
     if (!text && imgs.length === 0) return;
 
     const convKind: 'local' | 'arena_agent' | 'arena_api' =
@@ -889,8 +889,7 @@ export function App() {
     await api.saveMessage(userMsg);
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
-    setComposerInput('');
-    setComposerImages([]);
+    if (overrideText === undefined) { setComposerInput(''); setComposerImages([]); }
 
     // Auto-title first user prompt cleanly
     if (messages.length === 0 && text.length > 0) {
