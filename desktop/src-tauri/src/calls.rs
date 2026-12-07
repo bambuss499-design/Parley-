@@ -162,6 +162,39 @@ async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desk
     }
 }
 
+/// List only local, bindable private IPv4 addresses. No packets are sent.
+#[tauri::command]
+pub async fn calls_detect_lan_addresses() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut addresses = Vec::<Ipv4Addr>::new();
+        let mut add = |candidate: Ipv4Addr| {
+            if (candidate.is_private() || candidate.is_link_local()) && !addresses.contains(&candidate)
+                && std::net::UdpSocket::bind(SocketAddrV4::new(candidate, 0)).is_ok() { addresses.push(candidate); }
+        };
+        // UDP connect only asks the OS to select a route; it sends no packets.
+        for target in ["192.168.1.1:9", "10.0.0.1:9", "172.16.0.1:9", "1.1.1.1:9"] {
+            if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
+                if socket.connect(target).is_ok() {
+                    if let Ok(std::net::SocketAddr::V4(addr)) = socket.local_addr() { add(*addr.ip()); }
+                }
+            }
+        }
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            let executable = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).map(|path| path.join("System32").join("ipconfig.exe"));
+            if let Some(executable) = executable {
+                if let Ok(output) = std::process::Command::new(executable).creation_flags(0x08000000).output() {
+                    for token in String::from_utf8_lossy(&output.stdout).split(|ch: char| !(ch.is_ascii_digit() || ch == '.')) {
+                        if let Ok(ip) = token.parse::<Ipv4Addr>() { add(ip); }
+                    }
+                }
+            }
+        }
+        Ok(addresses.into_iter().map(|ip| ip.to_string()).collect())
+    }).await.map_err(|_| "Could not detect local addresses. Enter the computer's IPv4 address manually.".to_string())?
+}
+
 #[tauri::command]
 pub async fn calls_start_pairing(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<InvitationView, String> {
     ensure_unpaired()?;
@@ -457,6 +490,34 @@ pub fn calls_unpair(state: State<'_, crate::AppState>) -> Result<(), String> {
 #[cfg(test)]
 mod companion_validation_tests {
     use super::*;
+    #[tokio::test]
+    async fn real_lan_websocket_pairing_requires_both_approvals() {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut invite = Invitation::new();
+        let code = invite.code().unwrap().to_string();
+        let room = invite.room();
+        let path = format!("/v1/rooms/{}", hex(&room));
+        let device = "ab".repeat(16);
+        let desktop = async {
+            let peer = next_peer(&listener, &path, None, "", None).await.unwrap();
+            assert_eq!(peer.direct_device.as_deref(), Some(device.as_str()));
+            parley_calls_transport::pair_desktop(peer.socket, &mut invite).await.unwrap()
+        };
+        let phone = async {
+            let mut request = format!("ws://127.0.0.1:{port}{path}").into_client_request().unwrap();
+            request.headers_mut().insert("X-Parley-Device", device.parse().unwrap());
+            let (socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            parley_calls_transport::pair_phone(socket, &code, room).await.unwrap()
+        };
+        let (a, b) = tokio::time::timeout(Duration::from_secs(15), async { tokio::join!(desktop, phone) }).await.unwrap();
+        assert_eq!(a.fingerprint(), b.fingerprint());
+        let (a, b) = tokio::join!(a.accept(), b.accept());
+        let mut a = a.unwrap(); let mut b = b.unwrap();
+        let (sent, received) = tokio::join!(b.send(b"secure test"), a.receive());
+        sent.unwrap(); assert_eq!(received.unwrap(), b"secure test");
+    }
     #[test]
     fn relay_urls_require_https_without_credentials_or_query() {
         let room = "a".repeat(64);

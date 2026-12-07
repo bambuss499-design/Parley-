@@ -253,7 +253,7 @@ private fun CallsApp() {
             when (page) {
                 Page.Pair -> {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
-                    Text("Experimental pairing. Compare the confirmation string before approving.")
+                    Text("Connect your phone and computer to the same Wi-Fi. On the computer open Settings → Phone pairing, choose its Wi-Fi IPv4, then generate a fresh QR code. Allow Parley through Windows Firewall on private networks if prompted. Scan here, tap Pair, then compare and approve the confirmation string on both devices. Guest networks can block device-to-device connections.")
                     if (paired) Text("A computer is paired. Unpair it in Settings before pairing another.")
                     OutlinedButton(onClick = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR code on your computer").setBeepEnabled(false).setOrientationLocked(false))

@@ -1,8 +1,6 @@
-import { ModelBadge } from './ModelBadge';
+import { FloatingTeamWindow } from './FloatingTeamWindow';
+import { MessageBubble } from './MessageBubble';
 import { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { X } from 'lucide-react';
 import { api, events } from '../api';
 import { loadTeam, saveTeam, type TeamMessage } from '../devTeam';
 import type { ChatMessage, AppSettings, PromptTurn } from '../types';
@@ -22,17 +20,20 @@ export function DevTeamPanel({ conversationId, messages, settings, busyElsewhere
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('');
+  const [builderWindow, setBuilderWindow] = useState(false);
+  const [reviewerWindow, setReviewerWindow] = useState(false);
+  const fallbackTime = useRef(Date.now());
   const stop = useRef(false);
   const stream = useRef<string | null>(null);
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; stop.current = true; if (stream.current) void api.cancelChatStream(stream.current); }, []);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; stop.current = true; if (stream.current) void api.cancelChatStream(stream.current); }; }, []);
   const store = (items: TeamMessage[]) => { saveTeam(conversationId, items); if (mounted.current) setTeam([...items]); };
 
   async function run() {
     const task = input.trim();
     if (!task || !acquire()) return;
     stop.current = false; setRunning(true); setStatus('Starting team…'); setInput('');
-    let items: TeamMessage[] = [...team, { role: 'user', content: task }];
+    let items: TeamMessage[] = [...team, { role: 'user', content: task, createdAt: Date.now() }];
     let externalDataSeen = false;
     try {
       store(items);
@@ -44,7 +45,7 @@ export function DevTeamPanel({ conversationId, messages, settings, busyElsewhere
         stream.current = id;
         const index = items.length;
         const modelId = localStorage.getItem('parley.arena.model') || 'coding-router-preview';
-        items = [...items, { role, content: '', activity: [], modelId }];
+        items = [...items, { role, content: '', activity: [], modelId, createdAt: Date.now() }];
         store(items); setStatus(role === 'reviewer' ? 'Reviewer is reviewing the builder…' : step === 2 ? 'Builder is responding to the review…' : 'Builder is working…');
         const base: PromptTurn[] = messages.map(m => ({ role: m.role, content: m.content, images: m.images }));
         const discussion = items.slice(0, index).map(m => `${m.role.toUpperCase()}:\n${m.content}`).join('\n\n').slice(-24000);
@@ -81,12 +82,21 @@ export function DevTeamPanel({ conversationId, messages, settings, busyElsewhere
     } catch (error) { setStatus(`Team stopped: ${String(error)}`); try { store(items); } catch { /* quota or storage failure */ } }
     finally { stream.current = null; release(); if (mounted.current) setRunning(false); }
   }
-  return <aside className="dev-team-panel" aria-label="Dev Team">
-    <div className="dev-team-heading"><div><strong>Dev Team</strong><p>Builder + reviewer · this chat</p></div><button aria-label="Close Dev Team" onClick={onClose} disabled={running}><X size={18}/></button></div>
-    <p className="dev-team-note">Each round sends this chat and the team discussion to Arena, and runs up to three model requests (charges may apply). Both agents share the connected folder’s permissions and existing safety limits, including one file change per response and confirmation after file reads; a complete autonomous repair is not guaranteed. The main agent receives recent team replies on its next turn. Team messages are stored locally with this chat.</p>
-    <div className="dev-team-messages">{team.length === 0 && <p className="dev-team-note">Ask the team to investigate, build or review. The reviewer follows the builder, then the builder responds to the review.</p>}{team.map((m, i) => <article className="dev-team-message" key={i}><b>{m.role === 'user' ? 'You' : m.role === 'builder' ? 'Builder' : 'Reviewer'}</b>{m.modelId && <ModelBadge id={m.modelId} />}<div className="parley-prose"><ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content || (running ? 'Working…' : '')}</ReactMarkdown></div>{!!m.activity?.length && <details><summary>File activity</summary>{m.activity.map((a, n) => <p key={n}>{a}</p>)}</details>}</article>)}</div>
-    <p role="status" className="dev-team-note">{status}</p>
-    <textarea value={input} onChange={e => setInput(e.target.value)} placeholder="Give the team a task…" maxLength={8000} rows={3} disabled={running} />
-    <div className="dev-team-actions">{running ? <button onClick={() => { stop.current = true; setStatus('Stopping…'); if (stream.current) void api.cancelChatStream(stream.current); }}>Stop team</button> : <button onClick={() => void run()} disabled={busyElsewhere || !input.trim()}>Run team round</button>}{!running && team.length > 0 && <button onClick={() => { if (window.confirm('Clear this chat’s Dev Team discussion?')) { try { store([]); } catch { setStatus('Could not clear saved team messages.'); } } }}>Clear</button>}</div>
-  </aside>;
+  const transcript = (filter?: 'builder' | 'reviewer') => <div className="team-transcript">
+    {team.length === 0 && <div className="team-empty"><strong>Your team is ready</strong><p>Give the team a task below. The reviewer checks the builder, then the builder responds.</p></div>}
+    {team.map((m, i) => {
+      if (filter && m.role !== filter && m.role !== 'user') return null;
+      const message: ChatMessage = { id: `team-${i}`, conversationId, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, thinking: '', images: [], toolEvents: [], tokensPerSec: null, tokenCount: null, createdAt: m.createdAt ?? fallbackTime.current, modelId: m.modelId ?? null };
+      return <div key={i}><MessageBubble message={message} assistantLabel={m.role === 'builder' ? 'Builder' : 'Reviewer'} isStreaming={running && i === team.length - 1 && m.role !== 'user'} />{!!m.activity?.length && <details className="team-activity"><summary>File activity ({m.activity.length})</summary>{m.activity.map((a, n) => <p key={n}>{a}</p>)}</details>}</div>;
+    })}
+  </div>;
+  return <>
+    <FloatingTeamWindow title="Dev Team" subtitle="Builder + reviewer · this chat" initial={{x: 470, y: 65, width: 460, height: 600}} onClose={onClose} disableClose={running}>
+      <div className="team-toolbar"><button onClick={() => setBuilderWindow(true)}>Open builder window</button><button onClick={() => setReviewerWindow(true)}>Open reviewer window</button><details><summary>About &amp; safety</summary><p>Each round sends the chat and team discussion to Arena and runs up to three billable requests. Agents share the folder permissions and safety limits. After reading files, additional actions require another user request. Recent team replies are sent to the main agent. Discussion is stored locally.</p></details></div>
+      {transcript()}
+      <div className="team-compose"><p role="status">{status}</p><textarea value={input} onChange={e => setInput(e.target.value)} placeholder="Give your team a task…" maxLength={8000} rows={2} disabled={running} /><div className="team-compose-actions">{running ? <button onClick={() => { stop.current = true; setStatus('Stopping…'); if (stream.current) void api.cancelChatStream(stream.current); }}>Stop</button> : <button onClick={() => void run()} disabled={busyElsewhere || !input.trim()}>Send to team</button>}{!running && team.length > 0 && <button className="team-clear" onClick={() => { if (window.confirm('Clear this chat’s Dev Team discussion?')) { try { store([]); } catch { setStatus('Could not clear saved team messages.'); } } }}>Clear</button>}</div></div>
+    </FloatingTeamWindow>
+    {builderWindow && <FloatingTeamWindow title="Builder" subtitle="Team conversation · shared history" initial={{x: 30, y: 90, width: 390, height: 480}} onClose={() => setBuilderWindow(false)}>{transcript('builder')}</FloatingTeamWindow>}
+    {reviewerWindow && <FloatingTeamWindow title="Reviewer" subtitle="Team conversation · shared history" initial={{x: 80, y: 120, width: 390, height: 480}} onClose={() => setReviewerWindow(false)}>{transcript('reviewer')}</FloatingTeamWindow>}
+  </>;
 }

@@ -220,7 +220,7 @@ export function ChatView({
   };
 
   return (
-    <div className="flex-1 flex min-w-0 h-full overflow-hidden">
+    <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
         <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}

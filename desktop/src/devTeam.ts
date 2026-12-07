@@ -1,4 +1,4 @@
-export type TeamMessage = { role: 'user' | 'builder' | 'reviewer'; content: string; activity?: string[]; modelId?: string };
+export type TeamMessage = { role: 'user' | 'builder' | 'reviewer'; content: string; activity?: string[]; modelId?: string; createdAt?: number };
 export const teamKey = (id: string) => `parley.team.${id}`;
 export function loadTeam(id: string): TeamMessage[] {
   try {

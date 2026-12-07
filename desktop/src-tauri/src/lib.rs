@@ -880,6 +880,7 @@ pub fn run() {
             calls::calls_invite_voice_chat,
             calls::calls_message_active,
             calls::calls_message_result,
+            calls::calls_detect_lan_addresses,
             calls::calls_start_pairing,
             calls::calls_resume_connection,
             calls::calls_approve_pairing,

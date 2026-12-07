@@ -24,8 +24,9 @@ interface MessageBubbleProps {
   message: ChatMessage;
   isStreaming?: boolean;
   isSpeaking?: boolean;
-  onSpeak: (text: string) => void;
-  onStopSpeak: () => void;
+  onSpeak?: (text: string) => void;
+  assistantLabel?: string;
+  onStopSpeak?: () => void;
   onRegenerate?: () => void;
   onEditUser?: (message: ChatMessage, newText: string) => void;
   onShowActivity?: () => void;
@@ -168,6 +169,7 @@ export function MessageBubble({
   isSpeaking = false,
   onSpeak,
   onStopSpeak,
+  assistantLabel = 'Parley',
   onRegenerate,
   onEditUser,
   onShowActivity,
@@ -299,7 +301,7 @@ export function MessageBubble({
         {/* Header Row */}
         <div className="flex items-center gap-2 text-xs">
           <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Parley
+            {assistantLabel}
           </span>
           {message.modelId && <ModelBadge id={message.modelId} />}
           <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
@@ -445,9 +447,9 @@ export function MessageBubble({
               )}
             </button>
 
-            <button
+            {onSpeak && <button
               onClick={() =>
-                isSpeaking ? onStopSpeak() : onSpeak(message.content)
+                isSpeaking ? onStopSpeak?.() : onSpeak(message.content)
               }
               className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-white/10 cursor-pointer"
               style={{
@@ -465,7 +467,7 @@ export function MessageBubble({
                   <span>Read aloud</span>
                 </>
               )}
-            </button>
+            </button>}
 
             {onShowActivity && (message.toolEvents?.length ?? 0) > 0 && (
               <button onClick={onShowActivity} className="px-2 py-1 rounded-lg text-[11px]" style={{ color: 'var(--text-secondary)' }}>View activity</button>

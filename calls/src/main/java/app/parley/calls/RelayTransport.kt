@@ -71,16 +71,16 @@ class RelayTransport(private val events: Events) {
             }
             override fun onMessage(webSocket: WebSocket, text: String) { webSocket.close(1003, "Binary frames only") }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "Closed") }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket) }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket) }
-            private fun lost(webSocket: WebSocket) {
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket, "The computer closed the connection. Generate a new invitation and retry.") }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket, connectionFailureHint(t, response?.code)) }
+            private fun lost(webSocket: WebSocket, hint: String) {
                 val retry: Boolean
                 synchronized(this@RelayTransport) {
                     if (token != generation || socket !== webSocket) return
                     socket = null; open = false
                     retry = fallback != null
                 }
-                events.disconnected(if (retry) "LAN connection ended. Trying the relay." else "Connection ended. Reconnect to try again.")
+                events.disconnected(if (retry) "LAN connection ended. $hint Trying the relay." else "Connection ended. $hint")
                 if (retry) attempt(token, fallback!!, id, false, null)
             }
         })
@@ -92,4 +92,14 @@ class RelayTransport(private val events: Events) {
     /** Pairing messages or already-encrypted application frames only. */
     @Synchronized fun sendFrame(bytes: ByteArray): Boolean = open && bytes.size in 1..(256 * 1024) && socket?.send(bytes.toByteString()) == true
     @Synchronized fun close() { generation++; open = false; socket?.close(1000, "Closed"); socket = null }
+}
+
+/** Explain common failures without exposing addresses, tokens, or server bodies. */
+internal fun connectionFailureHint(error: Throwable, httpStatus: Int?): String = when {
+    httpStatus == 403 || httpStatus == 404 -> "The computer rejected the invitation. Generate a fresh QR code and scan it again."
+    httpStatus != null -> "The connection was rejected. Check the invitation or relay and try again."
+    error is java.net.SocketTimeoutException -> "The computer did not respond. Check same Wi-Fi, private network firewall, and TCP port 47822."
+    error is java.net.ConnectException || error is java.net.NoRouteToHostException -> "Cannot reach the computer. Check its Wi-Fi IPv4 address, Windows Firewall, and that Parley is listening."
+    error is java.net.UnknownHostException -> "The relay address could not be resolved. Check the configured relay URL."
+    else -> "Check that the phone and computer are on the same Wi-Fi and retry with a fresh invitation."
 }

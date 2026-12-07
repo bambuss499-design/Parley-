@@ -1332,7 +1332,7 @@ export function App() {
             />
           )}
 
-          {activeTab === 'settings' && settings && (
+          {settings && <div className="flex-1 min-w-0 min-h-0" style={{display: activeTab === 'settings' ? 'flex' : 'none'}}>
             <SettingsView
               arenaModel={arenaModel}
               onSelectArenaModel={chooseArenaModel}
@@ -1361,7 +1361,7 @@ export function App() {
                 handleSpeak('preview', txt, rate, pitch)
               }
             />
-          )}
+          </div>}
         </main>
       </div>
 
