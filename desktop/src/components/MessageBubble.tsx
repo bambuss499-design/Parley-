@@ -1,3 +1,4 @@
+import { ModelBadge } from './ModelBadge';
 import { isValidElement, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -17,11 +18,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ChatMessage, PersonalityPreset, ToolExecutionRecord } from '../types';
+import type { ChatMessage, ToolExecutionRecord } from '../types';
 
 interface MessageBubbleProps {
   message: ChatMessage;
-  personality?: PersonalityPreset;
   isStreaming?: boolean;
   isSpeaking?: boolean;
   onSpeak: (text: string) => void;
@@ -164,7 +164,6 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
 
 export function MessageBubble({
   message,
-  personality,
   isStreaming = false,
   isSpeaking = false,
   onSpeak,
@@ -300,8 +299,9 @@ export function MessageBubble({
         {/* Header Row */}
         <div className="flex items-center gap-2 text-xs">
           <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {personality?.name ?? 'Parley'}
+            Parley
           </span>
+          {message.modelId && <ModelBadge id={message.modelId} />}
           <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
           {isStreaming && (
             <span

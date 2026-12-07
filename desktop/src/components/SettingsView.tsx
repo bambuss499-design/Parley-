@@ -26,6 +26,8 @@ import {
 } from '../types';
 
 interface SettingsViewProps {
+  arenaModel: string;
+  onSelectArenaModel: (model: string) => void;
   onNewArenaApiChat: () => void;
   awayInviteStatus: string;
   onArmAwayInvitation: () => void;
@@ -74,6 +76,8 @@ const PROFILES: {
 ];
 
 export function SettingsView({
+  arenaModel,
+  onSelectArenaModel,
   onNewArenaApiChat,
   awayInviteStatus,
   onArmAwayInvitation,
@@ -102,7 +106,6 @@ export function SettingsView({
   const [override, setOverride] = useState<string | null>(null);
   useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
   const [commandReference, setCommandReference] = useState('');
-  const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
   const [arenaKey, setArenaKey] = useState('');
   const [arenaModels, setArenaModels] = useState<string[]>([]);
   const [arenaNotice, setArenaNotice] = useState('');
@@ -174,7 +177,7 @@ export function SettingsView({
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>1. Paste an Arena API dashboard key and save it. 2. Test the connection and choose an available model. 3. Open a new Arena API chat below. The browser Agent bridge is separate and does not use this key.</p>
         <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Test chat request sends a short fixed prompt and may incur charges. Keys are stored in Windows Credential Manager. API requests may incur charges and send messages, attachments and requested workspace content to Arena. Never share your key.</p>
         <label className="block text-sm" htmlFor="arena-model">Model ID</label>
-        <input id="arena-model" list="arena-models" value={arenaModel} onChange={(e) => { setArenaModel(e.target.value); localStorage.setItem('parley.arena.model', e.target.value); }} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+        <input id="arena-model" list="arena-models" value={arenaModel} onChange={(e) => { onSelectArenaModel(e.target.value); }} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
         <datalist id="arena-models">{arenaModels.map((id) => <option key={id} value={id} />)}</datalist>
         <label className="block text-sm" htmlFor="arena-api-key">API key</label>
         <input id="arena-api-key" type="password" autoComplete="off" value={arenaKey} onChange={(e) => setArenaKey(e.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
@@ -186,7 +189,7 @@ export function SettingsView({
         </div>
         {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
         {arenaModels.length > 0 && <label className="block text-sm">Available models
-          <select value={arenaModels.includes(arenaModel) ? arenaModel : ''} onChange={event => { setArenaModel(event.target.value); localStorage.setItem('parley.arena.model', event.target.value); }} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
+          <select value={arenaModels.includes(arenaModel) ? arenaModel : ''} onChange={event => { onSelectArenaModel(event.target.value); }} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
             <option value="" disabled>Select an available model</option>
             {arenaModels.map(id => <option key={id} value={id}>{id}</option>)}
           </select></label>}

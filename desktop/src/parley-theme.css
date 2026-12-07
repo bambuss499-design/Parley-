@@ -105,3 +105,19 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .dev-team-actions button { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line); font-size: 12px; }
 .dev-team-actions button:first-child { background: var(--accent); color: var(--on-accent); }
 .dev-team-actions button:disabled { opacity: .5; }
+.model-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--sunk); color: var(--fg-2); min-width: 0; max-width: 55%; }
+.model-badge svg { flex: none; } .model-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-picker { position: relative; z-index: 20; min-width: 0; }
+.arena-picker-trigger { display: flex; align-items: center; gap: 8px; max-width: 340px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 12px; font-weight: 600; }
+.arena-picker-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-picker-trigger svg { flex: none; }
+.arena-picker-menu { position: absolute; top: calc(100% + 8px); left: 0; width: min(400px, calc(100vw - 40px)); padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 16px 48px #0003; }
+.arena-picker-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.arena-picker-heading p, .arena-picker-note { font-size: 11px; line-height: 1.5; color: var(--fg-2); margin: 4px 0 8px; }
+.arena-picker-menu input { width: 100%; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); padding: 8px 10px; font-size: 13px; color: var(--fg); }
+.arena-picker-list { max-height: 280px; overflow-y: auto; }
+.arena-picker-list button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 8px; text-align: left; font-size: 12px; overflow-wrap: anywhere; }
+.arena-picker-list button:hover, .arena-picker-list button[aria-pressed=true] { background: var(--accent-soft); }
+.arena-picker-list button > svg { flex: none; }
+.arena-picker-list button > span:nth-child(2) { flex: 1; min-width: 0; }
+.arena-picker-list small { display: block; color: var(--fg-2); font-size: 10px; }

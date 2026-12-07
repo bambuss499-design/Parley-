@@ -165,6 +165,7 @@ export interface ChatMessage {
   tokensPerSec: number | null;
   tokenCount: number | null;
   workDurationMs?: number | null;
+  modelId?: string | null;
   createdAt: number;
 }
 

@@ -1,3 +1,5 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { closeDecision } from './windowClose';
 import { teamContext, teamKey } from './devTeam';
 import { getDefaultChatKind } from './chatDefaults';
 import { awayInvitationDue } from './awayInvitation';
@@ -103,6 +105,8 @@ export function App() {
   const [downloads, setDownloads] = useState<Record<string, DownloadProgressEvent>>({});
   const [composerInput, setComposerInput] = useState('');
   const [composerImages, setComposerImages] = useState<string[]>([]);
+  const [arenaModel, setArenaModel] = useState(() => localStorage.getItem('parley.arena.model') || 'coding-router-preview');
+  const chooseArenaModel = (model: string) => { setArenaModel(model); localStorage.setItem('parley.arena.model', model); };
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -152,6 +156,23 @@ export function App() {
     },
     []
   );
+
+  // Register exactly one close listener. Multiple onCloseRequested listeners
+  // can each destroy the window even if another listener vetoes the close.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    getCurrentWindow().onCloseRequested(event => {
+      const decision = closeDecision(() => window.confirm('Discard unsaved workspace edits and close Parley?'));
+      if (decision !== 'allow') {
+        event.preventDefault();
+        if (decision === 'saving') pushToast('info', 'Wait for the workspace save to finish before closing.');
+      }
+    }).then(stop => { if (disposed) stop(); else unlisten = stop; })
+      .catch(() => { if (!disposed) pushToast('error', 'Could not protect unsaved workspace edits on close. Save your work before exiting.'); });
+    return () => { disposed = true; unlisten?.(); };
+  }, [pushToast]);
+
 
   const stopAutopilot = useCallback((reason: string) => {
     const previous = autoRef.current;
@@ -653,10 +674,13 @@ export function App() {
     autoId?: string
   ) => {
     if (!settings) return false;
+    // Capture once: switching during streaming affects the next request only.
+    const requestedModel = convKind === 'arena_api' ? localStorage.getItem('parley.arena.model') || 'coding-router-preview' : null;
     const assistantMsg: ChatMessage = {
       id: uid('msg'),
       conversationId: convId,
       role: 'assistant',
+      modelId: requestedModel,
       content: '',
       thinking: '',
       images: [],
@@ -728,7 +752,7 @@ export function App() {
     const systemPrompt = composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     try {
       if (convKind === 'arena_api') {
-        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
+        await api.sendArenaApiStream({ streamId, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
         await finishLaunch();
         return true;
       }
@@ -1092,6 +1116,7 @@ export function App() {
         themeId={settings?.themeId ?? 'system'}
         onCycleTheme={handleCycleTheme}
         onNavigate={setActiveTab}
+        onCloseError={message => pushToast('error', message)}
       />
 
       {/* Main Workspace */}
@@ -1119,6 +1144,8 @@ export function App() {
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           <div className="flex-1 min-w-0 min-h-0" style={{ display: activeTab === 'chat' ? 'flex' : 'none' }}>
             <ChatView
+              arenaModel={arenaModel}
+              onSelectArenaModel={chooseArenaModel}
               devTeamBusy={devTeamBusy}
               acquireDevTeam={() => {
                 if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response or stop autopilot first.'); return false; }
@@ -1305,6 +1332,8 @@ export function App() {
 
           {activeTab === 'settings' && settings && (
             <SettingsView
+              arenaModel={arenaModel}
+              onSelectArenaModel={chooseArenaModel}
               onNewArenaApiChat={() => void handleNewChat('arena_api')}
               awayInviteStatus={awayInviteStatus}
               onArmAwayInvitation={startAwayInvitation}

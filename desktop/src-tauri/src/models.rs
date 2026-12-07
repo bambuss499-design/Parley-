@@ -189,6 +189,8 @@ pub struct ChatMessage {
     pub token_count: Option<u32>,
     #[serde(default)]
     pub work_duration_ms: Option<u64>,
+    #[serde(default)]
+    pub model_id: Option<String>,
     pub created_at: i64,
 }
 

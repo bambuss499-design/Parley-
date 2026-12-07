@@ -1,3 +1,4 @@
+import { ArenaModelPicker } from './ArenaModelPicker';
 import { getDefaultChatKind } from '../chatDefaults';
 import { DevTeamPanel } from './DevTeamPanel';
 import { useEffect, useRef, useState } from 'react';
@@ -41,6 +42,8 @@ import { MessageBubble } from './MessageBubble';
 import { WorkspacePanel } from './WorkspacePanel';
 
 interface ChatViewProps {
+  arenaModel: string;
+  onSelectArenaModel: (model: string) => void;
   devTeamBusy: boolean;
   acquireDevTeam: () => boolean;
   releaseDevTeam: () => void;
@@ -109,6 +112,8 @@ const STARTER_PROMPTS = [
 ];
 
 export function ChatView({
+  arenaModel,
+  onSelectArenaModel,
   devTeamBusy,
   acquireDevTeam,
   releaseDevTeam,
@@ -229,7 +234,7 @@ export function ChatView({
         >
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             {isArenaApi ? (
-              <button onClick={() => onNavigate('settings')} className="rounded-lg border px-3 py-2 text-xs">Arena API · {localStorage.getItem('parley.arena.model') || 'coding-router-preview'}</button>
+              <ArenaModelPicker selected={arenaModel} onSelect={onSelectArenaModel} />
             ) : isArenaChat ? (
               <button
                 onClick={() => onNavigate('experimental')}
@@ -589,7 +594,6 @@ export function ChatView({
                 <MessageBubble
                   key={msg.id}
                   message={msg}
-                  personality={activePersonality}
                   isStreaming={msg.id === streamingMsgId}
                   isSpeaking={msg.id === speakingMsgId}
                   onSpeak={(text) => onSpeakMessage(msg.id, text)}

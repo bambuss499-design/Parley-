@@ -23,3 +23,9 @@ Configure persistent signing as described in `android-signing.md`, retain the si
 ## Deleted-file recovery
 
 In a disposable workspace, delete a test file through Parley's workspace controls, open **Recover deleted file**, and restore the backup. Verify its content. Try restoring while the target exists, with a different workspace selected, in read-only mode, with a missing parent, and through a symbolic link or junction; each must be refused without overwriting the existing file. Snapshot entries may come from unsuccessful actions and are not proof of deletion. This feature restores only missing files from deletion snapshots; it is not general undo, does not restore metadata, and remains subject to filesystem races. Keep independent backups.
+
+### Arena model picker and window closing
+
+In an Arena API chat, open the model picker in the chat toolbar. It fetches the model IDs available to the saved key; search, select one, and send a message. Switching while a response is streaming applies to the next request. New assistant messages store the requested model ID in the chat database; pre-existing messages have no recorded ID and are not assigned a guessed model. Arena Router does not reveal the underlying model. Provider marks are inferred from recognizable model IDs, with a neutral icon for unknown IDs. API access, pricing, and model availability depend on the Arena account.
+
+To check close behavior on Windows, test the X button with no editor changes, with an unsaved workspace draft (cancel and confirm), and while a workspace save is in progress. The app must not discard a draft without confirmation, and should close when no guard vetoes it. The close listener requires the Tauri window-destroy capability. These checks still require a real installed Windows build; automated tests exercise the shared decision logic, not the native window manager.

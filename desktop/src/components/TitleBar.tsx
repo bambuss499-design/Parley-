@@ -33,6 +33,7 @@ interface TitleBarProps {
   themeId: ThemeId;
   onCycleTheme: () => void;
   onNavigate: (tab: NavTab) => void;
+  onCloseError: (message: string) => void;
 }
 
 export function TitleBar({
@@ -46,6 +47,7 @@ export function TitleBar({
   themeId,
   onCycleTheme,
   onNavigate,
+  onCloseError,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
 
@@ -257,7 +259,7 @@ export function TitleBar({
         </button>
 
         <button
-          onClick={() => appWindow.close().catch(() => {})}
+          onClick={() => appWindow.close().catch(() => onCloseError('Could not close the window. Save your work and try again.'))}
           aria-label="Close"
           className="w-8 h-8 rounded-lg flex items-center justify-center transition hover:bg-rose-500/85 hover:text-white cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}

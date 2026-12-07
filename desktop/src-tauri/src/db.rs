@@ -64,6 +64,7 @@ impl Database {
                 tokens_per_sec REAL,
                 token_count INTEGER,
                 work_duration_ms INTEGER,
+                model_id TEXT,
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
             );
@@ -84,6 +85,14 @@ impl Database {
         );
 
         let _ = conn.execute("ALTER TABLE messages ADD COLUMN work_duration_ms INTEGER", []);
+        let has_model_id = {
+            let mut stmt = conn.prepare("PRAGMA table_info(messages)").map_err(|e| e.to_string())?;
+            let columns = stmt.query_map([], |row| row.get::<_, String>(1)).map_err(|e| e.to_string())?;
+            let mut found = false;
+            for column in columns { if column.map_err(|e| e.to_string())? == "model_id" { found = true; } }
+            found
+        };
+        if !has_model_id { conn.execute("ALTER TABLE messages ADD COLUMN model_id TEXT", []).map_err(|e| e.to_string())?; }
 
         let db = Self {
             conn: Mutex::new(conn),
@@ -486,7 +495,7 @@ impl Database {
         let mut stmt = conn
             .prepare(
                 "SELECT id, conversation_id, role, content, thinking, images_json,
-                        tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms
+                        tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id
                  FROM messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -511,6 +520,7 @@ impl Database {
                     token_count: tc.map(|v| v as u32),
                     created_at: r.get(9)?,
                     work_duration_ms: r.get::<_, Option<i64>>(10)?.and_then(|v| u64::try_from(v).ok()),
+                    model_id: r.get(11)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -529,8 +539,8 @@ impl Database {
         conn.execute(
             "INSERT INTO messages (
                 id, conversation_id, role, content, thinking, images_json,
-                tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
             ON CONFLICT(id) DO UPDATE SET
                 content = excluded.content,
                 thinking = excluded.thinking,
@@ -538,7 +548,8 @@ impl Database {
                 tool_events_json = excluded.tool_events_json,
                 tokens_per_sec = excluded.tokens_per_sec,
                 token_count = excluded.token_count,
-                work_duration_ms = excluded.work_duration_ms",
+                work_duration_ms = excluded.work_duration_ms,
+                model_id = excluded.model_id",
             params![
                 m.id,
                 m.conversation_id,
@@ -550,7 +561,8 @@ impl Database {
                 m.tokens_per_sec.map(|v| v as f64),
                 m.token_count.map(|v| v as i64),
                 m.created_at,
-                m.work_duration_ms.and_then(|v| i64::try_from(v).ok())
+                m.work_duration_ms.and_then(|v| i64::try_from(v).ok()),
+                m.model_id
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -600,15 +612,35 @@ mod command_settings_tests {
         let directory = std::env::temp_dir().join(format!("parley-duration-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
         db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
-        let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, created_at: 2 };
+        let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, created_at: 2 };
         db.upsert_message(&message).unwrap();
         assert_eq!(db.list_messages("chat").unwrap()[0].work_duration_ms, None);
         message.work_duration_ms = Some(1234);
+        message.model_id = Some("anthropic/claude-test".into());
         db.upsert_message(&message).unwrap();
         let messages = db.list_messages("chat").unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].work_duration_ms, Some(1234));
+        assert_eq!(messages[0].model_id.as_deref(), Some("anthropic/claude-test"));
         assert_eq!(messages[0].content, "Hello");
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn old_message_table_gains_nullable_model_id_without_losing_history() {
+        let directory = std::env::temp_dir().join(format!("parley-model-migration-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("test.db");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch("CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, thinking TEXT NOT NULL DEFAULT '', images_json TEXT NOT NULL DEFAULT '[]', tool_events_json TEXT NOT NULL DEFAULT '[]', tokens_per_sec REAL, token_count INTEGER, work_duration_ms INTEGER, created_at INTEGER NOT NULL); INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES ('old', 'chat', 'assistant', 'old answer', 1);").unwrap();
+        }
+        let db = Database::open(&path, "models").unwrap();
+        let messages = db.list_messages("chat").unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].content, "old answer");
+        assert_eq!(messages[0].model_id, None);
         drop(db);
         std::fs::remove_dir_all(directory).unwrap();
     }
@@ -619,7 +651,7 @@ mod command_settings_tests {
         let directory = std::env::temp_dir().join(format!("parley-edit-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
         db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
-        let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, created_at: at };
+        let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, created_at: at };
         let mut user = message("user", "user", 2);
         db.upsert_message(&user).unwrap();
         db.upsert_message(&message("answer", "assistant", 3)).unwrap();
