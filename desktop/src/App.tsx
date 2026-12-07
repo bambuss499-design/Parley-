@@ -1,3 +1,4 @@
+import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
@@ -124,12 +125,15 @@ export function App() {
     mode: 'local' | 'arena_agent' | 'arena_api';
     streamId: string;
     msgId: string;
+    initialMessage: ChatMessage;
     convId: string;
     rawContent: string;
     reasoningContent: string;
     toolEvents: ToolExecutionRecord[];
     startedAt: number;
     autoId?: string;
+    launchPending: boolean;
+    stopRequested: boolean;
   } | null>(null);
 
   const pushToast = useCallback(
@@ -149,7 +153,9 @@ export function App() {
     setAutoRunning(false);
     setAutoStatus(reason);
     const stream = activeStreamRef.current;
-    if (previous && stream?.autoId === previous.id) void api.cancelChatStream(stream.streamId).catch(() => pushToast('error', 'Could not cancel the current autopilot response. Stop the model or restart Parley.'));
+    if (previous && stream?.autoId === previous.id) {
+      if (requestStreamStop(stream) === 'cancel') void api.cancelChatStream(stream.streamId).catch(() => pushToast('error', 'Could not cancel the current autopilot response. Stop the model or restart Parley.'));
+    }
   }, [pushToast]);
   useEffect(() => {
     const timer = window.setInterval(() => autoTickRef.current(), 1000);
@@ -294,57 +300,26 @@ export function App() {
           .filter(Boolean)
           .join('\n');
 
-        setMessages((prev) => {
-          const next = prev.map((m) =>
-            m.id === cur.msgId
-              ? {
-                  ...m,
-                  content:
-                    split.content ||
-                    (ev.error ? `Engine notice: ${ev.error}` : m.content),
-                  thinking: combinedThinking,
-                  toolEvents: [...cur.toolEvents],
-                  workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
-                  tokensPerSec: ev.tokensPerSec,
-                  tokenCount: ev.tokenCount,
-                }
-              : m
-          );
-
-          const finished = next.find((m) => m.id === cur.msgId);
-          if (finished) {
-            api.saveMessage(finished).catch(() => {
-              pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
-              if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
-            }).finally(() => {
-              if (cur.autoId && autoSavePending.current === cur.autoId) autoSavePending.current = null;
-            });
-            const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
-            const now = Date.now();
-            api
-              .updateConversationMeta({
-                id: cur.convId,
-                title: null,
-                personalityId: null,
-                lastPreview: preview,
-                updatedAt: now,
-              })
-              .catch(() => {});
-            setConversations((cs) =>
-              cs
-                .map((c) =>
-                  c.id === cur.convId
-                    ? { ...c, lastPreview: preview, updatedAt: now }
-                    : c
-                )
-                .sort((a, b) => b.updatedAt - a.updatedAt)
-            );
-          } else if (cur.autoId) {
-            autoSavePending.current = null;
-            if (autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because the answer was missing');
-          }
-          return next;
+        const finished: ChatMessage = {
+          ...cur.initialMessage,
+          content: split.content || (ev.error ? `Engine notice: ${ev.error}` : ''),
+          thinking: combinedThinking,
+          toolEvents: [...cur.toolEvents],
+          workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
+          tokensPerSec: ev.tokensPerSec,
+          tokenCount: ev.tokenCount,
+        };
+        setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));
+        api.saveMessage(finished).catch(() => {
+          pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
+          if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
+        }).finally(() => {
+          if (cur.autoId && autoSavePending.current === cur.autoId) autoSavePending.current = null;
         });
+        const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
+        const now = Date.now();
+        api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => {});
+        setConversations(cs => cs.map(c => c.id === cur.convId ? { ...c, lastPreview: preview, updatedAt: now } : c).sort((a, b) => b.updatedAt - a.updatedAt));
       })
       .then((u) => cleanups.push(u));
 
@@ -383,46 +358,18 @@ export function App() {
           ev.content || cur.rawContent || (ev.error ? `Arena Bridge notice: ${ev.error}` : '');
         const finalThinking = ev.thinking || cur.reasoningContent;
 
-        setMessages((prev) => {
-          const next = prev.map((m) =>
-            m.id === cur.msgId
-              ? {
-                  ...m,
-                  content: finalContent,
-                  thinking: finalThinking,
-                  workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
-                }
-              : m
-          );
-          const finished = next.find((m) => m.id === cur.msgId);
-          if (finished) {
-            api.saveMessage(finished).catch(() => {
-              pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
-              if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
-            });
-            const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
-            const now = Date.now();
-            api
-              .updateConversationMeta({
-                id: cur.convId,
-                title: null,
-                personalityId: null,
-                lastPreview: preview,
-                updatedAt: now,
-              })
-              .catch(() => {});
-            setConversations((cs) =>
-              cs
-                .map((c) =>
-                  c.id === cur.convId
-                    ? { ...c, lastPreview: preview, updatedAt: now }
-                    : c
-                )
-                .sort((a, b) => b.updatedAt - a.updatedAt)
-            );
-          }
-          return next;
-        });
+        const finished: ChatMessage = {
+          ...cur.initialMessage,
+          content: finalContent,
+          thinking: finalThinking,
+          workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
+        };
+        setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));
+        api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
+        const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
+        const now = Date.now();
+        api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => {});
+        setConversations(cs => cs.map(c => c.id === cur.convId ? { ...c, lastPreview: preview, updatedAt: now } : c).sort((a, b) => b.updatedAt - a.updatedAt));
       })
       .then((u) => cleanups.push(u));
 
@@ -717,15 +664,28 @@ export function App() {
       mode: convKind,
       streamId,
       msgId: assistantMsg.id,
+      initialMessage: assistantMsg,
       convId,
       rawContent: '',
       reasoningContent: '',
       toolEvents: [],
       startedAt: performance.now(),
       autoId,
+      launchPending: true,
+      stopRequested: false,
     };
     setStreamingMsgId(assistantMsg.id);
     setMessages((prev) => [...prev, assistantMsg]);
+
+    const finishLaunch = async () => {
+      const current = activeStreamRef.current;
+      if (!current || current.streamId !== streamId) return;
+      if (!streamLaunchFinished(current)) return;
+      try {
+        if (current.mode === 'arena_agent') await api.cancelArenaBridgePrompt(streamId);
+        else await api.cancelChatStream(streamId);
+      } catch { pushToast('error', 'Could not cancel the current response. Stop the model or restart Parley.'); }
+    };
 
     if (convKind === 'arena_agent') {
       const lastUser = [...historyMsgs].reverse().find((m) => m.role === 'user');
@@ -736,6 +696,7 @@ export function App() {
           text: lastUser?.content ?? '',
           images: lastUser?.images ?? [],
         });
+        await finishLaunch();
       } catch (e) {
         activeStreamRef.current = null;
         setStreamingMsgId(null);
@@ -757,6 +718,7 @@ export function App() {
     try {
       if (convKind === 'arena_api') {
         await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
+        await finishLaunch();
         return true;
       }
       await api.sendChatStream({
@@ -771,6 +733,7 @@ export function App() {
         maxTokens: settings.maxTokens,
         forceReadOnly: !!autoId,
       });
+      await finishLaunch();
       return true;
     } catch (e) {
       activeStreamRef.current = null;
@@ -882,10 +845,6 @@ export function App() {
         const next = [...history, message]; setMessages(next);
         if (autoRef.current?.id !== run.id) return;
         const started = await launchGeneration(run.conversationId, next, activeConversation.kind, run.id);
-        const stream = activeStreamRef.current;
-        if (started && autoRef.current?.id !== run.id && stream?.autoId === run.id) {
-          await api.cancelChatStream(stream.streamId).catch(() => pushToast('error', 'Could not cancel the current autopilot response. Stop the model or restart Parley.'));
-        }
         if (!started && autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
       } catch {
         if (autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
@@ -979,6 +938,7 @@ export function App() {
     if (autoRef.current) { stopAutopilot('Stopped by you'); return; }
     const cur = activeStreamRef.current;
     if (!cur) return;
+    if (requestStreamStop(cur) === 'deferred') return;
     if (cur.mode === 'arena_agent') {
       // The bridge emits a completion event with the partial text. Let that
       // event persist it rather than clearing the stream before it arrives.
@@ -986,7 +946,7 @@ export function App() {
       catch (error) { pushToast('error', `Could not stop the bridge: ${String(error)}`); }
       return;
     }
-    await api.cancelChatStream(cur.streamId).catch(() => {});
+    await api.cancelChatStream(cur.streamId).catch(() => pushToast('error', 'Could not stop the response. Stop the model or restart Parley.'));
   };
 
   const handleRegenerate = async (assistantMsg: ChatMessage) => {

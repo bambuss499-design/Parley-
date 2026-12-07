@@ -349,7 +349,7 @@ pub struct EngineManager {
     child: Mutex<Option<Child>>,
     status: Mutex<EngineStatus>,
     logs: Mutex<VecDeque<String>>,
-    active_abort: Mutex<Option<AbortHandle>>,
+    active_abort: Mutex<Option<(String, AbortHandle)>>,
 }
 
 impl Default for EngineManager {
@@ -467,9 +467,17 @@ impl EngineManager {
     }
 
     pub async fn cancel_stream(&self) {
-        if let Some(handle) = self.active_abort.lock().await.take() {
+        if let Some((_, handle)) = self.active_abort.lock().await.take() {
             handle.abort();
         }
+    }
+
+    /// A delayed stop for an old request must never cancel a newer stream.
+    pub async fn cancel_stream_by_id(&self, stream_id: &str) -> bool {
+        let mut active = self.active_abort.lock().await;
+        if active.as_ref().map(|(id, _)| id.as_str()) != Some(stream_id) { return false; }
+        if let Some((_, handle)) = active.take() { handle.abort(); return true; }
+        false
     }
 
     async fn spawn_server_process(
@@ -788,11 +796,12 @@ impl EngineManager {
             }
         }
         self.cancel_stream().await;
+        let active_id = stream_id.clone();
         let join = tokio::spawn(async move {
             let result = crate::arena_api::stream_chat(app.clone(), &stream_id, key, model, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled).await;
             let _ = app.emit("chat-done", ChatDoneEvent { stream_id, cancelled: false, tokens_per_sec: None, token_count: None, error: result.err() });
         });
-        *self.active_abort.lock().await = Some(join.abort_handle());
+        *self.active_abort.lock().await = Some((active_id, join.abort_handle()));
         Ok(())
     }
 
@@ -1386,7 +1395,24 @@ impl EngineManager {
             );
         });
 
-        *self.active_abort.lock().await = Some(join.abort_handle());
+        *self.active_abort.lock().await = Some((stream_id, join.abort_handle()));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod stream_cancellation_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stale_stop_cannot_cancel_a_different_stream() {
+        let manager = EngineManager::default();
+        let task = tokio::spawn(async { std::future::pending::<()>().await });
+        *manager.active_abort.lock().await = Some(("new".into(), task.abort_handle()));
+        assert!(!manager.cancel_stream_by_id("old").await);
+        assert!(!task.is_finished());
+        assert!(manager.cancel_stream_by_id("new").await);
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(!manager.cancel_stream_by_id("new").await);
     }
 }

@@ -692,7 +692,7 @@ async fn cancel_chat_stream(
     state: State<'_, AppState>,
     stream_id: String,
 ) -> Result<(), String> {
-    state.engine.cancel_stream().await;
+    if !state.engine.cancel_stream_by_id(&stream_id).await { return Ok(()); }
     let _ = app.emit(
         "chat-done",
         ChatDoneEvent {
