@@ -58,6 +58,7 @@ export const api = {
   cancelModelDownload: (modelId: string) =>
     invoke<void>('cancel_model_download', { modelId }),
   getEngineStatus: () => invoke<EngineStatus>('get_engine_status'),
+  getUserIdleSeconds: () => invoke<number>('get_user_idle_seconds'),
   getEngineLogs: () => invoke<string[]>('get_engine_logs'),
   loadModel: (params: {
     modelPath: string;

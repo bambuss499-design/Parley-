@@ -319,6 +319,24 @@ fn get_command_reference() -> &'static str {
     crate::engine::COMMAND_PROMPT
 }
 
+/// Seconds since the last keyboard or pointer input in the current Windows
+/// session. This is a best-effort signal, not proof that a person is absent.
+#[tauri::command]
+fn get_user_idle_seconds() -> Result<u64, String> {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)] struct LastInputInfo { size: u32, tick: u32 }
+        #[link(name = "user32")] extern "system" { fn GetLastInputInfo(info: *mut LastInputInfo) -> i32; }
+        #[link(name = "kernel32")] extern "system" { fn GetTickCount() -> u32; }
+        let mut info = LastInputInfo { size: std::mem::size_of::<LastInputInfo>() as u32, tick: 0 };
+        if unsafe { GetLastInputInfo(&mut info) } == 0 { return Err("Windows idle detection is unavailable.".into()); }
+        let now = unsafe { GetTickCount() };
+        Ok(u64::from(now.wrapping_sub(info.tick)) / 1000)
+    }
+    #[cfg(not(target_os = "windows"))]
+    { Err("Away detection is currently supported only on Windows.".into()) }
+}
+
 fn request_is_read_only(mode: &str, force: Option<bool>) -> bool {
     force.unwrap_or(false) || mode != "full"
 }
@@ -865,6 +883,7 @@ pub fn run() {
             send_chat_stream,
             send_arena_api_stream,
             get_command_reference,
+            get_user_idle_seconds,
             cancel_chat_stream,
             set_workspace_directory,
             clear_workspace_directory,
