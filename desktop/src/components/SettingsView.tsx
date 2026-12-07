@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { BEHAVIOR_GLOBAL, behaviorOverrideKey } from '../behavior';
+import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
 import {
   AERO_THEMES,
@@ -24,6 +25,10 @@ import {
 } from '../types';
 
 interface SettingsViewProps {
+  autoRunning: boolean;
+  autoStatus: string;
+  onStartAutopilot: (prompt: string, limits: AutopilotLimits) => void;
+  onStopAutopilot: () => void;
   conversation: Conversation | null;
   personalityPrompt: string;
   settings: AppSettings;
@@ -64,6 +69,10 @@ const PROFILES: {
 ];
 
 export function SettingsView({
+  autoRunning,
+  autoStatus,
+  onStartAutopilot,
+  onStopAutopilot,
   conversation,
   personalityPrompt,
   settings,
@@ -75,6 +84,8 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [autoPrompt, setAutoPrompt] = useState('Continue the previous task. If it is complete, say what remains or state that it is complete.');
+  const [autoLimits, setAutoLimits] = useState<AutopilotLimits>({ ...DEFAULT_AUTOPILOT_LIMITS });
   const [behavior, setBehavior] = useState(() => localStorage.getItem(BEHAVIOR_GLOBAL) ?? '');
   const [override, setOverride] = useState<string | null>(null);
   useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
@@ -117,6 +128,17 @@ export function SettingsView({
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
       <CallsPairingPanel />
+      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-bold">Read-only autopilot</h2>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>Explicitly start repeated prompts in the current local or Arena API chat, at most once a minute. Folder tools are forced read-only for these turns. The app must remain open; API usage may incur charges. This does not provide background calls or undo.</p>
+        <label htmlFor="auto-instructions" className="block text-sm">Instructions for each turn</label>
+        <textarea id="auto-instructions" maxLength={4000} disabled={autoRunning} value={autoPrompt} onChange={event => setAutoPrompt(event.target.value)} rows={3} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />
+        <div className="flex flex-wrap gap-3">
+          {([['maxTurns', 'Turns', 40], ['maxMinutes', 'Minutes', 120], ['maxErrors', 'Errors', 3]] as const).map(([key, label, max]) => <label key={key} className="text-sm">{label}<input type="number" min={1} max={max} disabled={autoRunning} value={autoLimits[key]} onChange={event => setAutoLimits(prev => ({ ...prev, [key]: Number(event.target.value) }))} className="ml-2 w-20 rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} /></label>)}
+        </div>
+        {autoRunning ? <button onClick={onStopAutopilot} className="rounded-lg border px-3 py-2">Stop autopilot</button> : <button onClick={() => onStartAutopilot(autoPrompt, autoLimits)} className="rounded-lg border px-3 py-2">Start autopilot</button>}
+        <p role="status" className="text-sm">{autoStatus}</p>
+      </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">Arena API</h2>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection. API chats send your messages and attachments to Arena and may incur charges. If folder access is enabled, requested file contents can also be sent to Arena.</p>

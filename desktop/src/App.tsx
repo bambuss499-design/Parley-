@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
 import { behaviorOverrideKey, composeSystemPrompt } from './behavior';
+import { autopilotStopReason, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
@@ -104,6 +105,10 @@ export function App() {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const [autoRunning, setAutoRunning] = useState(false);
+  const [autoStatus, setAutoStatus] = useState('Not running');
+  const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number }) | null>(null);
+  const autoTickRef = useRef<() => void>(() => {});
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
   const remoteHandler = useRef<(request: { conversationId: string; text: string }) => Promise<string>>(async () => 'Desktop is still starting.');
@@ -122,6 +127,7 @@ export function App() {
     reasoningContent: string;
     toolEvents: ToolExecutionRecord[];
     startedAt: number;
+    autoId?: string;
   } | null>(null);
 
   const pushToast = useCallback(
@@ -134,6 +140,19 @@ export function App() {
     },
     []
   );
+
+  const stopAutopilot = useCallback((reason: string) => {
+    const previous = autoRef.current;
+    autoRef.current = null;
+    setAutoRunning(false);
+    setAutoStatus(reason);
+    const stream = activeStreamRef.current;
+    if (previous && stream?.autoId === previous.id) void api.cancelChatStream(stream.streamId).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => autoTickRef.current(), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // System follows changes to the operating system preference in CSS.
   useEffect(() => {
@@ -259,6 +278,10 @@ export function App() {
         activeStreamRef.current = null;
         setStreamingMsgId(null);
 
+        if (cur.autoId && autoRef.current?.id === cur.autoId) {
+          if (ev.error) autoRef.current.errors++;
+          setAutoStatus(`Running: ${autoRef.current.turns} turns, ${autoRef.current.errors} errors`);
+        }
         if (ev.error) {
           pushToast('error', ev.error);
         }
@@ -516,7 +539,7 @@ export function App() {
   };
 
   const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
-    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
     conversationLoad.current++;
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
@@ -547,7 +570,7 @@ export function App() {
   };
 
   const handleSelectConversation = async (id: string) => {
-    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before changing chats.'); return; }
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
     const request = ++conversationLoad.current;
     setActiveConvId(id);
     setActiveTab('chat');
@@ -577,7 +600,7 @@ export function App() {
   };
 
   const handleDeleteConversation = async (id: string) => {
-    if (remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Wait for the current response before deleting a chat.'); return; }
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before deleting a chat.'); return; }
     conversationLoad.current++;
     try { await api.deleteConversation(id); }
     catch (error) { pushToast('error', String(error)); return; }
@@ -658,7 +681,8 @@ export function App() {
   const launchGeneration = async (
     convId: string,
     historyMsgs: ChatMessage[],
-    convKind: 'local' | 'arena_agent' | 'arena_api'
+    convKind: 'local' | 'arena_agent' | 'arena_api',
+    autoId?: string
   ) => {
     if (!settings) return false;
     const assistantMsg: ChatMessage = {
@@ -684,6 +708,7 @@ export function App() {
       reasoningContent: '',
       toolEvents: [],
       startedAt: performance.now(),
+      autoId,
     };
     setStreamingMsgId(assistantMsg.id);
     setMessages((prev) => [...prev, assistantMsg]);
@@ -717,7 +742,7 @@ export function App() {
     const systemPrompt = composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     try {
       if (convKind === 'arena_api') {
-        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt, history: promptTurns, maxTokens: settings.maxTokens });
+        await api.sendArenaApiStream({ streamId, model: localStorage.getItem('parley.arena.model') || 'coding-router-preview', systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
         return true;
       }
       await api.sendChatStream({
@@ -730,6 +755,7 @@ export function App() {
         topK: persona?.topK ?? 40,
         repeatPenalty: persona?.repeatPenalty ?? 1.1,
         maxTokens: settings.maxTokens,
+        forceReadOnly: !!autoId,
       });
       return true;
     } catch (e) {
@@ -742,7 +768,7 @@ export function App() {
   };
 
   remoteHandler.current = async ({ conversationId, text }) => {
-    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
     if (!settings || !activeConversation || activeConvId !== conversationId) return 'Open this chat on the computer before sending.';
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return 'Load a local model on the computer first.';
     remoteBusy.current = true;
@@ -773,8 +799,47 @@ export function App() {
     return () => { disposed = true; unlisten?.(); };
   }, [pushToast]);
 
+  const startAutopilot = (prompt: string, limits: AutopilotLimits) => {
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) { setAutoStatus('Wait for the current response first.'); return; }
+    if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') { setAutoStatus('Open a local or Arena API chat first.'); return; }
+    if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { setAutoStatus('Load a local model first.'); return; }
+    const text = prompt.trim();
+    if (!text || text.length > 4000 || !validAutopilotLimits(limits)) { setAutoStatus('Enter instructions and valid limits.'); return; }
+    const now = performance.now();
+    autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, turns: 0, errors: 0, limits: { ...limits } };
+    setAutoRunning(true);
+    setAutoStatus('Running: 0 turns, 0 errors');
+  };
+  autoTickRef.current = () => {
+    const run = autoRef.current;
+    if (!run) return;
+    const now = performance.now();
+    const reason = autopilotStopReason(run, now);
+    const isOwnStream = activeStreamRef.current?.autoId === run.id;
+    if (reason && (reason !== 'Turn limit reached' || !isOwnStream)) { stopAutopilot(reason); return; }
+    if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || now - run.lastAt < 60_000) return;
+    if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
+    if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
+    run.lastAt = now; run.turns++; remoteBusy.current = true;
+    setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`);
+    void (async () => {
+      try {
+        const history = await api.listMessages(run.conversationId);
+        if (autoRef.current?.id !== run.id) return;
+        const message: ChatMessage = { id: uid('msg'), conversationId: run.conversationId, role: 'user', content: run.prompt, thinking: '', images: [], toolEvents: [], tokensPerSec: null, tokenCount: null, createdAt: Date.now() };
+        await api.saveMessage(message);
+        const next = [...history, message]; setMessages(next);
+        if (autoRef.current?.id !== run.id) return;
+        const started = await launchGeneration(run.conversationId, next, activeConversation.kind, run.id);
+        if (!started && autoRef.current?.id === run.id) run.errors++;
+      } catch {
+        if (autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
+      } finally { remoteBusy.current = false; }
+    })();
+  };
+
   const handleSend = async (overrideText?: string) => {
-    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
     const text = (overrideText ?? composerInput).trim();
     const imgs = [...composerImages];
     if (!text && imgs.length === 0) return;
@@ -856,6 +921,7 @@ export function App() {
   };
 
   const handleStopStream = async () => {
+    if (autoRef.current) { stopAutopilot('Stopped by you'); return; }
     const cur = activeStreamRef.current;
     if (!cur) return;
     if (cur.mode === 'arena_agent') {
@@ -869,7 +935,7 @@ export function App() {
   };
 
   const handleRegenerate = async (assistantMsg: ChatMessage) => {
-    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || autoRef.current) return;
     const idx = messages.findIndex((m) => m.id === assistantMsg.id);
     if (idx <= 0) return;
     if (idx < messages.length - 1 && !window.confirm('Regenerating this answer removes all later messages in this chat. Continue?')) return;
@@ -885,7 +951,7 @@ export function App() {
   };
 
   const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
-    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || autoRef.current) return;
     const idx = messages.findIndex((m) => m.id === userMsg.id);
     if (idx < 0) return;
     if (idx < messages.length - 1 && !window.confirm('Editing this message removes all later messages in this chat. Continue?')) return;
@@ -1000,6 +1066,9 @@ export function App() {
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           {activeTab === 'chat' && (
             <ChatView
+              autoRunning={autoRunning}
+              autoStatus={autoStatus}
+              onStopAutopilot={() => stopAutopilot('Stopped by you')}
               conversation={activeConversation}
               messages={messages}
               streamingMsgId={streamingMsgId}
@@ -1176,6 +1245,10 @@ export function App() {
 
           {activeTab === 'settings' && settings && (
             <SettingsView
+              autoRunning={autoRunning}
+              autoStatus={autoStatus}
+              onStartAutopilot={startAutopilot}
+              onStopAutopilot={() => stopAutopilot('Stopped by you')}
               conversation={activeConversation}
               personalityPrompt={activePersonality?.systemPrompt ?? ''}
               settings={settings}
