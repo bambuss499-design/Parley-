@@ -782,7 +782,7 @@ impl EngineManager {
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
         if commands_enabled && workspace_root.is_some() {
-            prompt.push_str(if workspace_read_only { format!("\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read.", provider_info.label) } else { format!("\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read. When you build or edit a website or app, save files with the file commands and keep your chat reply to a short summary; never paste a complete file into the chat.", provider_info.label) });
+            prompt.push_str(&if workspace_read_only { format!("\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read.", provider_info.label) } else { format!("\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read. When you build or edit a website or app, save files with the file commands and keep your chat reply to a short summary; never paste a complete file into the chat.", provider_info.label) });
             prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT);
         }
         let system_prompt = prompt;

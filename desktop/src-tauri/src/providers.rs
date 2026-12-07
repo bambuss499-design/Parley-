@@ -366,26 +366,26 @@ struct Round {
     stop: Option<Stop>,
 }
 
-fn stop_from_openai(reason: Option<&str>) -> Stop {
+fn stop_from_openai(reason: &str) -> Stop {
     match reason {
-        Some("length") => Stop::Truncated,
-        Some("content_filter") => Stop::Filtered,
+        "length" => Stop::Truncated,
+        "content_filter" => Stop::Filtered,
         _ => Stop::Complete,
     }
 }
 
-fn stop_from_anthropic(reason: Option<&str>) -> Stop {
+fn stop_from_anthropic(reason: &str) -> Stop {
     match reason {
-        Some("max_tokens") => Stop::Truncated,
-        Some("refusal") => Stop::Filtered,
+        "max_tokens" => Stop::Truncated,
+        "refusal" => Stop::Filtered,
         _ => Stop::Complete,
     }
 }
 
-fn stop_from_gemini(reason: Option<&str>) -> Stop {
+fn stop_from_gemini(reason: &str) -> Stop {
     match reason {
-        Some("MAX_TOKENS") => Stop::Truncated,
-        Some("SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII") => Stop::Filtered,
+        "MAX_TOKENS" => Stop::Truncated,
+        "SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => Stop::Filtered,
         _ => Stop::Complete,
     }
 }
