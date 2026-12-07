@@ -337,7 +337,7 @@ fn approve_staged_write(app: AppHandle, state: tauri::State<AppState>, id: Strin
     let mut session = command_session::CommandSession::default();
     let record = session.dispatch_approved(&staged.command, Some(&staged.root), staged.read_only, staged.snapshot_base.as_deref());
     let _ = app.emit("workspace-changed", true);
-    let _ = app.emit("workspace-approval-result", serde_json::json!({ "ok": record.ok, "message": record.output_preview }));
+    let _ = app.emit("workspace-approval-result", serde_json::json!({ "ok": record.ok, "message": record.output_preview.clone() }));
     let _ = app.emit("chat-tool", engine::ChatToolEvent { stream_id: staged.stream_id, record });
     Ok(())
 }
