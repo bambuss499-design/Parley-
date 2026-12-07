@@ -48,7 +48,13 @@ export function CallsPairingPanel() {
       const best = found.find(item => item.preferred && !item.virtualAdapter)
         ?? found.find(item => !item.virtualAdapter)
         ?? found[0];
-      setAddress(current => current || best?.address || '');
+      setAddress(current => {
+        const saved = found.find(item => item.address === current);
+        // A previously saved VirtualBox/VPN address must not silently win over
+        // the Wi-Fi address the phone can actually reach.
+        if (saved && !saved.virtualAdapter) return current;
+        return best?.address || current;
+      });
     }).catch(() => {});
     return () => { alive = false; };
   }, []);

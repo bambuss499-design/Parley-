@@ -6,12 +6,13 @@ const load = (file) => ts.transpileModule(fs.readFileSync(new URL(file, import.m
 const { stripCommandBlocks } = await import(`data:text/javascript;base64,${Buffer.from(load('../src/chatDisplay.ts')).toString('base64')}`);
 const { estimateCost, priceForModel, formatUsd } = await import(`data:text/javascript;base64,${Buffer.from(load('../src/modelPricing.ts')).toString('base64')}`);
 
-test('a completed file write is replaced by a one-line receipt', () => {
+test('a completed file write stays available behind a code card', () => {
   const raw = 'Here you go.\n\nparley_file_create path="index.html" <<<\n<!doctype html>\n<h1>Hi</h1>\n>>>\n\nOpen it in Workspace.';
   const visible = stripCommandBlocks(raw);
   assert.ok(visible.includes('Here you go.'));
   assert.ok(visible.includes('index.html'));
-  assert.ok(!visible.includes('<!doctype html>'));
+  assert.ok(visible.includes('<!doctype html>'));
+  assert.ok(visible.includes('```html'));
   assert.ok(visible.includes('Open it in Workspace.'));
 });
 
