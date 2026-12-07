@@ -764,6 +764,8 @@ export function App() {
     let unlisten: (() => void) | undefined;
     listen<{ requestId: string; conversationId: string; text: string }>('calls-message-request', event => {
       void (async () => {
+        const active = await invoke<boolean>('calls_message_active', { requestId: event.payload.requestId }).catch(() => false);
+        if (!active) return;
         const error = await remoteHandler.current(event.payload);
         await invoke('calls_message_result', { requestId: event.payload.requestId, error: error || null }).catch(() => {});
       })();

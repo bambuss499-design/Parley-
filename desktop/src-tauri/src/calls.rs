@@ -83,6 +83,8 @@ impl CallsManager {
             inner.approval = None;
             inner.active_id = None;
         }
+        // Fail outstanding submissions if the listener is stopped or unpaired.
+        if let Ok(mut pending) = self.submissions.lock() { pending.clear(); }
     }
     fn complete_if_current(&self, id: &str) {
         if let Ok(mut inner) = self.inner.lock() {
@@ -340,7 +342,10 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
                             if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
                             serde_json::json!({"type":"send_result","ok":false,"message":"The desktop is unavailable."})
                         } else {
-                            let outcome = timeout(Duration::from_secs(30), receiver).await;
+                            let outcome = tokio::select! {
+                                _ = cancelled.changed() => break,
+                                result = timeout(Duration::from_secs(30), receiver) => result,
+                            };
                             if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
                             match outcome {
                                 Ok(Ok(message)) if message.is_empty() => serde_json::json!({"type":"send_result","ok":true,"message":"Message accepted. Refresh to see the answer."}),
@@ -360,6 +365,11 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
         if sent.is_err() { break; }
     }
     connection.close().await;
+}
+
+#[tauri::command]
+pub fn calls_message_active(state: State<'_, crate::AppState>, request_id: String) -> bool {
+    state.calls.submissions.lock().map(|pending| pending.contains_key(&request_id)).unwrap_or(false)
 }
 
 #[tauri::command]
