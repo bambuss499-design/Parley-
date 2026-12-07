@@ -1,3 +1,5 @@
+import { getDefaultChatKind } from '../chatDefaults';
+import { DevTeamPanel } from './DevTeamPanel';
 import { useEffect, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import {
@@ -39,6 +41,9 @@ import { MessageBubble } from './MessageBubble';
 import { WorkspacePanel } from './WorkspacePanel';
 
 interface ChatViewProps {
+  devTeamBusy: boolean;
+  acquireDevTeam: () => boolean;
+  releaseDevTeam: () => void;
   autoRunning: boolean;
   autoStatus: string;
   onStopAutopilot: () => void;
@@ -104,6 +109,9 @@ const STARTER_PROMPTS = [
 ];
 
 export function ChatView({
+  devTeamBusy,
+  acquireDevTeam,
+  releaseDevTeam,
   autoRunning,
   autoStatus,
   onStopAutopilot,
@@ -141,13 +149,16 @@ export function ChatView({
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  useEffect(() => { setTeamOpen(false); }, [conversation?.id]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityMessageId, setActivityMessageId] = useState<string | null>(null);
   const activityMessage = messages.find((message) => message.id === activityMessageId) ?? [...messages].reverse().find((message) => message.role === 'assistant');
   useEffect(() => { setActivityMessageId(null); }, [conversation?.id]);
-  const isArenaChat = conversation?.kind === 'arena_agent';
-  const isArenaApi = conversation?.kind === 'arena_api';
+  const chatKind = conversation?.kind ?? getDefaultChatKind();
+  const isArenaChat = chatKind === 'arena_agent';
+  const isArenaApi = chatKind === 'arena_api';
 
   const scrollToBottom = (smooth = true) => {
     const el = scrollRef.current;
@@ -206,7 +217,7 @@ export function ChatView({
   return (
     <div className="flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); }} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}
         {/* Top Chat Toolbar */}
         <div
@@ -623,12 +634,13 @@ export function ChatView({
         enableThinking={enableThinking}
         onToggleThinking={onToggleThinking}
         engineStatus={engineStatus}
-        conversationKind={conversation?.kind ?? 'local'}
+        conversationKind={chatKind}
         activePersonality={activePersonality}
         onToast={onToast}
       />
       </div>
 
+      {teamOpen && conversation && settings && (conversation.kind === 'arena_api' ? <DevTeamPanel key={conversation.id} conversationId={conversation.id} messages={messages} settings={settings} busyElsewhere={!!streamingMsgId || autoRunning} acquire={acquireDevTeam} release={releaseDevTeam} onClose={() => setTeamOpen(false)} /> : <aside className="dev-team-panel"><div className="dev-team-heading"><strong>Dev Team</strong><button aria-label="Close Dev Team" onClick={() => setTeamOpen(false)}><X size={18}/></button></div><p className="dev-team-note">Dev Team currently works in Arena API chats. Create one using New chat after selecting Arena API in Settings.</p></aside>)}
       {activityOpen && (
         <aside className="activity-panel" aria-label="Sources and activity">
           <div className="activity-heading"><h2>Sources and activity</h2><button aria-label="Close sources and activity" onClick={() => setActivityOpen(false)}><X size={18} /></button></div>

@@ -362,8 +362,11 @@ async fn send_arena_api_stream(
     system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32, force_read_only: Option<bool>,
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
-    let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, request_is_read_only(&settings.workspace_mode, force_read_only), settings.command_protocol_enabled).await
+    // A selected folder is the permission grant for API file tools. Fail clearly
+    // if it no longer exists rather than silently removing access.
+    let workspace_root = settings.workspace_dir.as_deref().map(Path::new).map(validate_chosen_root).transpose()?;
+    let commands_enabled = workspace_root.is_some();
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, request_is_read_only(&settings.workspace_mode, force_read_only), commands_enabled).await
 }
 
 #[tauri::command]

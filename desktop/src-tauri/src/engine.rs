@@ -316,11 +316,12 @@ mod native_snapshot_tests {
 
 pub(crate) fn dispatch_commands(
     app: &AppHandle, stream_id: &str, session: &mut crate::command_session::CommandSession,
-    commands: &[crate::command_watchdog::Command], root: Option<&Path>, read_only: bool, snapshots: Option<&Path>,
+    commands: &[crate::command_watchdog::Command], root: Option<&Path>, read_only: bool, snapshots: Option<&Path>, arena_workspace_grant: bool,
 ) -> Vec<Value> {
     let mut results = Vec::new();
     for command in commands.iter().take(10) {
         let current_access = match root {
+            Some(path) if arena_workspace_grant => current_native_workspace_access(app, path),
             Some(path) => current_command_access(app, path),
             None => Ok(read_only),
         };
@@ -777,7 +778,10 @@ impl EngineManager {
         }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
-        if commands_enabled && workspace_root.is_some() { prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT); }
+        if commands_enabled && workspace_root.is_some() {
+            prompt.push_str(if workspace_read_only { "\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to Arena when read." } else { "\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to Arena when read." });
+            prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT);
+        }
         let mut messages = Vec::new();
         if !prompt.trim().is_empty() { messages.push(json!({"role":"system", "content": prompt})); }
         for turn in history {
@@ -1195,7 +1199,7 @@ impl EngineManager {
                     }
                     oai_messages.push(json!({"role":"assistant", "content":round_content}));
                     tokio::task::yield_now().await; // Allow cancellation before synchronous file work.
-                    let results = dispatch_commands(&app_clone, &sid_clone, &mut command_session, &commands, workspace_root.as_deref(), workspace_read_only, snapshot_base.as_deref());
+                    let results = dispatch_commands(&app_clone, &sid_clone, &mut command_session, &commands, workspace_root.as_deref(), workspace_read_only, snapshot_base.as_deref(), false);
                     oai_messages.push(json!({"role":"user", "content":private_command_results(results)}));
                     let _ = app_clone.emit("chat-delta", ChatDeltaEvent { stream_id: sid_clone.clone(), content_delta: "\n\n".into(), thinking_delta: String::new() });
                     continue;

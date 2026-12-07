@@ -1,3 +1,4 @@
+import { DEFAULT_CHAT_KEY, getDefaultChatKind, type ChatKind } from '../chatDefaults';
 import { useEffect, useState } from 'react';
 import {
   Cpu,
@@ -92,6 +93,8 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [category, setCategory] = useState<'general' | 'workspace' | 'hardware' | 'appearance' | 'calls' | 'automation'>('general');
+  const [defaultChat, setDefaultChat] = useState<ChatKind>(getDefaultChatKind);
   const [autoAway, setAutoAway] = useState(false);
   const [autoPrompt, setAutoPrompt] = useState('Continue the previous task. If it is complete, say what remains or state that it is complete.');
   const [autoLimits, setAutoLimits] = useState<AutopilotLimits>({ ...DEFAULT_AUTOPILOT_LIMITS });
@@ -136,6 +139,9 @@ export function SettingsView({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
+      <header className="settings-header"><p>PARLEY PREFERENCES</p><h1>Settings</h1><span>Choose what to configure, without losing your place.</span></header>
+      <nav className="settings-categories" aria-label="Settings categories">{([['general','General & Arena'],['workspace','Workspace'],['hardware','Local model'],['appearance','Appearance & voice'],['calls','Phone pairing'],['automation','Automation']] as const).map(([id, label]) => <button key={id} aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>)}</nav>
+      <div hidden={category !== 'calls'} className="space-y-6">
       <CallsPairingPanel />
       <div className="space-y-2 rounded-xl border p-4" style={{borderColor:'var(--glass-border)'}}>
         <h3 className="font-semibold">Ten-minute away invitation (experimental)</h3>
@@ -143,6 +149,7 @@ export function SettingsView({
         <p className="text-xs" role="status">{awayInviteStatus}</p>
         <div className="flex gap-2"><button className="rounded-lg border px-3 py-2" onClick={onArmAwayInvitation}>Arm for this chat</button><button className="rounded-lg border px-3 py-2" onClick={onDisarmAwayInvitation}>Disarm</button></div>
       </div>
+      </div><div hidden={category !== 'automation'} className="space-y-6">
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Read-only autopilot</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Explicitly start repeated prompts in the current local or Arena API chat, at most once a minute. Folder tools are forced read-only for these turns. The app must remain open; API usage may incur charges. This does not provide background calls or undo.</p>
@@ -155,6 +162,12 @@ export function SettingsView({
         <p className="text-xs" style={{color:'var(--fg-3)'}}>Idle detection is approximate and checked every ten seconds. It does not make or receive calls.</p>
         {autoRunning ? <button onClick={onStopAutopilot} className="rounded-lg border px-3 py-2">Stop autopilot</button> : <button onClick={() => onStartAutopilot(autoPrompt, autoLimits, autoAway)} className="rounded-lg border px-3 py-2">Start autopilot</button>}
         <p role="status" className="text-sm">{autoStatus}</p>
+      </section>
+      </div><div hidden={category !== 'general'} className="space-y-6">
+      <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
+        <h2 className="text-lg font-bold">New chats</h2>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>The New chat button and Ctrl+N use this provider. Existing chats keep their current provider.</p>
+        <label className="block text-sm">Default provider <select value={defaultChat} onChange={event => { const kind = event.target.value as ChatKind; setDefaultChat(kind); localStorage.setItem(DEFAULT_CHAT_KEY, kind); }} className="block w-full rounded-lg border p-2 mt-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}><option value="arena_api">Arena API</option><option value="local">Local model</option><option value="arena_agent">Arena browser Agent bridge</option></select></label>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">Arena API</h2>
@@ -190,13 +203,15 @@ export function SettingsView({
         </>}
         <details><summary>Preview for the current chat</summary><p className="text-xs" style={{color:'var(--fg-3)'}}>Additional tool instructions may be added by Parley when enabled.</p><pre className="whitespace-pre-wrap text-sm mt-2">{[personalityPrompt.trim(), (override ?? behavior).trim()].filter(Boolean).join('\n\n') || 'No additional instructions.'}</pre></details>
       </section>
+      </div><div hidden={category !== 'workspace'} className="space-y-6">
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Text commands</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Experimental. The model may request actions in the folder you chose. Read-only mode prevents changes. Results from files and the web can contain misleading instructions; review activity and confirm further actions in a new message.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.commandProtocolEnabled} onChange={(e) => patch({commandProtocolEnabled:e.target.checked})} /> Enable text commands</label>
-        <p className="text-xs" style={{color:'var(--fg-3)'}}>This switch does not disable native local model tools. Pre-change snapshots have no automatic undo, and filesystem checks can race other processes. Keep an independent backup.</p>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>Arena API uses file commands automatically when a folder is connected; this switch controls the optional text protocol for local models. It does not disable native local model tools. Pre-change snapshots have no automatic undo, and filesystem checks can race other processes. Keep an independent backup.</p>
         <details><summary className="text-sm cursor-pointer">Command reference</summary><pre className="whitespace-pre-wrap text-xs mt-2" style={{color:'var(--fg-2)'}}>{commandReference}</pre></details>
       </section>
+      </div><div hidden={category !== 'hardware'} className="space-y-6">
       {/* Hardware Telemetry */}
       <section
         className="rounded-3xl p-5 border aero-glass-elevated aero-gloss space-y-4"
@@ -516,6 +531,7 @@ export function SettingsView({
         </div>
       </section>
 
+      </div><div hidden={category !== 'workspace'} className="space-y-6">
       {/* Capabilities: Internet & Single-Folder Access */}
       <section
         className="rounded-3xl p-5 border aero-glass space-y-3"
@@ -584,6 +600,7 @@ export function SettingsView({
         </div>
       </section>
 
+      </div><div hidden={category !== 'appearance'} className="space-y-6">
       {/* Aero Prism Themes & Voice */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <section
@@ -710,6 +727,7 @@ export function SettingsView({
         </section>
       </div>
 
+      </div><div hidden={category !== 'hardware'} className="space-y-6">
       {/* Diagnostic Engine Log Drawer */}
       <section
         className="rounded-2xl border aero-glass overflow-hidden"
@@ -750,6 +768,7 @@ export function SettingsView({
           </pre>
         )}
       </section>
+      </div>
     </div>
   );
 }

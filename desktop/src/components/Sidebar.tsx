@@ -34,8 +34,6 @@ interface SidebarProps {
   onSelectConversation: (id: string) => void;
   onNewChat: () => void;
   onNewArenaChat: () => void;
-  onNewArenaApiChat: () => void;
-  aKeyHeld: boolean;
   onRenameConversation: (id: string, newTitle: string) => void;
   onDeleteConversation: (id: string) => void;
   personalities: PersonalityPreset[];
@@ -79,8 +77,6 @@ export function Sidebar({
   onSelectConversation,
   onNewChat,
   onNewArenaChat,
-  onNewArenaApiChat,
-  aKeyHeld,
   onRenameConversation,
   onDeleteConversation,
   personalities,
@@ -150,35 +146,14 @@ export function Sidebar({
     >
       {/* Top Action + Search */}
       <div className="p-3 space-y-2.5">
-        <button onClick={onNewArenaApiChat} className="w-full rounded-lg border px-3 py-2 text-sm text-left" style={{borderColor: 'var(--line)'}}>New Arena API chat</button>
         <div className="flex items-center gap-1.5">
-          <button
-            onClick={(e) => {
-              if (aKeyHeld || e.shiftKey || e.altKey) {
-                onNewArenaChat();
-              } else {
-                onNewChat();
-              }
-            }}
-            title="Click for Local Private Chat · Hold 'A' + Click for Experimental Arena Agent Chat"
-            className="flex-1 h-9 px-3 rounded-[9px] flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer aero-btn-primary"
-          >
-            {aKeyHeld ? (
-              <>
-                <Zap className="w-4 h-4 stroke-[2.4]" />
-                <span>New Arena Agent Chat</span>
-              </>
-            ) : (
-              <>
-                <Plus className="w-4 h-4 stroke-[2.4]" />
-                <span>New chat</span>
-              </>
-            )}
+          <button onClick={onNewChat} title="Create a chat using your default provider in Settings" className="flex-1 h-9 px-3 rounded-[9px] flex items-center justify-center gap-2 text-sm font-semibold cursor-pointer aero-btn-primary">
+            <Plus className="w-4 h-4 stroke-[2.4]" /> <span>New chat</span>
           </button>
 
           <button
             onClick={onNewArenaChat}
-            title="New Experimental Arena Agent Chat (or hold A + click New Chat)"
+            title="New experimental Arena browser Agent chat"
             className="p-2.5 rounded-xl border hover:bg-white/10 transition cursor-pointer shrink-0"
             style={{
               borderColor: 'var(--line)',

@@ -81,3 +81,27 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .response-table-wrap { width: 100%; overflow-x: auto; margin: .8rem 0; border: 1px solid var(--line); border-radius: 10px; }
 .parley-prose .response-table-wrap table { margin: 0; min-width: 24rem; }
 .parley-prose .response-table-wrap th, .parley-prose .response-table-wrap td { border-color: var(--line); }
+.settings-header { margin: 0 auto 24px; max-width: 940px; }
+.settings-header p { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--accent); }
+.settings-header h1 { font-size: 28px; font-weight: 700; letter-spacing: -.03em; margin: 4px 0; }
+.settings-header span { font-size: 14px; color: var(--fg-2); }
+.settings-categories { max-width: 940px; margin: 0 auto 24px; display: flex; gap: 6px; flex-wrap: wrap; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.settings-categories button { padding: 9px 12px; border-radius: 9px; color: var(--fg-2); font-size: 13px; }
+.settings-categories button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.settings-categories ~ div { max-width: 940px; margin-left: auto; margin-right: auto; }
+.settings-categories ~ div[hidden] { display: none; }
+.dev-team-panel { width: min(420px, 45%); flex: none; display: flex; flex-direction: column; gap: 12px; padding: 18px; border-left: 1px solid var(--line); background: var(--surface); min-height: 0; }
+.dev-team-heading { display: flex; justify-content: space-between; align-items: start; }
+.dev-team-heading strong { font-size: 16px; }
+.dev-team-heading p, .dev-team-note { font-size: 12px; line-height: 1.55; color: var(--fg-2); }
+.dev-team-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.dev-team-message { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); overflow-wrap: anywhere; }
+.dev-team-message b { color: var(--accent); font-size: 12px; display: block; margin-bottom: 6px; }
+.dev-team-message .parley-prose { font-size: 13px; }
+.dev-team-message pre { overflow-x: auto; white-space: pre-wrap; }
+.dev-team-message details { font-size: 12px; color: var(--fg-2); margin-top: 8px; }
+.dev-team-panel textarea { resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); color: var(--fg); }
+.dev-team-actions { display: flex; gap: 8px; }
+.dev-team-actions button { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line); font-size: 12px; }
+.dev-team-actions button:first-child { background: var(--accent); color: var(--on-accent); }
+.dev-team-actions button:disabled { opacity: .5; }

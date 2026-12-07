@@ -361,7 +361,7 @@ export function WorkspacePanel({
               )}
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              No workspace folder is currently granted to file tools. Pick <strong style={{ color: 'var(--accent-primary)' }}>one folder</strong> to enable workspace operations. Choose read-only or full access; keep backups, since undo is not yet available.
+              No workspace folder is currently granted to file tools. For Arena API chats, connecting a folder allows the model to request files; requested contents are sent to Arena. Pick <strong style={{ color: 'var(--accent-primary)' }}>one folder</strong> to enable workspace operations. Choose read-only or full access; keep backups, since undo is not yet available.
             </p>
           </div>
 
