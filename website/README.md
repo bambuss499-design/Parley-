@@ -27,3 +27,7 @@ Settings → Pages.
 
 Download links point to:
 <https://github.com/bambuss499-design/Parley-/releases> so prereleases are included.
+
+## Deployment
+
+Live at <https://parley-site-chi.vercel.app>. See `scripts/vercel/README.md` for the project settings and rebuild steps.
