@@ -108,7 +108,7 @@ private fun CallsApp() {
     }
     val client = remember { PairClient(context, object : PairClient.Events {
         override fun status(message: String) {
-            pairNotice = message
+            pairNotice = if (sending && message.contains("ended", true)) "$message A message may have been saved. Refresh the chat before retrying." else message
             if (message.contains("ended", true)) {
                 pairing = message.contains("Trying the relay", true)
                 connected = false; sending = false; voicePending = false; voiceWaiting = false
