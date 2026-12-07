@@ -4,9 +4,10 @@ import app.parley.mobile.model.BuiltInPersonalities
 import app.parley.mobile.model.CuratedModels
 import app.parley.mobile.model.ThemeStyle
 import app.parley.mobile.ui.theme.paletteFor
-import org.junit.Assert.assertEquals
 import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,31 +34,61 @@ class ModelCatalogTest {
 
     @Test
     fun allThemeStylesResolvePalettesWithOneAccent() {
+        // Whatever the theme, the preview swatch and every accent-derived field
+        // must agree: one accent per palette, never a gradient.
         ThemeStyle.entries.forEach { style ->
             val palette = paletteFor(style)
             assertTrue(palette.prideGradient.all { it == palette.accentPrimary })
-            assertFalse(palette.style.label.isBlank())
+            assertTrue(palette.accentSecondary == palette.accentPrimary)
+            // SYSTEM resolves to one of the two Studio cuts, everything else
+            // keeps its own identity so the settings grid can label it.
+            if (style != ThemeStyle.SYSTEM) assertEquals(style, palette.style)
+            assertTrue(palette.style.label.isNotBlank())
         }
-        assertEquals(Color(0xFF3347D9), paletteFor(ThemeStyle.LIGHT).accentPrimary)
-        assertEquals(Color(0xFF8392FF), paletteFor(ThemeStyle.DARK).accentPrimary)
+    }
+
+    @Test
+    fun studioIsInkOnDarkAndDaylightIsTheSameDrawingOnPaper() {
+        val dark = paletteFor(ThemeStyle.STUDIO)
         val light = paletteFor(ThemeStyle.LIGHT)
-        val dark = paletteFor(ThemeStyle.DARK)
-        assertEquals(Color(0xFFF1F3F7), light.bgMid)
-        assertEquals(Color(0xFFFFFFFF), light.glassSurface)
-        assertEquals(Color(0xFFE7EBF2), light.codeBackground)
-        assertEquals(Color(0xFFD6DCE7), light.glassBorder)
-        assertEquals(Color(0xFF141A26), light.textPrimary)
-        assertEquals(Color(0xFF434E66), light.textSecondary)
-        assertEquals(Color(0xFF17794F), light.statusSuccess)
-        assertEquals(Color(0xFFB02A2A), light.statusError)
-        assertEquals(Color(0xFF0E121A), dark.bgMid)
-        assertEquals(Color(0xFF141924), dark.glassSurface)
-        assertEquals(Color(0xFF1B2131), dark.codeBackground)
-        assertEquals(Color(0xFF283044), dark.glassBorder)
-        assertEquals(Color(0xFFE8ECF5), dark.textPrimary)
-        assertEquals(Color(0xFFB0BAD0), dark.textSecondary)
-        assertEquals(Color(0xFF4CC38A), dark.statusSuccess)
-        assertEquals(Color(0xFFF0707A), dark.statusError)
+
+        assertTrue(dark.isDark)
+        assertFalse(light.isDark)
+
+        assertEquals(Color(0xFF111110), dark.bgMid)
+        assertEquals(Color(0xFF181816), dark.surface)
+        assertEquals(Color(0xFF2A2A26), dark.glassBorder)
+        assertEquals(Color(0xFFF2F1EC), dark.textPrimary)
+        assertEquals(Color(0xFFA8A69D), dark.textSecondary)
+        assertEquals(Color(0xFFE2603C), dark.accentPrimary)
+
+        assertEquals(Color(0xFFF7F6F3), light.bgMid)
+        assertEquals(Color(0xFFFFFFFF), light.surface)
+        assertEquals(Color(0xFFE2E0D8), light.glassBorder)
+        assertEquals(Color(0xFF16150F), light.textPrimary)
+        assertEquals(Color(0xFF55534B), light.textSecondary)
+        assertEquals(Color(0xFFB23A1A), light.accentPrimary)
+
+        // Both cuts share one reading order and one accent family; only the ink
+        // is inverted. The old blue must not survive anywhere.
+        assertNotEquals(dark.accentPrimary, light.accentPrimary)
+        assertNotEquals(Color(0xFF3347D9), dark.accentPrimary)
+        assertNotEquals(Color(0xFF3347D9), light.accentPrimary)
+    }
+
+    @Test
+    fun classicKeepsThePalettePeopleHadBeforeStudio() {
+        val classic = paletteFor(ThemeStyle.CLASSIC)
+        assertEquals(Color(0xFF3347D9), classic.accentPrimary)
+        assertEquals(Color(0xFFF1F3F7), classic.bgMid)
+        assertEquals(Color(0xFF141A26), classic.textPrimary)
+        assertEquals(Color(0xFF434E66), classic.textSecondary)
+        assertEquals(Color(0xFF17794F), classic.statusSuccess)
+        assertEquals(Color(0xFFB02A2A), classic.statusError)
+    }
+
+    @Test
+    fun systemFollowsTheDevice() {
         assertTrue(paletteFor(ThemeStyle.SYSTEM, systemDark = true).isDark)
         assertFalse(paletteFor(ThemeStyle.SYSTEM, systemDark = false).isDark)
     }

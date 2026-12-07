@@ -71,21 +71,32 @@ jobs:
           Write-Host "Bundled engine files:"
           Get-ChildItem -Path $targetEngineDir | Format-Table Name, Length
 
-      - name: Install frontend dependencies & verify TypeScript/Vite build
+      # One step per gate on purpose: the step name is what the run summary
+      # shows, so a failure says which check broke instead of "the build step".
+      - name: Install frontend dependencies
         shell: pwsh
         working-directory: desktop
-        run: |
-          $ErrorActionPreference = 'Stop'
-          npm ci
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run check:extension
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run check:brand
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run test:behavior
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run build
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: npm ci
+
+      - name: Verify bundled brand and theme resources
+        shell: pwsh
+        working-directory: desktop
+        run: npm run check:brand
+
+      - name: Verify bridge extension manifest
+        shell: pwsh
+        working-directory: desktop
+        run: npm run check:extension
+
+      - name: Run behavior tests
+        shell: pwsh
+        working-directory: desktop
+        run: npm run test:behavior
+
+      - name: Build frontend (TypeScript and Vite)
+        shell: pwsh
+        working-directory: desktop
+        run: npm run build
 
       - name: Verify extension manifest & bundled resources match
         shell: pwsh

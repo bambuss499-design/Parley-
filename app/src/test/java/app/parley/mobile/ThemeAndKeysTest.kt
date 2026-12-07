@@ -16,7 +16,12 @@ class ThemeAndKeysTest {
 
     @Test fun existingThemeIdsKeepWorking() {
         assertEquals(ThemeStyle.LIGHT, ThemeStyle.fromId("light"))
-        assertEquals(ThemeStyle.DARK, ThemeStyle.fromId("chatgpt_noir"))
-        assertEquals(ThemeStyle.SYSTEM, ThemeStyle.fromId("unknown"))
+        // Studio replaced Dark, so stored dark palettes resolve to it rather
+        // than failing. ThemeStyleTest covers the full legacy table.
+        assertEquals(ThemeStyle.STUDIO, ThemeStyle.fromId("chatgpt_noir"))
+        // Unknown or missing values fall back to the default, which is Studio,
+        // not System: guessing "follow the device" hides a broken setting.
+        assertEquals(ThemeStyle.STUDIO, ThemeStyle.fromId("unknown"))
+        assertEquals(ThemeStyle.SYSTEM, ThemeStyle.fromId("system"))
     }
 }
