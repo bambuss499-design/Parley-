@@ -110,7 +110,7 @@ export function App() {
   const [autoStatus, setAutoStatus] = useState('Not running');
   const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number; away: boolean; awayStarted: boolean; idleAllowed: boolean; idleCheckedAt: number; idleCheckPending: boolean }) | null>(null);
   const autoTickRef = useRef<() => void>(() => {});
-  const autoSavePending = useRef<string | null>(null);
+  const answerSavePending = useRef<string | null>(null);
   const remoteAutoRef = useRef<(request: { conversationId: string; action: string; prompt: string; limits: AutopilotLimits }) => string>(() => 'Desktop is still starting.');
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
@@ -285,7 +285,7 @@ export function App() {
         if (!cur || cur.mode === 'arena_agent' || cur.streamId !== ev.streamId) return;
         activeStreamRef.current = null;
         setStreamingMsgId(null);
-        if (cur.autoId) autoSavePending.current = cur.autoId;
+        answerSavePending.current = cur.msgId;
 
         if (cur.autoId && autoRef.current?.id === cur.autoId) {
           if (ev.error) autoRef.current.errors++;
@@ -310,15 +310,19 @@ export function App() {
           tokenCount: ev.tokenCount,
         };
         setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));
-        api.saveMessage(finished).catch(() => {
-          pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
-          if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
-        }).finally(() => {
-          if (cur.autoId && autoSavePending.current === cur.autoId) autoSavePending.current = null;
-        });
         const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
         const now = Date.now();
-        api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => {});
+        void (async () => {
+          try {
+            await api.saveMessage(finished);
+            await api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => pushToast('error', 'The answer was saved, but the chat preview could not be updated.'));
+          } catch {
+            pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
+            if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
+          } finally {
+            if (answerSavePending.current === cur.msgId) answerSavePending.current = null;
+          }
+        })();
         setConversations(cs => cs.map(c => c.id === cur.convId ? { ...c, lastPreview: preview, updatedAt: now } : c).sort((a, b) => b.updatedAt - a.updatedAt));
       })
       .then((u) => cleanups.push(u));
@@ -354,6 +358,7 @@ export function App() {
           pushToast('error', ev.error);
         }
 
+        answerSavePending.current = cur.msgId;
         const finalContent =
           ev.content || cur.rawContent || (ev.error ? `Arena Bridge notice: ${ev.error}` : '');
         const finalThinking = ev.thinking || cur.reasoningContent;
@@ -365,10 +370,15 @@ export function App() {
           workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
         };
         setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));
-        api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
         const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
         const now = Date.now();
-        api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => {});
+        void (async () => {
+          try {
+            await api.saveMessage(finished);
+            await api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => pushToast('error', 'The answer was saved, but the chat preview could not be updated.'));
+          } catch { pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'); }
+          finally { if (answerSavePending.current === cur.msgId) answerSavePending.current = null; }
+        })();
         setConversations(cs => cs.map(c => c.id === cur.convId ? { ...c, lastPreview: preview, updatedAt: now } : c).sort((a, b) => b.updatedAt - a.updatedAt));
       })
       .then((u) => cleanups.push(u));
@@ -500,7 +510,7 @@ export function App() {
   };
 
   const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
+    if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
     conversationLoad.current++;
     const pid = settings?.activePersonalityId ?? 'unrestricted';
     const now = Date.now();
@@ -531,7 +541,7 @@ export function App() {
   };
 
   const handleSelectConversation = async (id: string) => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
+    if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
     const request = ++conversationLoad.current;
     setActiveConvId(id);
     setActiveTab('chat');
@@ -561,7 +571,7 @@ export function App() {
   };
 
   const handleDeleteConversation = async (id: string) => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before deleting a chat.'); return; }
+    if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before deleting a chat.'); return; }
     conversationLoad.current++;
     try { await api.deleteConversation(id); }
     catch (error) { pushToast('error', String(error)); return; }
@@ -745,7 +755,7 @@ export function App() {
   };
 
   remoteHandler.current = async ({ conversationId, text }) => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
+    if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
     if (!settings || !activeConversation || activeConvId !== conversationId) return 'Open this chat on the computer before sending.';
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return 'Load a local model on the computer first.';
     remoteBusy.current = true;
@@ -778,7 +788,7 @@ export function App() {
 
   const startAutopilot = (prompt: string, limits: AutopilotLimits, away: boolean) => {
     const reject = (message: string) => { setAutoStatus(message); return message; };
-    if (autoRef.current || remoteBusy.current || autoSavePending.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response to be saved first.');
+    if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response to be saved first.');
     if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') return reject('Open a local or Arena API chat first.');
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return reject('Load a local model first.');
     const text = prompt.trim();
@@ -819,7 +829,7 @@ export function App() {
     run.observedAt = now;
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
-    if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current && autoSavePending.current !== run.id))) { stopAutopilot(reason); return; }
+    if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current && !answerSavePending.current))) { stopAutopilot(reason); return; }
     if (run.away && now - run.idleCheckedAt >= 10_000 && !run.idleCheckPending) {
       run.idleCheckPending = true;
       void api.getUserIdleSeconds().then(seconds => {
@@ -831,7 +841,7 @@ export function App() {
       }).catch(() => { if (autoRef.current?.id === run.id) stopAutopilot('Windows idle detection failed'); });
     }
     if (run.away && (!run.idleAllowed || run.idleCheckPending)) return;
-    if (reason || remoteBusy.current || autoSavePending.current === run.id || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
+    if (reason || remoteBusy.current || answerSavePending.current || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
     if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
     run.lastAt = now; run.turns++; remoteBusy.current = true;
@@ -854,6 +864,7 @@ export function App() {
 
   const handleSend = async (overrideText?: string) => {
     if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
+    if (answerSavePending.current) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
     if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
     const text = (overrideText ?? composerInput).trim();
     const imgs = overrideText === undefined ? [...composerImages] : [];
@@ -950,7 +961,7 @@ export function App() {
   };
 
   const handleRegenerate = async (assistantMsg: ChatMessage) => {
-    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || autoRef.current) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || answerSavePending.current || autoRef.current) return;
     const idx = messages.findIndex((m) => m.id === assistantMsg.id);
     if (idx <= 0) return;
     if (idx < messages.length - 1 && !window.confirm('Regenerating this answer removes all later messages in this chat. Continue?')) return;
@@ -966,7 +977,7 @@ export function App() {
   };
 
   const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
-    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || autoRef.current) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current || answerSavePending.current || autoRef.current) return;
     const idx = messages.findIndex((m) => m.id === userMsg.id);
     if (idx < 0) return;
     if (idx < messages.length - 1 && !window.confirm('Editing this message removes all later messages in this chat. Continue?')) return;
