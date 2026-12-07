@@ -191,9 +191,13 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
     }
     @Synchronized override fun disconnected(message: String) {
         val wasPaired = stage == Stage.PAIRED
+        val relayRetry = message.contains("Trying the relay", ignoreCase = true)
         handshakeEpoch++
         releaseHandle(); stage = Stage.IDLE
-        if (wasPaired) { transport.close(); code = "" }
+        if (wasPaired) {
+            code = ""
+            if (relayRetry) resuming = true else transport.close()
+        }
         status(message)
     }
     @Synchronized fun cancel() {
