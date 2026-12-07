@@ -873,11 +873,13 @@ export function App() {
     if (idx <= 0) return;
 
     const retained = messages.slice(0, idx);
-    setMessages(retained);
-    await api
-      .deleteMessagesFrom(activeConvId, assistantMsg.createdAt)
-      .catch(() => {});
-    await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
+    remoteBusy.current = true;
+    try {
+      await api.truncateFromMessage(activeConvId, assistantMsg.id, assistantMsg.createdAt);
+      setMessages(retained);
+      await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
+    } catch (error) { pushToast('error', `Could not regenerate: ${String(error)}`); }
+    finally { remoteBusy.current = false; }
   };
 
   const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
@@ -887,12 +889,13 @@ export function App() {
 
     const updatedUser: ChatMessage = { ...userMsg, content: newText };
     const retained = [...messages.slice(0, idx), updatedUser];
-    setMessages(retained);
-    await api
-      .deleteMessagesFrom(activeConvId, userMsg.createdAt)
-      .catch(() => {});
-    await api.saveMessage(updatedUser).catch(() => {});
-    await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
+    remoteBusy.current = true;
+    try {
+      await api.editUserAndTruncate(updatedUser, userMsg.content);
+      setMessages(retained);
+      await launchGeneration(activeConvId, retained, activeConversation?.kind ?? 'local');
+    } catch (error) { pushToast('error', `Could not edit message: ${String(error)}`); }
+    finally { remoteBusy.current = false; }
   };
 
   const handleSpeak = (id: string, rawText: string, rateOverride?: number, pitchOverride?: number) => {

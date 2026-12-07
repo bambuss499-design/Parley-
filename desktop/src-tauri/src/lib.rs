@@ -727,6 +727,15 @@ fn save_message(state: State<'_, AppState>, message: ChatMessage) -> Result<(), 
 }
 
 #[tauri::command]
+fn edit_user_and_truncate(state: State<'_, AppState>, message: ChatMessage, expected: String) -> Result<(), String> {
+    state.db.edit_user_and_truncate(&message, &expected)
+}
+#[tauri::command]
+fn truncate_from_message(state: State<'_, AppState>, conversation_id: String, id: String, created_at: i64) -> Result<(), String> {
+    state.db.truncate_from_message(&conversation_id, &id, created_at)
+}
+
+#[tauri::command]
 fn delete_messages_from(
     state: State<'_, AppState>,
     conversation_id: String,
@@ -872,6 +881,8 @@ pub fn run() {
             list_messages,
             save_message,
             delete_messages_from,
+            edit_user_and_truncate,
+            truncate_from_message,
             export_markdown_file,
             read_image_as_data_url,
             listen_speech_once,

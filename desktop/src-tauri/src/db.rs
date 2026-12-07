@@ -557,6 +557,28 @@ impl Database {
         Ok(())
     }
 
+    /// Atomically edit a user message and remove later messages. Reject stale or
+    /// ambiguous timestamps rather than silently deleting an unrelated turn.
+    pub fn edit_user_and_truncate(&self, message: &ChatMessage, expected: &str) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let matches: i64 = tx.query_row("SELECT count(*) FROM messages WHERE id=?1 AND conversation_id=?2 AND created_at=?3 AND role='user' AND content=?4", params![message.id, message.conversation_id, message.created_at, expected], |r| r.get(0)).map_err(|e| e.to_string())?;
+        let tied: i64 = tx.query_row("SELECT count(*) FROM messages WHERE conversation_id=?1 AND created_at=?2 AND id<>?3", params![message.conversation_id, message.created_at, message.id], |r| r.get(0)).map_err(|e| e.to_string())?;
+        if matches != 1 || tied != 0 { return Err("The chat changed or contains ambiguous timestamps. Reload it before editing.".into()); }
+        tx.execute("UPDATE messages SET content=?1 WHERE id=?2", params![message.content, message.id]).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM messages WHERE conversation_id=?1 AND created_at>?2", params![message.conversation_id, message.created_at]).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+    pub fn truncate_from_message(&self, conversation_id: &str, id: &str, created_at: i64) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let matches: i64 = tx.query_row("SELECT count(*) FROM messages WHERE id=?1 AND conversation_id=?2 AND created_at=?3 AND role='assistant'", params![id, conversation_id, created_at], |r| r.get(0)).map_err(|e| e.to_string())?;
+        let tied: i64 = tx.query_row("SELECT count(*) FROM messages WHERE conversation_id=?1 AND created_at=?2 AND id<>?3", params![conversation_id, created_at, id], |r| r.get(0)).map_err(|e| e.to_string())?;
+        if matches != 1 || tied != 0 { return Err("The chat changed or contains ambiguous timestamps. Reload it before regenerating.".into()); }
+        tx.execute("DELETE FROM messages WHERE conversation_id=?1 AND created_at>=?2", params![conversation_id, created_at]).map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     pub fn delete_messages_from(&self, conversation_id: &str, created_at_inclusive: i64) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(

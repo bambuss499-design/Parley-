@@ -100,6 +100,8 @@ export const api = {
     invoke<ChatMessage[]>('list_messages', { conversationId }),
   saveMessage: (message: ChatMessage) =>
     invoke<void>('save_message', { message }),
+  editUserAndTruncate: (message: ChatMessage, expected: string) => invoke<void>('edit_user_and_truncate', { message, expected }),
+  truncateFromMessage: (conversationId: string, id: string, createdAt: number) => invoke<void>('truncate_from_message', { conversationId, id, createdAt }),
   deleteMessagesFrom: (conversationId: string, createdAtInclusive: number) =>
     invoke<void>('delete_messages_from', {
       conversationId,
