@@ -28,3 +28,16 @@ test('defaults, per-chat override, deliberate blank override, and bounds', () =>
   localStorage.removeItem(behavior.behaviorOverrideKey('a'));
   assert.equal(behavior.effectiveBehavior('a'), 'default instructions');
 });
+
+test('Arena API does not silently apply the local Parley persona', () => {
+  data.clear();
+  const localPersona = 'You are Parley, running locally on this PC.';
+  const prompt = behavior.composeApiSystemPrompt(localPersona, 'a', false);
+  assert.ok(!prompt.includes(localPersona));
+  assert.ok(prompt.includes('not your model or provider'));
+  assert.ok(prompt.includes('rather than guessing'));
+  localStorage.setItem(behavior.BEHAVIOR_GLOBAL, 'Be brief.');
+  assert.ok(behavior.composeApiSystemPrompt(localPersona, 'a', false).includes('Be brief.'));
+  assert.ok(behavior.composeApiSystemPrompt(localPersona, 'a', true).includes(localPersona));
+  assert.ok(behavior.composeSystemPrompt(localPersona, 'a').includes(localPersona));
+});

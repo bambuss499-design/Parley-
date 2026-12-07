@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
-import { BEHAVIOR_GLOBAL, behaviorOverrideKey } from '../behavior';
+import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSystemPrompt } from '../behavior';
 import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
 import {
@@ -102,6 +102,7 @@ export function SettingsView({
   const [autoAway, setAutoAway] = useState(false);
   const [autoPrompt, setAutoPrompt] = useState('Continue the previous task. If it is complete, say what remains or state that it is complete.');
   const [autoLimits, setAutoLimits] = useState<AutopilotLimits>({ ...DEFAULT_AUTOPILOT_LIMITS });
+  const [apiPersonality, setApiPersonality] = useState(() => localStorage.getItem(API_PERSONALITY_KEY) === 'true');
   const [behavior, setBehavior] = useState(() => localStorage.getItem(BEHAVIOR_GLOBAL) ?? '');
   const [override, setOverride] = useState<string | null>(null);
   useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
@@ -197,14 +198,16 @@ export function SettingsView({
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Behavior instructions</h2>
-        <p className="text-sm" style={{color:'var(--fg-2)'}}>These instructions are not shown as chat messages. Local and Arena API chats send them with the personality prompt to the chosen model; a model can repeat them. Do not put secrets here. The experimental browser bridge does not support hidden instructions.</p>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>These instructions are sent to local and Arena API models and can be repeated. Do not put secrets here. Arena API chats do not use the local personality prompt unless you explicitly enable it below. The browser bridge does not support hidden instructions.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={apiPersonality} onChange={event => { setApiPersonality(event.target.checked); localStorage.setItem(API_PERSONALITY_KEY, String(event.target.checked)); }} /> Use the selected personality prompt in Arena API chats</label>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>Off by default: local personas may tell the model to use a different identity. Existing chat history and your custom instructions may also influence its answers.</p>
         <label htmlFor="behavior-global" className="block text-sm">Default for local and API chats</label>
         <textarea id="behavior-global" maxLength={8000} value={behavior} onChange={event => { setBehavior(event.target.value); localStorage.setItem(BEHAVIOR_GLOBAL, event.target.value); }} rows={4} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />
         {conversation && <>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={override !== null} onChange={event => { const value = event.target.checked ? behavior : null; setOverride(value); if (value === null) localStorage.removeItem(behaviorOverrideKey(conversation.id)); else localStorage.setItem(behaviorOverrideKey(conversation.id), value); }} /> Override for {conversation.title}</label>
           {override !== null && <textarea aria-label="Current chat behavior instructions" maxLength={8000} value={override} onChange={event => { setOverride(event.target.value); localStorage.setItem(behaviorOverrideKey(conversation.id), event.target.value); }} rows={4} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />}
         </>}
-        <details><summary>Preview for the current chat</summary><p className="text-xs" style={{color:'var(--fg-3)'}}>Additional tool instructions may be added by Parley when enabled.</p><pre className="whitespace-pre-wrap text-sm mt-2">{[personalityPrompt.trim(), (override ?? behavior).trim()].filter(Boolean).join('\n\n') || 'No additional instructions.'}</pre></details>
+        <details><summary>Preview for the current chat</summary><p className="text-xs" style={{color:'var(--fg-3)'}}>Additional tool instructions may be added by Parley when enabled.</p><pre className="whitespace-pre-wrap text-sm mt-2">{conversation?.kind === 'arena_api' ? composeApiSystemPrompt(personalityPrompt, conversation.id, apiPersonality) : [personalityPrompt.trim(), (override ?? behavior).trim()].filter(Boolean).join('\n\n') || 'No additional instructions.'}</pre></details>
       </section>
       </div><div hidden={category !== 'workspace'} className="space-y-6">
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
