@@ -101,6 +101,14 @@ export function decideRoute(
   return { tier: 'standard', target, reason: 'Ordinary task: routed to Standard. A 1–5 difficulty check can refine this.', needsClassifier: text.length > 160 && text.length <= 1200 && !code };
 }
 
+/** Map a 1–5 difficulty score onto a configured tier. */
+export function routedFromScore(config: RoutingConfig, score: number): RouteDecision | null {
+  if (!Number.isFinite(score) || score < 1 || score > 5 || !routingReady(config)) return null;
+  const tier: RouteTier = score <= 2 ? 'cheap' : score >= 4 ? 'strong' : 'standard';
+  const labels: Record<RouteTier, string> = { cheap: 'Cheap', standard: 'Standard', strong: 'Strong' };
+  return { tier, target: config.tiers[tier], reason: `Difficulty scored ${Math.round(score)}/5 by the Cheap model: routed to ${labels[tier]}.`, needsClassifier: false };
+}
+
 /** Exact payload allowed for the optional classifier. Never add history here. */
 export function classifierPrompt(message: string): string {
   return `Score the difficulty of this single request from 1 (trivial) to 5 (expert). Reply with only one digit.\n\n${message.slice(0, 2000)}`;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 const load = (file) => ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { decideRoute, capabilityFor, classifierPrompt, EMPTY_ROUTING } = await import(`data:text/javascript;base64,${Buffer.from(load('../src/smartRouting.ts')).toString('base64')}`);
+const { decideRoute, routedFromScore, capabilityFor, classifierPrompt, EMPTY_ROUTING } = await import(`data:text/javascript;base64,${Buffer.from(load('../src/smartRouting.ts')).toString('base64')}`);
 
 const config = {
   enabled: true,
@@ -68,4 +68,24 @@ test('classifier payload contains only the new message', () => {
 test('unknown models are marked unknown instead of assumed capable', () => {
   assert.equal(capabilityFor('totally-new-model-xyz').known, true);
   assert.equal(capabilityFor('totally-new-model-xyz').vision, false);
+});
+
+
+test('a difficulty score maps to the configured tier and keeps the target', () => {
+  const config = {
+    enabled: true,
+    tiers: {
+      cheap: { provider: 'groq', model: 'small' },
+      standard: { provider: 'openai', model: 'medium' },
+      strong: { provider: 'anthropic', model: 'large' },
+    },
+  };
+  assert.equal(routedFromScore(config, 1).target.model, 'small');
+  assert.equal(routedFromScore(config, 2).target.model, 'small');
+  assert.equal(routedFromScore(config, 3).target.model, 'medium');
+  assert.equal(routedFromScore(config, 4).target.model, 'large');
+  assert.equal(routedFromScore(config, 5).target.model, 'large');
+  assert.equal(routedFromScore(config, 0), null);
+  assert.equal(routedFromScore(config, 6), null);
+  assert.equal(routedFromScore(config, Number.NaN), null);
 });

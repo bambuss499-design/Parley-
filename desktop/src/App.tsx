@@ -5,7 +5,7 @@ import { getDefaultChatKind } from './chatDefaults';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
 import { historyForPrompt } from './chatHistory';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
-import { clearRoute, decideRoute, loadRouting, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
+import { classifierPrompt, clearRoute, decideRoute, loadRouting, routedFromScore, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
 import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -752,7 +752,7 @@ export function App() {
     const lastUser = [...historyMsgs].reverse().find(message => message.role === 'user');
     const routing = convKind === 'arena_api' ? loadRouting() : null;
     const chatManual = manualRoutes.current.has(convId) || manualRoutes.current.has(activeConvId ?? 'draft');
-    const route = routing
+    let route = routing
       ? decideRoute(
           routing,
           {
@@ -765,6 +765,17 @@ export function App() {
           { manualOverride: chatManual, sticky: savedRouteForChat(convId) },
         )
       : null;
+    if (route?.needsClassifier) {
+      const cheap = routing?.tiers.cheap;
+      try {
+        const score = cheap ? await api.cloudClassify(cheap.provider, cheap.model, classifierPrompt(lastUser?.content ?? '')) : null;
+        route = score === null ? route : routedFromScore(routing!, score) ?? route;
+      } catch {
+        // Routing must never block a send: a failed difficulty check stays on
+        // Standard, and the reason says so instead of claiming a score.
+        route = { ...route, needsClassifier: false, reason: 'Ordinary task: routed to Standard (difficulty check unavailable).' };
+      }
+    }
     const requestProvider = route?.target.provider ?? cloudProvider;
     if (route) saveRoute(convId, route.target);
     const requestedModel = route ? route.target.model : convKind === 'arena_api' ? localStorage.getItem(modelKey(cloudProvider)) || savedModel(cloudProvider) : null;

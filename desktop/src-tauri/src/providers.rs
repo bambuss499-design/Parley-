@@ -293,6 +293,43 @@ pub async fn cloud_test_chat(provider_id: String, model: String) -> Result<Strin
     else { Ok(format!("{} replied. Open a cloud chat to start talking.", provider.label)) }
 }
 
+/// Optional smart-routing classifier. Sends exactly one short user message to
+/// the cheap model and reads one digit. No history, files, personality or key
+/// material is added to the prompt, and the response is not stored.
+#[tauri::command]
+pub async fn cloud_classify(provider_id: String, model: String, prompt: String) -> Result<u8, String> {
+    let provider = provider(&provider_id)?;
+    let model = model.trim();
+    if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) { return Err("Choose a model first.".into()); }
+    if prompt.trim().is_empty() || prompt.chars().count() > 2200 { return Err("The difficulty check needs a short message.".into()); }
+    let key = read_key(provider.id)?;
+    let system = "You score the difficulty of one request. Reply with a single digit from 1 to 5 and nothing else.";
+    let messages = vec![json!({"role":"user", "content": prompt})];
+    let (url, body) = match provider.protocol {
+        Protocol::OpenAi => (format!("{}/chat/completions", provider.base), json!({"model": model, "messages": messages, "max_tokens": 8, "temperature": 0})),
+        Protocol::Anthropic => { let mut body = encode_anthropic(system, &messages, model, 8); body["stream"] = json!(false); body["temperature"] = json!(0); (format!("{}/messages", provider.base), body) }
+        Protocol::Gemini => {
+            let mut body = encode_gemini(system, &messages); body["generationConfig"] = json!({"maxOutputTokens": 8, "temperature": 0}); (format!("{}/models/{}:generateContent", provider.base, model), body)
+        }
+    };
+    let mut builder = client(8)?.post(url).json(&body);
+    builder = match provider.protocol {
+        Protocol::OpenAi => builder.bearer_auth(key.as_str()),
+        Protocol::Anthropic => builder.header("x-api-key", key.as_str()).header("anthropic-version", ANTHROPIC_VERSION),
+        Protocol::Gemini => builder.header("x-goog-api-key", key.as_str()),
+    };
+    let response = builder.send().await.map_err(|_| format!("Could not reach {}.", provider.label))?;
+    if !response.status().is_success() { return Err(describe_error(provider, response).await); }
+    let value: Value = response.json().await.map_err(|_| format!("{} returned an unreadable difficulty score.", provider.label))?;
+    let text = match provider.protocol {
+        Protocol::OpenAi => value["choices"][0]["message"]["content"].as_str().unwrap_or("").to_owned(),
+        Protocol::Anthropic => value["content"].as_array().map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect::<String>()).unwrap_or_default(),
+        Protocol::Gemini => value["candidates"][0]["content"]["parts"].as_array().map(|parts| parts.iter().filter_map(|part| part["text"].as_str()).collect::<String>()).unwrap_or_default(),
+    };
+    text.chars().find_map(|ch| ch.to_digit(10)).filter(|score| (1..=5).contains(score)).map(|score| score as u8)
+        .ok_or_else(|| format!("{} did not return a difficulty score.", provider.label))
+}
+
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 fn data_url(image: &str) -> Option<(String, String)> {

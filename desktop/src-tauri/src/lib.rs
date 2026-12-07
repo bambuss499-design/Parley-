@@ -960,6 +960,7 @@ pub fn run() {
             approve_staged_write,
             deny_staged_write,
             providers::cloud_provider_balance,
+            providers::cloud_classify,
             calls::calls_pairing_status,
             ci::ci_plan,
             ci::ci_run,
