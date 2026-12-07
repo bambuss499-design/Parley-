@@ -44,6 +44,8 @@ export function WorkspacePanel({
   const [entries, setEntries] = useState<WorkspaceEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [recovery, setRecovery] = useState<{ workspace: string; backups: { id: string; path: string; createdAtMs: number }[] } | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const [searchOutput, setSearchOutput] = useState<string | null>(null);
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -123,6 +125,29 @@ export function WorkspacePanel({
     } catch (e) {
       onToast('error', String(e));
     }
+  };
+
+  const showDeletedBackups = async () => {
+    if (!settings.workspaceDir || recovering) return;
+    const workspace = settings.workspaceDir;
+    setRecovering(true);
+    try {
+      const backups = await api.wsListDeletedBackups();
+      if (currentSelection.current.workspace === workspace) setRecovery({ workspace, backups });
+    } catch (error) { onToast('error', String(error)); }
+    finally { setRecovering(false); }
+  };
+  const restoreDeletedBackup = async (id: string, path: string) => {
+    if (!recovery || recovery.workspace !== settings.workspaceDir || isReadOnly || recovering || !canLeaveEditor()) return;
+    if (!window.confirm(`Restore backup to ${path}? Only an absent file can be restored. Snapshots may be from failed actions; verify the contents afterward.`)) return;
+    setRecovering(true);
+    try {
+      await api.wsRestoreDeletedBackup(recovery.workspace, id);
+      onToast('success', `Restored ${path}. Verify the file contents.`);
+      setRecovery(null);
+      await refreshDir();
+    } catch (error) { onToast('error', String(error)); }
+    finally { setRecovering(false); }
   };
 
   const handlePickFolder = async () => {
@@ -432,6 +457,10 @@ export function WorkspacePanel({
             Open snapshots
           </button>
 
+          <button onClick={() => void showDeletedBackups()} disabled={recovering} className="px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer" style={{ borderColor: 'var(--glass-border)' }}>
+            Recover deleted file
+          </button>
+
           <button
             onClick={handleRevokeFolder}
             className="px-2.5 py-1 rounded-lg text-[11px] border border-rose-500/35 text-rose-300 hover:bg-rose-500/15 cursor-pointer ml-auto"
@@ -439,6 +468,21 @@ export function WorkspacePanel({
             Revoke
           </button>
         </div>
+
+        {recovery && recovery.workspace === settings.workspaceDir && (
+          <div className="space-y-2 text-xs" role="region" aria-label="Deleted file backups">
+            <p>Backup candidates may include failed actions. Only an absent file can be restored; this is not general undo. Snapshots are unencrypted.</p>
+            {recovery.backups.length === 0 && <p>No deleted-file backups found for this folder.</p>}
+            <div className="max-h-36 overflow-y-auto space-y-1">
+              {recovery.backups.map(backup => <div key={backup.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 break-all">{backup.path} · {backup.createdAtMs ? new Date(backup.createdAtMs).toLocaleString() : 'Unknown time'}</span>
+                <button disabled={isReadOnly || recovering} onClick={() => void restoreDeletedBackup(backup.id, backup.path)} className="px-2 py-1 border rounded">Restore</button>
+              </div>)}
+            </div>
+            {isReadOnly && <p>Switch to Full Access to restore.</p>}
+            <button onClick={() => setRecovery(null)} className="underline">Close recovery</button>
+          </div>
+        )}
 
         {/* Search + Actions */}
         <div className="flex items-center gap-1.5">

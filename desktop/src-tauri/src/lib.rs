@@ -584,6 +584,22 @@ fn ws_delete_entry(app: AppHandle, state: State<'_, AppState>, rel_path: String)
 }
 
 #[tauri::command]
+fn ws_list_deleted_backups(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<command_snapshots::DeletedFileBackup>, String> {
+    let (root, _) = require_workspace_root(&state)?;
+    command_snapshots::list_deleted_backups(&root, &workspace_snapshot_dir(&app)?)
+}
+
+#[tauri::command]
+fn ws_restore_deleted_backup(app: AppHandle, state: State<'_, AppState>, workspace_dir: String, id: String) -> Result<String, String> {
+    let (root, ro) = require_workspace_root(&state)?;
+    if ro { return Err("Workspace is in Read-Only mode.".into()); }
+    if validate_chosen_root(Path::new(&workspace_dir))? != root { return Err("The workspace changed. Refresh the backup list.".into()); }
+    let path = command_snapshots::restore_deleted_backup(&root, &workspace_snapshot_dir(&app)?, &id)?;
+    let _ = app.emit("workspace-changed", true);
+    Ok(path)
+}
+
+#[tauri::command]
 fn ws_open_snapshots(app: AppHandle) -> Result<(), String> {
     let path = workspace_snapshot_dir(&app)?;
     let metadata = std::fs::symlink_metadata(&path).map_err(|_| "No saved snapshots were found yet.")?;
@@ -904,6 +920,8 @@ pub fn run() {
             ws_delete_entry,
             ws_open_in_explorer,
             ws_open_snapshots,
+            ws_list_deleted_backups,
+            ws_restore_deleted_backup,
             get_bridge_status,
             send_arena_bridge_prompt,
             cancel_arena_bridge_prompt,

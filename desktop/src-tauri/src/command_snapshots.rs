@@ -190,9 +190,129 @@ pub fn before_mutation(root: &Path, snapshot_base: &Path, tool: &str, args: &Val
     Ok(())
 }
 
+/// A recovery candidate is a backup, not proof that the recorded action
+/// succeeded. Old prepared snapshots are intentionally never treated as undo.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedFileBackup { pub id: String, pub path: String, pub created_at_ms: u64 }
+
+fn deleted_backup(root: &Path, base: &Path, id: &str) -> Result<(String, std::path::PathBuf, u64), String> {
+    let parsed = uuid::Uuid::parse_str(id).map_err(|_| "Invalid snapshot identifier.")?;
+    if parsed.to_string() != id { return Err("Invalid snapshot identifier.".into()); }
+    let meta = fs::symlink_metadata(base).map_err(|_| "Snapshot storage is unavailable.")?;
+    if is_link_or_reparse(&meta) || !meta.is_dir() { return Err("Snapshot storage is not a normal directory.".into()); }
+    let base = fs::canonicalize(base).map_err(|_| "Cannot resolve snapshot storage.")?;
+    if base.starts_with(root) { return Err("Snapshot storage must be outside the workspace.".into()); }
+    let dir = base.join(id);
+    let meta = fs::symlink_metadata(&dir).map_err(|_| "Snapshot not found.")?;
+    if is_link_or_reparse(&meta) || !meta.is_dir() { return Err("Invalid snapshot directory.".into()); }
+    let manifest_path = dir.join("manifest.json");
+    let meta = fs::symlink_metadata(&manifest_path).map_err(|_| "Snapshot metadata is missing.")?;
+    if is_link_or_reparse(&meta) || !meta.is_file() || meta.len() > 64 * 1024 { return Err("Invalid snapshot metadata.".into()); }
+    use std::io::Read;
+    let mut manifest_bytes = Vec::new();
+    fs::File::open(&manifest_path).map_err(|_| "Cannot read snapshot metadata.")?.take(64 * 1024 + 1).read_to_end(&mut manifest_bytes).map_err(|_| "Cannot read snapshot metadata.")?;
+    if manifest_bytes.len() > 64 * 1024 { return Err("Invalid snapshot metadata.".into()); }
+    let manifest: Value = serde_json::from_slice(&manifest_bytes).map_err(|_| "Invalid snapshot metadata.")?;
+    if manifest["schema_version"] != 1 || manifest["tool"] != "delete_entry" || manifest["previous_kind"] != "file" || manifest["workspace_root"].as_str() != Some(root.to_string_lossy().as_ref()) {
+        return Err("This is not a deleted-file backup for the current workspace.".into());
+    }
+    let path = manifest["path"].as_str().ok_or("Missing snapshot path.")?.to_owned();
+    let (_, clean) = resolve_in_workspace(root, &path, false)?;
+    reject_link_components(root, &clean)?;
+    let original = dir.join("original");
+    let meta = fs::symlink_metadata(&original).map_err(|_| "Backup content is missing.")?;
+    if is_link_or_reparse(&meta) || !meta.is_file() || meta.len() > MAX_SNAPSHOT_BYTES { return Err("Invalid backup content.".into()); }
+    ensure_single_link(&original)?;
+    Ok((clean, original, manifest["created_at_ms"].as_u64().unwrap_or(0)))
+}
+
+pub fn list_deleted_backups(root: &Path, base: &Path) -> Result<Vec<DeletedFileBackup>, String> {
+    let root = validate_chosen_root(root)?;
+    let meta = match fs::symlink_metadata(base) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err("Cannot inspect snapshot storage.".into()),
+    };
+    if is_link_or_reparse(&meta) || !meta.is_dir() { return Err("Snapshot storage is not a normal directory.".into()); }
+    let mut result = Vec::new();
+    for entry in fs::read_dir(base).map_err(|_| "Cannot read snapshot storage.")?.take(MAX_SNAPSHOT_ENTRIES) {
+        let entry = entry.map_err(|_| "Cannot read snapshot storage.")?;
+        let id = entry.file_name().to_string_lossy().to_string();
+        if let Ok((path, _, created_at_ms)) = deleted_backup(&root, base, &id) {
+            result.push(DeletedFileBackup { id, path, created_at_ms });
+        }
+    }
+    result.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms).then_with(|| a.id.cmp(&b.id)));
+    Ok(result)
+}
+
+/// Explicitly restore only into an absent path. Never overwrite an existing
+/// file, even if its contents appear to match. This is not general undo.
+pub fn restore_deleted_backup(root: &Path, base: &Path, id: &str) -> Result<String, String> {
+    use std::io::{Read, Write};
+    let root = validate_chosen_root(root)?;
+    let (path, original, _) = deleted_backup(&root, base, id)?;
+    let mut bytes = Vec::new();
+    fs::File::open(original).map_err(|_| "Cannot open backup.")?.take(MAX_SNAPSHOT_BYTES + 1).read_to_end(&mut bytes).map_err(|_| "Cannot read backup.")?;
+    if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err("Backup is too large to restore.".into()); }
+    let (target, clean) = resolve_in_workspace(&root, &path, false)?;
+    reject_link_components(&root, &clean)?;
+    let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&target)
+        .map_err(|_| "Could not create the file; it may already exist or its folder may be missing. Nothing was overwritten.")?;
+    out.write_all(&bytes).and_then(|_| out.sync_all()).map_err(|_| "Restore was incomplete. Inspect the newly created file; the backup is unchanged.")?;
+    Ok(clean)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn deleted_backup_restores_only_into_an_absent_file_in_original_workspace() {
+        let base = std::env::temp_dir().join(format!("parley-recovery-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        let other = base.join("other");
+        let snapshots = base.join("snapshots");
+        fs::create_dir_all(&root).unwrap(); fs::create_dir_all(&other).unwrap();
+        fs::write(root.join("note.txt"), b"original").unwrap();
+        before_mutation(&root, &snapshots, "delete_entry", &json!({"path":"note.txt"})).unwrap();
+        let records = list_deleted_backups(&root, &snapshots).unwrap();
+        assert_eq!(records.len(), 1);
+        let id = &records[0].id;
+        assert!(restore_deleted_backup(&root, &snapshots, id).is_err());
+        assert_eq!(fs::read(root.join("note.txt")).unwrap(), b"original");
+        fs::remove_file(root.join("note.txt")).unwrap();
+        assert!(restore_deleted_backup(&other, &snapshots, id).is_err());
+        assert!(restore_deleted_backup(&root, &snapshots, "../outside").is_err());
+        assert_eq!(restore_deleted_backup(&root, &snapshots, id).unwrap(), "note.txt");
+        assert_eq!(fs::read(root.join("note.txt")).unwrap(), b"original");
+        fs::write(root.join("note.txt"), b"newer").unwrap();
+        assert!(restore_deleted_backup(&root, &snapshots, id).is_err());
+        assert_eq!(fs::read(root.join("note.txt")).unwrap(), b"newer");
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recovery_refuses_redirected_target_and_backup() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(format!("parley-recovery-links-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace"); let snapshots = base.join("snapshots");
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("sub/file"), "original").unwrap();
+        before_mutation(&root, &snapshots, "delete_entry", &json!({"path":"sub/file"})).unwrap();
+        let record = list_deleted_backups(&root, &snapshots).unwrap().remove(0);
+        fs::remove_file(root.join("sub/file")).unwrap(); fs::remove_dir(root.join("sub")).unwrap();
+        fs::create_dir(base.join("outside")).unwrap(); symlink(base.join("outside"), root.join("sub")).unwrap();
+        assert!(restore_deleted_backup(&root, &snapshots, &record.id).is_err());
+        assert!(!base.join("outside/file").exists());
+        fs::remove_file(root.join("sub")).unwrap(); fs::create_dir(root.join("sub")).unwrap();
+        let original = snapshots.join(&record.id).join("original");
+        fs::remove_file(&original).unwrap(); symlink(base.join("outside"), original).unwrap();
+        assert!(restore_deleted_backup(&root, &snapshots, &record.id).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn hard_linked_files_cannot_be_overwritten() {
         let base = std::env::temp_dir().join(format!("parley-hardlink-{}", uuid::Uuid::new_v4()));

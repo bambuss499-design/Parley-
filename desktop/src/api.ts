@@ -143,6 +143,8 @@ export const api = {
     invoke<string>('ws_delete_entry', { relPath }),
   wsOpenInExplorer: () => invoke<void>('ws_open_in_explorer'),
   wsOpenSnapshots: () => invoke<void>('ws_open_snapshots'),
+  wsListDeletedBackups: () => invoke<{ id: string; path: string; createdAtMs: number }[]>('ws_list_deleted_backups'),
+  wsRestoreDeletedBackup: (workspaceDir: string, id: string) => invoke<string>('ws_restore_deleted_backup', { workspaceDir, id }),
 
   // Experimental Arena.ai Agent Mode Bridge
   getBridgeStatus: () => invoke<BridgeStatus>('get_bridge_status'),
