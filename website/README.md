@@ -26,4 +26,4 @@ other GitHub setting. A custom domain, if wanted, is configured separately under
 Settings → Pages.
 
 Download links point to:
-<https://github.com/bambuss499-design/Parley-/releases>
+<https://github.com/bambuss499-design/Parley-/releases/latest>
