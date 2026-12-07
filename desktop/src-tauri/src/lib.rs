@@ -331,7 +331,11 @@ fn get_user_idle_seconds() -> Result<u64, String> {
         let mut info = LastInputInfo { size: std::mem::size_of::<LastInputInfo>() as u32, tick: 0 };
         if unsafe { GetLastInputInfo(&mut info) } == 0 { return Err("Windows idle detection is unavailable.".into()); }
         let now = unsafe { GetTickCount() };
-        Ok(u64::from(now.wrapping_sub(info.tick)) / 1000)
+        let elapsed = u64::from(now.wrapping_sub(info.tick)) / 1000;
+        // Windows may report non-monotonic injected timestamps. Fail closed
+        // rather than treating an implausible wrap as proof of absence.
+        if elapsed > 24 * 60 * 60 { return Err("Windows reported an invalid idle duration.".into()); }
+        Ok(elapsed)
     }
     #[cfg(not(target_os = "windows"))]
     { Err("Away detection is currently supported only on Windows.".into()) }
