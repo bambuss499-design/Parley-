@@ -322,11 +322,11 @@ fn get_command_reference() -> &'static str {
 #[tauri::command]
 async fn send_arena_api_stream(
     app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
-    system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32,
+    system_prompt: String, history: Vec<PromptTurn>, max_tokens: u32, force_read_only: Option<bool>,
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
     let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, settings.workspace_mode != "full", settings.command_protocol_enabled).await
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, force_read_only.unwrap_or(false) || settings.workspace_mode != "full", settings.command_protocol_enabled).await
 }
 
 #[tauri::command]
@@ -342,6 +342,7 @@ async fn send_chat_stream(
     top_k: i32,
     repeat_penalty: f32,
     max_tokens: u32,
+    force_read_only: Option<bool>,
 ) -> Result<(), String> {
     let settings = state
         .db
@@ -351,7 +352,7 @@ async fn send_chat_stream(
         .as_deref()
         .map(Path::new)
         .and_then(|p| validate_chosen_root(p).ok());
-    let workspace_read_only = settings.workspace_mode != "full";
+    let workspace_read_only = force_read_only.unwrap_or(false) || settings.workspace_mode != "full";
 
     state
         .engine
