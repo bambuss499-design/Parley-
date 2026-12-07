@@ -319,6 +319,21 @@ fn get_command_reference() -> &'static str {
     crate::engine::COMMAND_PROMPT
 }
 
+fn request_is_read_only(mode: &str, force: Option<bool>) -> bool {
+    force.unwrap_or(false) || mode != "full"
+}
+
+#[cfg(test)]
+mod request_permission_tests {
+    #[test]
+    fn forced_read_only_never_relaxes_workspace_permissions() {
+        assert!(super::request_is_read_only("full", Some(true)));
+        assert!(super::request_is_read_only("read_only", Some(false)));
+        assert!(super::request_is_read_only("unexpected", None));
+        assert!(!super::request_is_read_only("full", None));
+    }
+}
+
 #[tauri::command]
 async fn send_arena_api_stream(
     app: AppHandle, state: State<'_, AppState>, stream_id: String, model: String,
@@ -326,7 +341,7 @@ async fn send_arena_api_stream(
 ) -> Result<(), String> {
     let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
     let workspace_root = settings.workspace_dir.as_deref().map(Path::new).and_then(|path| validate_chosen_root(path).ok());
-    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, force_read_only.unwrap_or(false) || settings.workspace_mode != "full", settings.command_protocol_enabled).await
+    state.engine.start_arena_api_stream(app, stream_id, model, system_prompt, history, max_tokens, workspace_root, request_is_read_only(&settings.workspace_mode, force_read_only), settings.command_protocol_enabled).await
 }
 
 #[tauri::command]
@@ -352,7 +367,7 @@ async fn send_chat_stream(
         .as_deref()
         .map(Path::new)
         .and_then(|p| validate_chosen_root(p).ok());
-    let workspace_read_only = force_read_only.unwrap_or(false) || settings.workspace_mode != "full";
+    let workspace_read_only = request_is_read_only(&settings.workspace_mode, force_read_only);
 
     state
         .engine
