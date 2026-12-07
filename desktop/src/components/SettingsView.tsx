@@ -27,7 +27,7 @@ import {
 interface SettingsViewProps {
   autoRunning: boolean;
   autoStatus: string;
-  onStartAutopilot: (prompt: string, limits: AutopilotLimits) => void;
+  onStartAutopilot: (prompt: string, limits: AutopilotLimits, away: boolean) => void;
   onStopAutopilot: () => void;
   conversation: Conversation | null;
   personalityPrompt: string;
@@ -84,6 +84,7 @@ export function SettingsView({
   onReloadActiveModel,
   onTestVoice,
 }: SettingsViewProps) {
+  const [autoAway, setAutoAway] = useState(false);
   const [autoPrompt, setAutoPrompt] = useState('Continue the previous task. If it is complete, say what remains or state that it is complete.');
   const [autoLimits, setAutoLimits] = useState<AutopilotLimits>({ ...DEFAULT_AUTOPILOT_LIMITS });
   const [behavior, setBehavior] = useState(() => localStorage.getItem(BEHAVIOR_GLOBAL) ?? '');
@@ -136,7 +137,9 @@ export function SettingsView({
         <div className="flex flex-wrap gap-3">
           {([['maxTurns', 'Turns', 40], ['maxMinutes', 'Minutes', 120], ['maxErrors', 'Errors', 3]] as const).map(([key, label, max]) => <label key={key} className="text-sm">{label}<input type="number" min={1} max={max} disabled={autoRunning} value={autoLimits[key]} onChange={event => setAutoLimits(prev => ({ ...prev, [key]: Number(event.target.value) }))} className="ml-2 w-20 rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} /></label>)}
         </div>
-        {autoRunning ? <button onClick={onStopAutopilot} className="rounded-lg border px-3 py-2">Stop autopilot</button> : <button onClick={() => onStartAutopilot(autoPrompt, autoLimits)} className="rounded-lg border px-3 py-2">Start autopilot</button>}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={autoAway} disabled={autoRunning} onChange={event => setAutoAway(event.target.checked)} /> Wait for one minute of Windows inactivity; stop when activity resumes</label>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>Idle detection is approximate and checked every ten seconds. It does not make or receive calls.</p>
+        {autoRunning ? <button onClick={onStopAutopilot} className="rounded-lg border px-3 py-2">Stop autopilot</button> : <button onClick={() => onStartAutopilot(autoPrompt, autoLimits, autoAway)} className="rounded-lg border px-3 py-2">Start autopilot</button>}
         <p role="status" className="text-sm">{autoStatus}</p>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>

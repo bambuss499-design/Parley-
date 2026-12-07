@@ -107,7 +107,7 @@ export function App() {
 
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoStatus, setAutoStatus] = useState('Not running');
-  const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number }) | null>(null);
+  const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number; away: boolean; awayStarted: boolean; idleAllowed: boolean; idleCheckedAt: number; idleCheckPending: boolean }) | null>(null);
   const autoTickRef = useRef<() => void>(() => {});
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
@@ -799,16 +799,16 @@ export function App() {
     return () => { disposed = true; unlisten?.(); };
   }, [pushToast]);
 
-  const startAutopilot = (prompt: string, limits: AutopilotLimits) => {
+  const startAutopilot = (prompt: string, limits: AutopilotLimits, away: boolean) => {
     if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) { setAutoStatus('Wait for the current response first.'); return; }
     if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') { setAutoStatus('Open a local or Arena API chat first.'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { setAutoStatus('Load a local model first.'); return; }
     const text = prompt.trim();
     if (!text || text.length > 4000 || !validAutopilotLimits(limits)) { setAutoStatus('Enter instructions and valid limits.'); return; }
     const now = Date.now();
-    autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, observedAt: now, turns: 0, errors: 0, limits: { ...limits } };
+    autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, observedAt: now, turns: 0, errors: 0, limits: { ...limits }, away, awayStarted: false, idleAllowed: !away, idleCheckedAt: 0, idleCheckPending: false };
     setAutoRunning(true);
-    setAutoStatus('Running: 0 turns, 0 errors');
+    setAutoStatus(away ? 'Waiting for one minute of Windows inactivity' : 'Running: 0 turns, 0 errors');
   };
   autoTickRef.current = () => {
     const run = autoRef.current;
@@ -819,6 +819,17 @@ export function App() {
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
     if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
+    if (run.away && now - run.idleCheckedAt >= 10_000 && !run.idleCheckPending) {
+      run.idleCheckPending = true;
+      void api.getUserIdleSeconds().then(seconds => {
+        if (autoRef.current?.id !== run.id) return;
+        run.idleCheckPending = false; run.idleCheckedAt = Date.now();
+        if (seconds < 60 && run.awayStarted) { stopAutopilot('Stopped because activity resumed'); return; }
+        run.idleAllowed = seconds >= 60;
+        if (run.idleAllowed && !run.awayStarted) { run.awayStarted = true; setAutoStatus('Away detected; starting read-only autopilot'); }
+      }).catch(() => { if (autoRef.current?.id === run.id) stopAutopilot('Windows idle detection failed'); });
+    }
+    if (run.away && (!run.idleAllowed || run.idleCheckPending)) return;
     if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
     if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
