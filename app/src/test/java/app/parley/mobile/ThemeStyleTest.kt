@@ -11,13 +11,17 @@ import org.junit.Test
 class ThemeStyleTest {
     @Test
     fun mapsLegacyValuesWithoutDroppingSettings() {
-        // Palettes that used to be separate themes now resolve to the closest fit.
-        assertEquals(ThemeStyle.LIGHT, ThemeStyle.fromId("aero_prism"))
+        // The pre-Studio light palettes were graphite and blue: that is Classic,
+        // so those users keep the exact pixels they had. Matches desktop, which
+        // resolves aero_prism to classic too.
+        for (legacy in listOf("aero_prism", "progress_pride", "trans_aurora", "claude_warm")) {
+            assertEquals(legacy, ThemeStyle.CLASSIC, ThemeStyle.fromId(legacy))
+        }
         assertEquals(ThemeStyle.LIGHT, ThemeStyle.fromId("light"))
         assertEquals(ThemeStyle.CLAUDE, ThemeStyle.fromId("claude"))
         assertEquals(ThemeStyle.CLASSIC, ThemeStyle.fromId("classic"))
         // Every former dark palette becomes Studio, the new default.
-        for (legacy in listOf("dark", "chatgpt_noir", "bi_twilight", "nonbinary_solar", "progress_pride", "trans_aurora", "claude_warm")) {
+        for (legacy in listOf("dark", "chatgpt_noir", "bi_twilight", "nonbinary_solar")) {
             assertEquals(legacy, ThemeStyle.STUDIO, ThemeStyle.fromId(legacy))
         }
         // Unknown and missing values fall back to Studio rather than an unstyled root.

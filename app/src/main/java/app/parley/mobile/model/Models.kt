@@ -13,12 +13,18 @@ enum class ThemeStyle(val id: String, val label: String, val subtitle: String) {
          * exist, so each maps to the theme that looks closest; nothing is dropped.
          */
         fun fromId(id: String?): ThemeStyle = when (id) {
-            "light", "aero_prism" -> LIGHT
-            "dark", "chatgpt_noir", "bi_twilight", "nonbinary_solar", "progress_pride",
-            "trans_aurora", "claude_warm" -> STUDIO
+            "light" -> LIGHT
+            "dark" -> STUDIO
+            "studio" -> STUDIO
+            "system" -> SYSTEM
             "claude" -> CLAUDE
             "classic" -> CLASSIC
-            "studio" -> STUDIO
+            // Palettes from before Studio. The light ones were graphite-and-blue,
+            // which is exactly Classic, so those users keep the pixels they had;
+            // the dark ones have no successor and move to Studio.
+            "aero_prism", "progress_pride", "trans_aurora", "claude_warm" -> CLASSIC
+            "chatgpt_noir", "bi_twilight", "nonbinary_solar" -> STUDIO
+            // No stored value yet: Studio is the default for a fresh install.
             else -> STUDIO
         }
     }
