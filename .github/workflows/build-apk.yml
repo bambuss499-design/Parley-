@@ -105,6 +105,23 @@ jobs:
           set -o pipefail
           ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee gradle-build.log
 
+      - name: Show JVM test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          found = False
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for bad in list(case.iter("failure")) + list(case.iter("error")):
+                      found = True
+                      text = ((bad.get("message") or "") + "\n" + (bad.text or "")).strip()
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{text[:1200]}")
+          if not found:
+              print("::error title=JVM tests::No failing test report was produced; the module probably failed to compile.")
+          PY
+
       - name: Annotate build failure tail
         if: failure()
         run: |

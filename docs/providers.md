@@ -66,3 +66,13 @@ minimised independently.
   the sound can be disabled in Settings. The desktop has the same toggle in
   Settings → Appearance and as **Keys** in the chat title bar, synthesised with
   Web Audio.
+
+## Chats that stopped working after a code block
+
+Older builds disabled file commands permanently once any earlier message in the
+chat contained a fenced code block, quoted passage, tool transcript or image.
+A website chat almost always contains code, so those chats appeared broken for
+good. Now every old message is still treated as untrusted for command matching,
+but only untrusted material in the **current** request (or a file/web result in
+this round) blocks file actions. A pasted document in the message you just sent
+still requires a text-only follow-up; old answers no longer do.

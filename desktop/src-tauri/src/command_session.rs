@@ -20,19 +20,32 @@ impl Default for CommandSession {
     }
 }
 
+fn contains_quoted_material(data: &str) -> bool {
+    data.lines().any(|line| {
+        let line = line.trim_start();
+        let lower = line.to_ascii_lowercase();
+        line.contains("```") || line.contains("~~~") || line.starts_with('>')
+            || line.starts_with('"') || line.starts_with('\'') || line.starts_with('“')
+            || ["<blockquote", "<tool_call", "<tool_result", "<tool_response", "<think", "<analysis", "<reasoning", "<quote", "<quoted"].iter().any(|tag| lower.contains(*tag))
+    })
+}
+
 impl CommandSession {
     pub fn observe_untrusted(&mut self, data: &str) { self.untrusted.observe(data); }
+    /// Every history turn is added to the untrusted corpus so a command that
+    /// appears in old messages, files or quotes is never executed. History
+    /// alone must not permanently disable file commands: an earlier answer with
+    /// a code block used to brick the rest of a chat. Untrusted material in the
+    /// *current* request is still handled by `observe_request_content`.
     pub fn observe_chat_content(&mut self, data: &str) {
         self.untrusted.observe(data);
-        // Quoted or fenced history cannot authorize commands merely by being
-        // echoed or paraphrased. Require a separate text-only request.
-        if data.lines().any(|line| {
-            let line = line.trim_start();
-            let lower = line.to_ascii_lowercase();
-            line.contains("```") || line.contains("~~~") || line.starts_with('>')
-                || line.starts_with('"') || line.starts_with('\'') || line.starts_with('“')
-                || ["<blockquote", "<tool_call", "<tool_result", "<tool_response", "<think", "<analysis", "<reasoning", "<quote", "<quoted"].iter().any(|tag| lower.contains(*tag))
-        }) { self.external_data_seen = true; }
+    }
+    /// The newest user request is the only place untrusted content can arrive
+    /// and immediately influence this response; require a text-only follow-up
+    /// before file actions in that case.
+    pub fn observe_request_content(&mut self, data: &str) {
+        self.untrusted.observe(data);
+        if contains_quoted_material(data) { self.external_data_seen = true; }
     }
     pub fn observe_untrusted_image(&mut self) { self.external_data_seen = true; }
     pub fn has_untrusted_data(&self) -> bool { self.external_data_seen || self.untrusted.has_mentions() }
@@ -186,6 +199,36 @@ mod tests {
         assert!(session.dispatch(&first, Some(&root), false, Some(&snapshots)).ok);
         assert!(!session.dispatch(&second, Some(&root), false, Some(&snapshots)).ok);
         assert!(!root.join("two").exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn old_answers_with_code_do_not_disable_commands_forever() {
+        let base = std::env::temp_dir().join(format!("parley-recover-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut session = CommandSession::default();
+        session.observe_chat_content("Here is the site:\n```html\n<h1>old</h1>\n```");
+        session.observe_chat_content("Earlier answer with <tool_result> data");
+        let command = Watchdog::default().feed("parley_file_create path=index.html <<<\n<h1>new</h1>\n>>>\n").remove(0);
+        let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(record.ok, "{}", record.output_preview);
+        assert_eq!(std::fs::read_to_string(root.join("index.html")).unwrap(), "<h1>new</h1>\n");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn pasted_material_in_the_current_request_still_blocks_commands() {
+        let base = std::env::temp_dir().join(format!("parley-pasted-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut session = CommandSession::default();
+        session.observe_request_content("fix this page:\n```html\n<h1>copy</h1>\n```");
+        let command = Watchdog::default().feed("parley_file_create path=index.html <<<\nx\n>>>\n").remove(0);
+        let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(!record.ok);
+        assert!(record.output_preview.contains("untrusted"));
+        assert!(!root.join("index.html").exists());
         std::fs::remove_dir_all(base).unwrap();
     }
 

@@ -775,9 +775,14 @@ impl EngineManager {
         let provider_info = crate::providers::provider(&provider)?;
         let key = crate::providers::read_key(provider_info.id)?;
         let mut session = crate::command_session::CommandSession::default();
+        // Containment covers every old message; only the newest user request can
+        // immediately introduce untrusted material and block this round's actions.
         for turn in &history {
             session.observe_chat_content(&turn.content);
-            if !turn.images.is_empty() { session.observe_untrusted_image(); }
+        }
+        if let Some(last_user) = history.iter().rev().find(|turn| turn.role == "user") {
+            session.observe_request_content(&last_user.content);
+            if !last_user.images.is_empty() { session.observe_untrusted_image(); }
         }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
         let mut prompt = system_prompt;
@@ -875,7 +880,10 @@ impl EngineManager {
         let mut command_session = crate::command_session::CommandSession::default();
         for turn in &history {
             command_session.observe_chat_content(&turn.content);
-            if !turn.images.is_empty() { command_session.observe_untrusted_image(); }
+        }
+        if let Some(last_user) = history.iter().rev().find(|turn| turn.role == "user") {
+            command_session.observe_request_content(&last_user.content);
+            if !last_user.images.is_empty() { command_session.observe_untrusted_image(); }
         }
         let snapshot_base = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
 
