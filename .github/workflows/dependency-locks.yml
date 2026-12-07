@@ -1,0 +1,27 @@
+name: Generate Rust dependency locks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'arena/**']
+permissions:
+  contents: read
+jobs:
+  locks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfiles
+        run: |
+          cargo generate-lockfile --manifest-path calls-crypto/Cargo.toml
+          cargo generate-lockfile --manifest-path calls-transport/Cargo.toml
+          cargo generate-lockfile --manifest-path desktop/src-tauri/Cargo.toml
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Rust-dependency-locks
+          path: |
+            calls-crypto/Cargo.lock
+            calls-transport/Cargo.lock
+            desktop/src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7
