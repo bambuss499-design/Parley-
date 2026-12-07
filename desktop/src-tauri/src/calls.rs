@@ -386,3 +386,24 @@ pub fn calls_unpair(state: State<'_, crate::AppState>) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     { Err("Windows secure storage is unavailable.".into()) }
 }
+
+#[cfg(test)]
+mod companion_validation_tests {
+    use super::*;
+    #[test]
+    fn relay_urls_require_https_without_credentials_or_query() {
+        let room = "a".repeat(64);
+        assert_eq!(relay_endpoint(Some("https://relay.example".into()), &room).unwrap(), Some(format!("wss://relay.example/v1/rooms/{room}")));
+        for value in ["http://relay.example", "https://user:pass@relay.example", "https://relay.example/?token=x", "https://relay.example/#fragment"] {
+            assert!(relay_endpoint(Some(value.into()), &room).is_err());
+        }
+        assert_eq!(relay_endpoint(Some("  ".into()), &room).unwrap(), None);
+    }
+    #[test]
+    fn device_ids_are_strict_lowercase_random_id_shapes() {
+        assert!(valid_device(&"a9".repeat(16)));
+        for invalid in ["", "ABCDEF", "g0000000000000000000000000000000", "fffffffffffffffffffffffffffffffF"] {
+            assert!(!valid_device(invalid));
+        }
+    }
+}
