@@ -552,7 +552,7 @@ pub fn calls_approve_pairing(state: State<'_, crate::AppState>, invitation_id: S
 pub fn calls_cancel_pairing(state: State<'_, crate::AppState>) { state.calls.stop(); }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PairingStatus { paired: bool }
+pub struct PairingStatus { pub paired: bool }
 
 #[tauri::command]
 pub fn calls_pairing_status() -> PairingStatus {
