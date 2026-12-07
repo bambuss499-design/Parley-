@@ -29,6 +29,7 @@ interface ComposerProps {
   engineStatus: EngineStatus;
   conversationKind?: 'local' | 'arena_agent' | 'arena_api';
   activePersonality?: PersonalityPreset;
+  brand?: 'Claude' | 'Parley';
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
 }
 
@@ -50,6 +51,7 @@ export function Composer({
   engineStatus,
   conversationKind = 'local',
   activePersonality,
+  brand = 'Parley',
   onToast,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -162,7 +164,9 @@ export function Composer({
           onKeyDown={handleKeyDown}
           rows={2}
           placeholder={
-            conversationKind === 'arena_api'
+            brand === 'Claude'
+              ? 'How can I help you today?'
+              : conversationKind === 'arena_api'
               ? 'Message Arena API…'
               : conversationKind === 'arena_agent'
               ? 'Message Arena.ai Agent Mode via background browser tab… (Enter to send)'
@@ -262,7 +266,11 @@ export function Composer({
           </div>
         </div>
       </div>
-      <p className="composer-hint">{blockedHint ?? 'Enter sends, Shift+Enter adds a line.'}</p>
+      {brand === 'Claude' ? (
+        <p className="composer-hint claude-composer-hint">{blockedHint ?? 'Claude can make mistakes. Please double-check responses.'}</p>
+      ) : (
+        <p className="composer-hint">{blockedHint ?? 'Enter sends, Shift+Enter adds a line.'}</p>
+      )}
     </div>
   );
 }

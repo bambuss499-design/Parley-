@@ -11,7 +11,7 @@ export interface AeroThemeMeta { id: ThemeId; name: string; subtitle: string; is
 export const AERO_THEMES: AeroThemeMeta[] = [
   { id: 'light', name: 'Light', subtitle: 'Use the light theme', isLight: true, swatches: ['#F1F3F7', '#FFFFFF', '#3347D9'] },
   { id: 'dark', name: 'Dark', subtitle: 'Use the dark theme', isLight: false, swatches: ['#0E121A', '#141924', '#8392FF'] },
-  { id: 'claude', name: 'Claude', subtitle: 'Anthropic’s warm cream reading layout', isLight: true, swatches: ['#FAF9F5', '#F0EEE6', '#C96442'] },
+  { id: 'claude', name: 'Claude', subtitle: 'Rebrands the visible app as Claude with a warm cream layout', isLight: true, swatches: ['#FAF9F5', '#F0EEE6', '#C96442'] },
   { id: 'system', name: 'System', subtitle: 'Follow your device setting', isLight: true, swatches: ['#F1F3F7', '#141924', '#3347D9'] },
 ];
 

@@ -89,7 +89,7 @@ export function decideRoute(
   const long = text.length > 1200;
   if (signals.devTeam || HARD.test(text) || code || long || signals.toolsRequired) {
     const target = config.tiers.strong;
-    const reason = signals.devTeam ? 'Dev Team task: routed to Strong.' : code ? 'Code or tool work: routed to Strong.' : long ? 'Long request: routed to Strong.' : 'Keywords need deeper reasoning: routed to Strong.';
+    const reason = signals.devTeam ? 'Team task: routed to Strong.' : code ? 'Code or tool work: routed to Strong.' : long ? 'Long request: routed to Strong.' : 'Keywords need deeper reasoning: routed to Strong.';
     return { tier: 'strong', target, reason, needsClassifier: false };
   }
   if (text.length > 0 && text.length <= 160) {

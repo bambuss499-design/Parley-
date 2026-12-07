@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
+import { RobloxStudioPanel } from './RobloxStudioPanel';
 import type { BridgeStatus } from '../types';
 
 interface ExperimentalViewProps {
@@ -94,6 +95,7 @@ export function ExperimentalView({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 pb-10">
+      <RobloxStudioPanel onToast={onToast} />
       {/* Header Banner */}
       <section
         className="rounded-3xl p-6 border aero-glass-elevated aero-gloss space-y-4"

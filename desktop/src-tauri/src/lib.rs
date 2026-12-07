@@ -5,6 +5,7 @@ mod command_watchdog;
 mod bridge;
 mod calls;
 mod ci;
+mod roblox;
 mod db;
 mod downloader;
 mod engine;
@@ -47,6 +48,7 @@ struct AppState {
     default_model_dir: PathBuf,
     pending_write: std::sync::Mutex<Option<command_session::StagedWrite>>,
     ci_running: std::sync::atomic::AtomicBool,
+    roblox: std::sync::Arc<roblox::RobloxMcp>,
 }
 
 #[tauri::command]
@@ -920,6 +922,7 @@ pub fn run() {
                 default_model_dir,
                 pending_write: std::sync::Mutex::new(None),
                 ci_running: std::sync::atomic::AtomicBool::new(false),
+                roblox: std::sync::Arc::new(roblox::RobloxMcp::new()),
             });
             Ok(())
         })
@@ -964,6 +967,10 @@ pub fn run() {
             calls::calls_pairing_status,
             ci::ci_plan,
             ci::ci_run,
+            roblox::roblox_mcp_status,
+            roblox::roblox_mcp_connect,
+            roblox::roblox_mcp_disconnect,
+            roblox::roblox_mcp_call_tool,
             get_user_idle_seconds,
             cancel_chat_stream,
             set_workspace_directory,

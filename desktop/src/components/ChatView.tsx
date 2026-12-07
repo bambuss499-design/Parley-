@@ -1,11 +1,13 @@
 import { ProviderModelPicker } from './ProviderModelPicker';
 import { mechanicalKeysEnabled, playMechanicalKey, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
 import { getDefaultChatKind } from '../chatDefaults';
-import { DevTeamPanel } from './DevTeamPanel';
+import { TeamCanvas } from './TeamCanvas';
+import { brandForTheme } from '../brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import {
   ArrowDown,
+  Users,
   Brain,
   Code2,
   Cpu,
@@ -183,6 +185,7 @@ export function ChatView({
   useEffect(() => { setTeamOpen(false); }, [conversation?.id]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const brand = brandForTheme(settings?.themeId);
   const [ciOpen, setCiOpen] = useState(false);
   const [activityMessageId, setActivityMessageId] = useState<string | null>(null);
   const activityMessage = messages.find((message) => message.id === activityMessageId) ?? [...messages].reverse().find((message) => message.role === 'assistant');
@@ -232,10 +235,10 @@ export function ChatView({
     if (messages.length === 0) return;
     try {
       const md = [
-        `# ${conversation?.title ?? 'Parley Conversation'}`,
-        `_Personality: ${activePersonality?.name ?? 'Parley'} · Exported offline from Parley Desktop_\n`,
+        `# ${conversation?.title ?? `${brand} Conversation`}`,
+        `_${brand === 'Claude' ? 'Claude theme · brand preview' : `Personality: ${activePersonality?.name ?? 'Parley'}`} · Exported offline from ${brand} on this PC_\n`,
         ...messages.map((m) => {
-          const who = m.role === 'user' ? '## You' : `## ${activePersonality?.name ?? 'Parley'}`;
+          const who = m.role === 'user' ? '## You' : `## ${brand === 'Claude' ? brand : activePersonality?.name ?? 'Parley'}`;
           const think = m.thinking
             ? `\n<details><summary>Reasoning trace</summary>\n\n${m.thinking}\n\n</details>\n`
             : '';
@@ -260,7 +263,7 @@ export function ChatView({
   return (
     <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{spend.totalTokens > 0 && <span className="chat-spend" title={spend.anyEstimate ? 'Estimated from message length; provider usage may differ.' : 'Token usage reported by the model.'}>{formatSpend(spend.totalTokens, spend.totalUsd, spend.priced, spend.anyEstimate)}</span>}<button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setCiOpen(true); setActivityOpen(false); setDrawerOpen(false); setTeamOpen(false); }} className="activity-toggle" title="Run local build and test commands"><Terminal size={16} /> CI</button><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{spend.totalTokens > 0 && <span className="chat-spend" title={spend.anyEstimate ? 'Estimated from message length; provider usage may differ.' : 'Token usage reported by the model.'}>{formatSpend(spend.totalTokens, spend.totalUsd, spend.priced, spend.anyEstimate)}</span>}<button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle"><Users size={16} /> Team canvas</button>}<button onClick={() => { setCiOpen(true); setActivityOpen(false); setDrawerOpen(false); setTeamOpen(false); }} className="activity-toggle" title="Run local build and test commands"><Terminal size={16} /> CI</button><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}
         {/* Top Chat Toolbar */}
         <div
@@ -644,6 +647,7 @@ export function ChatView({
                   onEditUser={!streamingMsgId ? onEditUser : undefined}
                   onShowActivity={() => { setActivityMessageId(msg.id); setActivityOpen(true); setDrawerOpen(false); }}
                   usage={spend.perMessage.get(msg.id)}
+                  assistantLabel={brand}
                 />
               );
             })}
@@ -689,11 +693,12 @@ export function ChatView({
         engineStatus={engineStatus}
         conversationKind={chatKind}
         activePersonality={activePersonality}
+        brand={brand}
         onToast={onToast}
       />
       </div>
 
-      {teamOpen && conversation && settings && (conversation.kind === 'arena_api' ? <DevTeamPanel key={conversation.id} conversationId={conversation.id} provider={cloudProvider} messages={messages} settings={settings} busyElsewhere={!!streamingMsgId || autoRunning} acquire={acquireDevTeam} release={releaseDevTeam} onClose={() => setTeamOpen(false)} /> : <aside className="dev-team-panel"><div className="dev-team-heading"><strong>Dev Team</strong><button aria-label="Close Dev Team" onClick={() => setTeamOpen(false)}><X size={18}/></button></div><p className="dev-team-note">Dev Team currently works in Arena API chats. Create one using New chat after selecting Arena API in Settings.</p></aside>)}
+      {teamOpen && conversation && settings && <TeamCanvas key={conversation.id} conversationId={conversation.id} provider={cloudProvider || 'arena'} messages={messages} settings={settings} busyElsewhere={!!streamingMsgId || autoRunning} acquire={acquireDevTeam} release={releaseDevTeam} onClose={() => setTeamOpen(false)} />}
       {activityOpen && (
         <aside className="activity-panel" aria-label="Sources and activity">
           <div className="activity-heading"><h2>Sources and activity</h2><button aria-label="Close sources and activity" onClick={() => setActivityOpen(false)}><X size={18} /></button></div>

@@ -1,4 +1,4 @@
-# Cloud providers, recovery behaviour, Dev Team and mobile themes
+# Cloud providers, recovery behaviour, Team canvas and mobile themes
 
 ## Cloud providers
 
@@ -48,11 +48,26 @@ Large code blocks and complete `<!doctype html>` documents are collapsed by
 default with a **Show code** control, so generated source no longer floods the
 answer. Nothing is hidden permanently and copying is still available.
 
-## Dev Team
+## Team canvas
 
-The Dev Team windows are described in `docs/companion.md`; they use the same
-message bubbles as the main chat, are rounded and can be moved, resized and
-minimised independently.
+**Team canvas** replaces the chat area with a dot-grid canvas, one movable and
+resizable window per team member, and a task dock. A team starts with Lead,
+Builder and Reviewer; you can add up to eight members, rename them, choose a
+role, and set a provider and model per member. Configuration, the transcript
+and window geometry live in local WebView storage for that chat and are removed
+when the chat is deleted.
+
+Small tasks go to the start member only. Large or project-shaped tasks get a
+planning pass; the lead delegates with `@Name: task` or `HANDOFF: Name - task`
+lines, delegated members run in order, and a member can hand back. A round stops
+at the **Turns** limit, when the queue is empty, or on **Stop**. There is no
+guarantee that a model will delegate correctly.
+
+Team members use configured cloud providers, so each turn may be billed; a
+local-only installation needs a provider key before a member can answer. The
+main assistant in an Arena API chat receives the latest team replies as
+untrusted context on its next turn. See `docs/companion.md` for placement and
+the manual checks file for what has not been exercised in a real window.
 
 ## Mobile
 

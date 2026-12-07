@@ -238,7 +238,7 @@ export function SettingsView({
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Smart routing</h2>
-        <p className="text-sm" style={{color:'var(--fg-2)'}}>Off by default. Parley can send easy requests to a cheap model and hard work to a stronger one. The choice is made locally from message length, code, images, keywords and Dev Team use; when a task is ambiguous, that single new message may be sent to your Cheap provider for a one-digit difficulty score. No history, files, personality, keys or Dev Team context are included. A routed chat stays on its model until you pick another one.</p>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>Off by default. Parley can send easy requests to a cheap model and hard work to a stronger one. The choice is made locally from message length, code, images, keywords and Team use; when a task is ambiguous, that single new message may be sent to your Cheap provider for a one-digit difficulty score. No history, files, personality, keys or Team context are included. A routed chat stays on its model until you pick another one.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={routingConfig.enabled} onChange={event => { const next = { ...routingConfig, enabled: event.target.checked }; onUpdateRouting(next); saveRouting(next); }} /> Enable smart routing</label>
         <div className="space-y-2">
           {(['cheap', 'standard', 'strong'] as RouteTier[]).map(tier => {

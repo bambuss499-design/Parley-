@@ -43,6 +43,7 @@ interface SidebarProps {
   bridgeStatus: BridgeStatus;
   engineStatus: EngineStatus;
   downloads: Record<string, DownloadProgressEvent>;
+  brand?: 'Claude' | 'Parley';
 }
 
 function groupConversations(items: Conversation[]) {
@@ -85,6 +86,7 @@ export function Sidebar({
   bridgeStatus,
   engineStatus,
   downloads,
+  brand = 'Parley',
 }: SidebarProps) {
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export function Sidebar({
     { id: 'personalities', label: 'Personalities', icon: Sparkles },
     {
       id: 'experimental',
-      label: 'Experimental · Arena',
+      label: brand === 'Claude' ? 'Experimental' : 'Experimental · Arena',
       icon: FlaskConical,
       badge: bridgeStatus.agentModeReady ? 'Ready' : bridgeStatus.extensionConnected ? 'Tab' : 'Beta',
     },
@@ -153,7 +155,7 @@ export function Sidebar({
 
           <button
             onClick={onNewArenaChat}
-            title="New experimental Arena browser Agent chat"
+            title={brand === 'Claude' ? 'New experimental browser Agent chat' : 'New experimental Arena browser Agent chat'}
             className="p-2.5 rounded-xl border hover:bg-white/10 transition cursor-pointer shrink-0"
             style={{
               borderColor: 'var(--line)',
@@ -289,7 +291,7 @@ export function Sidebar({
                           >
                             <span className="truncate">{conv.title}</span>
                             {conv.kind !== 'local' && (
-                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>{conv.kind === 'arena_api' ? 'Cloud API' : 'Arena bridge'}</span>
+                              <span className="shrink-0 text-[10px]" style={{ color: 'var(--fg-2)' }}>{brand === 'Claude' ? 'Cloud' : conv.kind === 'arena_api' ? 'Cloud API' : 'Arena bridge'}</span>
                             )}
                           </div>
                           {conv.lastPreview && (

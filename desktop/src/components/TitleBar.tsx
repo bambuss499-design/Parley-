@@ -21,6 +21,7 @@ import type {
   ThemeId,
 } from '../types';
 import { AERO_THEMES } from '../types';
+import { isClaudeTheme } from '../brand';
 
 interface TitleBarProps {
   sidebarOpen: boolean;
@@ -72,6 +73,7 @@ export function TitleBar({
 
   const appWindow = getCurrentWindow();
   const themeMeta = AERO_THEMES.find((t) => t.id === themeId) ?? AERO_THEMES[0];
+  const claude = isClaudeTheme(themeId);
 
   const statusColor =
     engineStatus.phase === 'ready'
@@ -108,12 +110,18 @@ export function TitleBar({
           <PanelLeft className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2 pointer-events-none">
-          <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true">
-            <rect width="22" height="22" rx="6" fill="var(--accent-primary)" />
-            <path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)" />
-          </svg>
-          <span className="parley-wordmark" style={{ color: 'var(--text-primary)' }}>Parley</span>
+        <div className="flex items-center gap-2 pointer-events-none" aria-label={claude ? 'Claude' : 'Parley'}>
+          {claude ? (
+            <svg className="claude-mark" width="25" height="25" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.6v18.8M2.6 12h18.8M5.35 5.35l13.3 13.3M18.65 5.35l-13.3 13.3M8.2 3.8l7.6 16.4M3.8 8.2l16.4 7.6M20.2 8.2L3.8 15.8M15.8 3.8L8.2 20.2" stroke="var(--accent)" strokeWidth="1.55" strokeLinecap="round" />
+            </svg>
+          ) : (
+            <svg width="24" height="24" viewBox="0 0 22 22" aria-hidden="true">
+              <rect width="22" height="22" rx="6" fill="var(--accent-primary)" />
+              <path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)" />
+            </svg>
+          )}
+          <span className="parley-wordmark" style={{ color: 'var(--text-primary)' }}>{claude ? 'Claude' : 'Parley'}</span>
         </div>
       </div>
 
@@ -122,7 +130,7 @@ export function TitleBar({
         <button
           onClick={() => onNavigate('models')}
           title="Click to switch or configure local models"
-          className="flex items-center gap-2 px-3 py-1 rounded-full text-xs border transition hover:brightness-110 cursor-pointer aero-gloss"
+          className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs border transition hover:brightness-110 cursor-pointer aero-gloss ${claude ? 'claude-titlebar-hide' : ''}`}
           style={{
             borderColor: 'var(--glass-border)',
             background: 'var(--glass-bg-soft)',
@@ -152,7 +160,7 @@ export function TitleBar({
           <button
             onClick={() => onNavigate('settings')}
             title={hardware.summary}
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition hover:brightness-110 cursor-pointer"
+            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition hover:brightness-110 cursor-pointer ${claude ? 'claude-titlebar-hide' : ''}`}
             style={{
               borderColor: 'var(--glass-border)',
               background: 'var(--glass-bg-soft)',
@@ -179,7 +187,7 @@ export function TitleBar({
               ? `Strictly scoped to: ${workspaceDir}`
               : 'No folder access granted yet — click to pick 1 folder'
           }
-          className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border transition hover:brightness-110 cursor-pointer"
+          className={`hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border transition hover:brightness-110 cursor-pointer ${claude ? 'claude-titlebar-hide' : ''}`}
           style={{
             borderColor: 'var(--glass-border)',
             background: 'var(--glass-bg-soft)',
@@ -196,7 +204,7 @@ export function TitleBar({
 
         <span
           title={internetEnabled ? 'Live Internet tools enabled' : 'Offline only'}
-          className="hidden xl:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border pointer-events-none"
+          className={`hidden xl:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border pointer-events-none ${claude ? 'claude-titlebar-hide' : ''}`}
           style={{
             borderColor: 'var(--glass-border)',
             background: 'var(--glass-bg-soft)',
@@ -211,7 +219,7 @@ export function TitleBar({
           <button
             onClick={() => onNavigate('experimental')}
             title={bridgeStatus.note}
-            className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border cursor-pointer"
+            className={`hidden lg:flex items-center gap-1 px-2 py-1 rounded-full text-[11px] border cursor-pointer ${claude ? 'claude-titlebar-hide' : ''}`}
             style={{
               borderColor: 'var(--line)',
               background: 'var(--sunk)',

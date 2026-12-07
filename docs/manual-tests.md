@@ -116,6 +116,83 @@ client isolation on the router usually prevents pairing.
 9. Start Voice Mode with API mode on and no local model. Expected: replies are
    spoken; Voice Mode does not demand a local download.
 
+## Team canvas
+
+1. Open a chat and press **Team canvas** in the chat title bar. Expected: the
+   whole chat area becomes a dot-grid canvas with one window per member and a
+   task dock along the bottom; the sidebar and title bar stay usable.
+2. Drag a window by its header and resize it from the bottom-right corner.
+   Close the canvas, reopen it, and restart the app. Expected: positions and
+   sizes are restored; they are stored per conversation.
+3. Add a member with **Member**, choose a role and type a model name in that
+   member's window, then reload. Expected: the roster, roles and models persist
+   (up to 8 members).
+4. Send a short task. Expected: only the lead answers unless the lead emits a
+   `@Name: task` or `HANDOFF: Name - task` line; a handoff is routed to that
+   member's window, which then streams and can hand back. The round stops at
+   the **Turns** limit, at the queue end, or on **Stop**.
+5. Send a large task (over ~240 characters, or a project-shaped request over
+   ~55 characters). Expected: the lead first posts a short plan and member
+   assignments, then delegated members work. The plan is not itself treated as
+   the final answer.
+6. While a round is running, check that **Exit**, member removal, **Reset
+   layout** and **Add member** are disabled and that closing the window cannot
+   leave the app permanently busy. Press **Stop** once; expected: streaming
+   ends and the composer works again.
+7. With a cloud provider selected, use the same provider for team members.
+   Expected: no request leaves the machine to any other provider than the one
+   configured per member. With a local model, verify turns run one at a time.
+8. Delete the conversation. Expected: its team config, messages and window
+   layout are removed from local storage.
+
+This is a runtime-only check: the TypeScript build and `test:behavior` pass,
+but the canvas has not been exercised in a real Tauri window here.
+
+## Claude theme (literal rebrand)
+
+1. Open Settings -> Appearance and choose **Claude**. Expected: the title bar
+   swaps the Parley logo/wordmark for the Claude sunburst and serif **Claude**
+   wordmark, technical chips (engine, hardware, folder, web, Arena tab) hide,
+   the window title and document title become **Claude**, the composer hint
+   says "Claude can make mistakes. Please double-check responses.", and export
+   headings use Claude.
+2. Check the palette: cream background, warm line colour, terracotta accent.
+   Expected: spacing and controls are unchanged, so no layout shift.
+3. Reload and restart. Expected: the Claude theme and rebrand persist.
+4. Switch to another theme. Expected: every Claude label, title and hidden chip
+   returns to Parley immediately, without a restart.
+5. This is a visual rebrand only; Parley's settings, data and model providers
+   do not change identity. Do not describe it as an Anthropic installation.
+
+## Roblox Studio MCP
+
+1. In Roblox Studio open Assistant -> `...` -> **Manage MCP Servers** and
+   enable **Studio as MCP server**. Leave Studio open on a place.
+2. In Parley open **Experimental**. The **Roblox Studio** card should show
+   **Not connected**. Press **Connect**. Expected: **Connected** and a tool
+   count; if it fails, the message names the expected `mcp.bat` (Windows) or
+   `StudioMCP` (macOS) path and does not crash.
+3. Choose any supported cloud provider and model, or **Local model (loaded)** after loading a GGUF model in a local chat. Send: "List my open Roblox Studio
+   windows." Expected: the model's answer contains a fenced JSON tool call for
+   `list_roblox_studios`; an approval card shows the exact tool and arguments.
+4. Press **Run once**. Expected: the result is appended, the model continues
+   automatically for a final answer, and `studio_id` from the result is used in
+   later calls.
+5. With a local model selected, repeat step 4. Expected: the local engine streams the answer and tool calls; no cloud request is made. If no local model is loaded, the panel asks you to load one instead of silently switching provider.
+6. Try a read-only tool (`script_read`, `inspect_instance`, `get_console_output`)
+   and then a write (`execute_luau`, `multi_edit`, `save_place`). Expected:
+   both ask for approval in the UI; declining sends a refusal to the model and
+   makes no Studio change.
+7. Stop Studio, then call a tool. Expected: a timeout/error is shown as a tool
+   error and the panel stays usable; **Disconnect** returns it to Not connected.
+8. Check the safety wording: `save_place` saves the open place but never
+   publishes, and `execute_luau` / `save_place` / `upload_image` are not
+   undoable. Use a test place for the first run.
+
+The Rust MCP client has not been compiled or connected to Studio in this
+environment (no Rust toolchain and no Roblox Studio); the Windows CI build is
+the first compile check.
+
 ## Website
 
 Run `cd website && python3 -m http.server 8080`, then check:
@@ -129,6 +206,6 @@ Run `cd website && python3 -m http.server 8080`, then check:
   repository.
 - With **prefers-reduced-motion: reduce**, no animation runs.
 - No network requests except the page's own assets (fonts are bundled).
-- Every experimental feature (ParleyCalls, Dev Team, local CI) is labelled
+- Every experimental feature (ParleyCalls, Team canvas, Roblox Studio MCP, local CI) is labelled
   honestly; the preview is marked "Illustrative interface preview, not a
   screenshot."
