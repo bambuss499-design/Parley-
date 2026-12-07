@@ -12,7 +12,7 @@
   --shadow: 0 30px 80px #00000066;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; color-scheme: dark; }
 body { margin: 0; background: radial-gradient(1200px 600px at 70% -10%, #1d1a3d 0%, transparent 60%), var(--bg); color: var(--fg); font: 16px/1.65 'Geist', ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 img { max-width: 100%; height: auto; }
 a { color: var(--accent-2); text-underline-offset: 3px; }

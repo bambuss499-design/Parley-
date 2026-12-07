@@ -6,6 +6,7 @@
   <title>Parley — one workspace for every AI model</title>
   <meta name="description" content="Parley is a work-in-progress desktop and Android AI workspace: local GGUF models, your own cloud API keys, personalities, file tools and experimental agent workflows." />
   <meta name="theme-color" content="#0b0c12" />
+  <meta name="color-scheme" content="dark" />
   <link rel="icon" type="image/png" href="assets/parley-icon.png" />
   <link rel="stylesheet" href="styles.css" />
   <meta property="og:title" content="Parley — one workspace for every AI model" />
@@ -146,11 +147,12 @@
         <div>
           <p class="section-kicker">Privacy, plainly</p>
           <h2>Local doesn’t mean magic. Cloud isn’t private.</h2>
-          <p>Local chats stay on your device. Cloud chats are requests to the provider you selected — their terms and retention policies apply. Parley stores your API keys in the OS credential store on Windows, not in the chat database. There is no Parley account, no analytics script on this page, and no hidden proxy service.</p>
+          <p>Local chats stay on your device. Cloud chats are requests to the provider you selected — their terms and retention policies apply. Parley stores desktop API keys in the Windows credential store and encrypts the optional Android Arena key with Android Keystore, not in the chat database. There is no Parley account, no analytics script on this page, and no hidden proxy service.</p>
           <p class="fineprint">The source is public on GitHub. Check the repository for the current licence and security notes before relying on a build.</p>
         </div>
         <div class="privacy-points">
-          <div><strong>Windows</strong><span>Keys in Credential Manager</span></div>
+          <div><strong>Desktop keys</strong><span>Windows Credential Manager</span></div>
+          <div><strong>Android key</strong><span>Encrypted with Android Keystore</span></div>
           <div><strong>Local GGUF</strong><span>Stays on your machine</span></div>
           <div><strong>One folder</strong><span>Explicit workspace grant</span></div>
           <div><strong>File writes</strong><span>Snapshots + approval for big changes</span></div>
