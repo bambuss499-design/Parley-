@@ -53,6 +53,7 @@ MOCK
 chmod +x "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 cd "$root"
+if scripts/publish-release.sh '../bad' 1 2 3 4 >/dev/null 2>&1; then echo 'Invalid tag was accepted' >&2; exit 1; fi
 if MOCK_SIGNING=debug scripts/publish-release.sh test 1 2 3 4 >/dev/null 2>&1; then echo 'Debug-signed app was accepted' >&2; exit 1; fi
 [ ! -e "$MOCK_LOG" ]
 if MOCK_BUILD_SHA=other scripts/publish-release.sh test 1 2 3 4 >/dev/null 2>&1; then echo 'Wrong commit was accepted' >&2; exit 1; fi
