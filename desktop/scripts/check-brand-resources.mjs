@@ -48,4 +48,23 @@ assert.match(fg, /viewportWidth="22"/);
 assert.match(fg, /viewportHeight="22"/);
 assert.match(fg, /M7,6h5\.2a3\.7,3\.7 0 0,1 0,7\.4H10\.2V17L7,14\.2V6z/);
 
-console.log('Windows, extension, favicon and Android launcher resources verified.');
+const callsManifest = (await read('calls/src/main/AndroidManifest.xml')).toString();
+for (const attribute of ['icon', 'roundIcon']) {
+  const ref = callsManifest.match(new RegExp(`android:${attribute}="@mipmap/([^"/]+)"`));
+  assert.ok(ref, `ParleyCalls ${attribute} reference missing`);
+  const icon = (await read(`calls/src/main/res/mipmap-anydpi-v26/${ref[1]}.xml`)).toString();
+  for (const part of ['foreground', 'background']) {
+    const drawable = icon.match(new RegExp(`<${part}\\s+android:drawable="@drawable/([^"/]+)"`));
+    assert.ok(drawable, `ParleyCalls ${attribute} ${part} missing`);
+    await exists(`calls/src/main/res/drawable/${drawable[1]}.xml`);
+  }
+}
+const callsBg = (await read('calls/src/main/res/drawable/ic_launcher_background.xml')).toString();
+const callsFg = (await read('calls/src/main/res/drawable/ic_launcher_foreground.xml')).toString();
+assert.match(callsBg, /#FFFFFF/i);
+assert.match(callsFg, /#3347D9/i);
+assert.match(callsFg, /viewportWidth="22"/);
+assert.match(callsFg, /viewportHeight="22"/);
+assert.match(callsFg, /M7,6h5\.2a3\.7,3\.7 0 0,1 0,7\.4H10\.2V17L7,14\.2V6z/);
+
+console.log('Windows, extension, favicon and both Android launcher resources verified.');
