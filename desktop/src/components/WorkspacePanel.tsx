@@ -258,7 +258,7 @@ export function WorkspacePanel({
   const handleUndoEditorSave = async () => {
     const undo = editorUndo;
     if (!undo || saving || editing || isReadOnly || settings.workspaceDir !== undo.workspace || selectedFile !== undo.path) return;
-    if (!window.confirm(`Undo the last editor save to ${undo.path}? Parley will refuse if the file contents changed since that save. Keep separate backups for important work.`)) return;
+    if (!window.confirm(`Undo the last editor save to ${undo.path}? Parley checks that the current contents still match that save. This check cannot prevent all concurrent filesystem changes; keep separate backups.`)) return;
     setSaving(true);
     try {
       await api.wsSaveEditorFile(undo.workspace, undo.path, undo.after, undo.before);
