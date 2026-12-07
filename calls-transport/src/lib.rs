@@ -1,5 +1,5 @@
 //! A bounded binary pairing protocol over an already-established WebSocket.
-//! This crate is not yet connected to Parley's app state or released clients.
+//! The experimental desktop and Android companion use the same protocol core.
 //! The caller owns routing, LAN/relay selection, attempt serialization,
 //! user-visible fingerprint comparison, and platform secure storage.
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
@@ -169,6 +169,28 @@ mod tests {
         let mut a = a.unwrap(); let mut b = b.unwrap();
         let (sent, message) = tokio::join!(b.send(b"reconnected"), a.receive());
         sent.unwrap(); assert_eq!(message.unwrap(), b"reconnected");
+    }
+
+    #[tokio::test]
+    async fn relay_entry_points_accept_already_received_frames() {
+        let (mut server, client) = sockets().await;
+        let mut invite = Invitation::new(); let code = invite.code().unwrap().to_string(); let room = invite.room();
+        let desktop = async {
+            let first = receive(&mut server, IO_TIMEOUT).await.unwrap();
+            pair_desktop_with_initial(server, &mut invite, first).await
+        };
+        let (a,b) = tokio::join!(desktop, pair_phone(client, &code, room));
+        let (a,b) = tokio::join!(a.unwrap().accept(), b.unwrap().accept());
+        let desktop_key = a.unwrap().paired_key().clone(); let phone_key = b.unwrap().paired_key().clone();
+        let (mut server, client) = sockets().await;
+        let desktop = async {
+            let first = receive(&mut server, IO_TIMEOUT).await.unwrap();
+            reconnect_desktop_with_initial(server, desktop_key, first).await
+        };
+        let (a,b) = tokio::join!(desktop, reconnect_phone(client, phone_key));
+        let mut a = a.unwrap(); let mut b = b.unwrap();
+        let (sent, received) = tokio::join!(b.send(b"relay test"), a.receive());
+        sent.unwrap(); assert_eq!(received.unwrap(), b"relay test");
     }
 
     #[tokio::test]
