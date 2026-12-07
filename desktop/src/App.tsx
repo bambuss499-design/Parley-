@@ -147,8 +147,8 @@ export function App() {
     setAutoRunning(false);
     setAutoStatus(reason);
     const stream = activeStreamRef.current;
-    if (previous && stream?.autoId === previous.id) void api.cancelChatStream(stream.streamId).catch(() => {});
-  }, []);
+    if (previous && stream?.autoId === previous.id) void api.cancelChatStream(stream.streamId).catch(() => pushToast('error', 'Could not cancel the current autopilot response. Stop the model or restart Parley.'));
+  }, [pushToast]);
   useEffect(() => {
     const timer = window.setInterval(() => autoTickRef.current(), 1000);
     return () => window.clearInterval(timer);
