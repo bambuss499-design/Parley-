@@ -1,0 +1,13 @@
+# Unified release
+
+Both Android builds require the persistent signing secrets described in `docs/android-signing.md`. CI builds without those secrets are debug-signed and the release gate rejects them. A key that differs from an existing installation's key cannot upgrade that installation even if the application ID matches.
+
+After the Windows, Android, ParleyCalls and browser extension workflows all succeed on the same commit of the current branch, use their run IDs:
+
+```sh
+scripts/publish-release.sh v1.0.0 WINDOWS_RUN_ID ANDROID_RUN_ID CALLS_RUN_ID EXTENSION_RUN_ID
+```
+
+The script checks the branch, commit, workflow path, conclusion, nonempty assets and Android signing mode before creating a single prerelease. For a deliberately partial release only after an artifact fails twice, pass `-` for its build group and set `ALLOW_PARTIAL=1`; the release notes disclose missing groups. The Windows build group contains both installer and portable ZIP. The extension is built independently.
+
+The optional GitHub Actions manual release workflow applies the same checks when workflow dispatch is available. GitHub may require that workflow to exist on the repository's default branch before it can be dispatched; the script works without changing the default branch. Neither path proves upgrade migration, device behavior, cryptographic security, relay deployment, or live provider integration. Test those independently before relying on them.
