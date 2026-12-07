@@ -24,7 +24,20 @@ jobs:
           data = {path: pathlib.Path(path).read_text() for path in paths}
           encoded = base64.b64encode(zlib.compress(json.dumps(data).encode(), 9)).decode()
           chunks = [encoded[i:i+3500] for i in range(0, len(encoded), 3500)]
-          for i, chunk in enumerate(chunks):
+          for i, chunk in list(enumerate(chunks))[:8]:
+              print(f'::notice title=Dependency locks {i+1}/{len(chunks)}::LOCKCHUNK:{i+1}:{len(chunks)}:{chunk}')
+          PYTHON
+      - name: Expose remaining compressed lockfile chunks
+        run: |
+          python3 - <<'PYTHON'
+          import base64, json, pathlib, zlib
+          paths = ['calls-crypto/Cargo.lock', 'calls-transport/Cargo.lock', 'desktop/src-tauri/Cargo.lock']
+          data = {path: pathlib.Path(path).read_text() for path in paths}
+          encoded = base64.b64encode(zlib.compress(json.dumps(data).encode(), 9)).decode()
+          chunks = [encoded[i:i+3500] for i in range(0, len(encoded), 3500)]
+          if len(chunks) > 16:
+              raise SystemExit('Lockfile annotation payload is too large')
+          for i, chunk in list(enumerate(chunks))[8:]:
               print(f'::notice title=Dependency locks {i+1}/{len(chunks)}::LOCKCHUNK:{i+1}:{len(chunks)}:{chunk}')
           PYTHON
       - uses: actions/upload-artifact@v6
