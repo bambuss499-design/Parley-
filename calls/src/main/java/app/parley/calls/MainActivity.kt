@@ -117,6 +117,7 @@ private fun CallsApp() {
     var keepListening by remember { mutableStateOf(ConnectionHub.serviceActive) }
     var incomingVoiceChat by remember { mutableStateOf<String?>(null) }
     var incomingAccepted by remember { mutableStateOf(false) }
+    var incomingRevision by remember { mutableIntStateOf(0) }
     val secureStore = remember { SecureStore(context) }
     val deviceId = remember {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
@@ -150,7 +151,7 @@ private fun CallsApp() {
                     }
                     "voice_invitation" -> {
                         val id = data.optString("conversationId")
-                        if (id.isNotEmpty() && id.length <= 128) { incomingAccepted = ConnectionHub.acceptedInvitation; incomingVoiceChat = id }
+                        if (id.isNotEmpty() && id.length <= 128) { incomingAccepted = ConnectionHub.acceptedInvitation; incomingVoiceChat = id; incomingRevision++ }
                     }
                     "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
@@ -189,7 +190,7 @@ private fun CallsApp() {
     LaunchedEffect(incomingVoiceChat) {
         if (incomingVoiceChat != null) { kotlinx.coroutines.delay(60_000); incomingVoiceChat = null }
     }
-    LaunchedEffect(incomingVoiceChat, incomingAccepted) {
+    LaunchedEffect(incomingVoiceChat, incomingAccepted, incomingRevision) {
         val id = incomingVoiceChat
         if (id != null && incomingAccepted && ConnectionHub.acceptedInvitation && ConnectionHub.activityVisible && connected && !sending) {
             incomingVoiceChat = null; ConnectionHub.clearInvitation()
@@ -447,16 +448,16 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
         }
     }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voice?.listen() else status = "Microphone permission is required."
+        if (granted && ConnectionHub.activityVisible) voice?.listen() else status = "Microphone permission is required while this screen is open."
     }
     LaunchedEffect(voice, automatic) {
-        if (automatic && voice != null && connected) {
+        if (automatic && voice != null && connected && ConnectionHub.activityVisible) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
             else microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
     LaunchedEffect(finalCaption, caption, autoActive, sending, waiting, connected) {
-        if (autoActive && finalCaption && caption.isNotBlank() && !sending && !waiting && connected) {
+        if (autoActive && finalCaption && caption.isNotBlank() && !sending && !waiting && connected && ConnectionHub.activityVisible) {
             val text = caption.trim(); finalCaption = false; caption = ""; onSubmit(text)
         }
     }
