@@ -287,7 +287,7 @@ export function App() {
 
           const finished = next.find((m) => m.id === cur.msgId);
           if (finished) {
-            api.saveMessage(finished).catch(() => {});
+            api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
             const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
             const now = Date.now();
             api
@@ -362,7 +362,7 @@ export function App() {
           );
           const finished = next.find((m) => m.id === cur.msgId);
           if (finished) {
-            api.saveMessage(finished).catch(() => {});
+            api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
             const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
             const now = Date.now();
             api
