@@ -1,0 +1,25 @@
+# Line endings.
+#
+# The repository is checked out on Linux, macOS and Windows. A Windows runner
+# defaults to CRLF, which broke the build: desktop/scripts/check-contrast.mjs
+# matched a selector containing a literal newline, so on Windows it could not
+# find the theme block and check:brand failed with "Studio block missing".
+#
+# Text is normalised to LF in the repository and in the working tree, so a
+# checkout is byte-identical everywhere. PowerShell and batch scripts are the
+# exception: they are kept CRLF, which is what Windows tooling expects.
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets must never be converted.
+*.png binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.apk binary
+*.zip binary
+*.exe binary

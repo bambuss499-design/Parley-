@@ -14,7 +14,9 @@ import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const root = resolve(import.meta.dirname, '../..');
-const css = readFileSync(join(root, 'desktop/src/theme.css'), 'utf8');
+// Normalise line endings: a Windows checkout has CRLF, and the selectors below
+// are matched against literal newlines.
+const css = readFileSync(join(root, 'desktop/src/theme.css'), 'utf8').replace(/\r\n/g, '\n');
 
 /** Reads a theme block by its selector, returning only the tokens it declares. */
 function tokensFor(selector) {
