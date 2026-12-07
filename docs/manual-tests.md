@@ -175,9 +175,9 @@ but the canvas has not been exercised in a real Tauri window here.
 3. Choose any supported cloud provider and model, or **Local model (loaded)** after loading a GGUF model in a local chat. Send: "List my open Roblox Studio
    windows." Expected: the model's answer contains a fenced JSON tool call for
    `list_roblox_studios`; an approval card shows the exact tool and arguments.
-4. Press **Run once**. Expected: the result is appended, the model continues
-   automatically for a final answer, and `studio_id` from the result is used in
-   later calls.
+4. Press **Run tool**. Expected: the result is appended, the model continues
+   automatically for a final answer, and the prompt tells it to reuse the
+   `studio_id` returned by `list_roblox_studios` in later calls.
 5. With a local model selected, repeat step 4. Expected: the local engine streams the answer and tool calls; no cloud request is made. If no local model is loaded, the panel asks you to load one instead of silently switching provider.
 6. Try a read-only tool (`script_read`, `inspect_instance`, `get_console_output`)
    and then a write (`execute_luau`, `multi_edit`, `save_place`). Expected:
@@ -189,9 +189,9 @@ but the canvas has not been exercised in a real Tauri window here.
    publishes, and `execute_luau` / `save_place` / `upload_image` are not
    undoable. Use a test place for the first run.
 
-The Rust MCP client has not been compiled or connected to Studio in this
-environment (no Rust toolchain and no Roblox Studio); the Windows CI build is
-the first compile check.
+The Rust MCP client compiles and its unit tests pass in the Windows CI build,
+but no real Roblox Studio session is available in this environment, so the
+handshake, tool listing and approval loop are still unverified against Studio.
 
 ## Website
 
