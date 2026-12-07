@@ -55,6 +55,8 @@ export function WorkspacePanel({
   const [editWorkspace, setEditWorkspace] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Only the most recent editor save is retained, in memory, until this panel closes.
+  const [editorUndo, setEditorUndo] = useState<{ workspace: string; path: string; before: string; after: string } | null>(null);
   const fileOpenRequest = useRef(0);
   const currentSelection = useRef({ file: selectedFile, workspace: settings.workspaceDir });
   currentSelection.current = { file: selectedFile, workspace: settings.workspaceDir };
@@ -235,6 +237,7 @@ export function WorkspacePanel({
     setSaving(true);
     try {
       await api.wsSaveEditorFile(workspace, selectedFile, editOriginal, editDraft);
+      if (editOriginal !== editDraft) setEditorUndo({ workspace, path: selectedFile, before: editOriginal, after: editDraft });
       if (currentSelection.current.file !== selectedFile || currentSelection.current.workspace !== workspace) return;
       setEditing(false);
       onToast('success', `Saved ${selectedFile}`);
@@ -250,6 +253,24 @@ export function WorkspacePanel({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleUndoEditorSave = async () => {
+    const undo = editorUndo;
+    if (!undo || saving || editing || isReadOnly || settings.workspaceDir !== undo.workspace || selectedFile !== undo.path) return;
+    if (!window.confirm(`Undo the last editor save to ${undo.path}? Parley will refuse if the file contents changed since that save. Keep separate backups for important work.`)) return;
+    setSaving(true);
+    try {
+      await api.wsSaveEditorFile(undo.workspace, undo.path, undo.after, undo.before);
+      setEditorUndo(null);
+      onToast('success', `Undid the editor save to ${undo.path}.`);
+      try {
+        const reloaded = await api.wsReadFile(undo.path, 1, 350);
+        if (currentSelection.current.file === undo.path && currentSelection.current.workspace === undo.workspace) setFileContent(reloaded);
+      } catch (error) { onToast('error', `Undo succeeded, but the preview could not be refreshed: ${String(error)}`); }
+      void refreshDir(relPath);
+    } catch (error) { onToast('error', `Could not undo: ${String(error)}`); }
+    finally { setSaving(false); }
   };
 
   const handleCreateItem = async () => {
@@ -692,6 +713,11 @@ export function WorkspacePanel({
                       style={{ borderColor: 'var(--glass-border)' }}
                     >
                       Ask AI
+                    </button>
+                  )}
+                  {!isReadOnly && !editing && editorUndo?.workspace === settings.workspaceDir && editorUndo.path === selectedFile && (
+                    <button onClick={() => void handleUndoEditorSave()} disabled={saving} className="px-2 py-1 rounded-lg text-[11px] border cursor-pointer" style={{ borderColor: 'var(--glass-border)' }} title="Only the last editor save in this panel can be undone">
+                      Undo editor save
                     </button>
                   )}
                   {!isReadOnly && !editing && (

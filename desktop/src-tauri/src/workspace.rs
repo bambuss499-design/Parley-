@@ -953,6 +953,21 @@ mod tests {
     }
 
     #[test]
+    fn undo_like_editor_save_refuses_external_changes() {
+        let root = std::env::temp_dir().join(format!("parley-undo-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("note"), "before").unwrap();
+        save_editor_file(&root, "note", "before", "after").unwrap();
+        fs::write(root.join("note"), "external change").unwrap();
+        assert!(save_editor_file(&root, "note", "after", "before").is_err());
+        assert_eq!(fs::read_to_string(root.join("note")).unwrap(), "external change");
+        fs::write(root.join("note"), "after").unwrap();
+        save_editor_file(&root, "note", "after", "before").unwrap();
+        assert_eq!(fs::read_to_string(root.join("note")).unwrap(), "before");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn sandbox_blocks_escape_and_allows_nested_rw() {
         let base = std::env::temp_dir().join(format!("parley-ws-test-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(base.join("sub")).unwrap();

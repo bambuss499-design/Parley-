@@ -5,7 +5,7 @@ These checks require real Windows and Android devices and a deployed relay. Pass
 ## Desktop and data
 
 - Install a matching Windows build, load a local model, send and cancel a response, restart, and verify the message history and partial response persist. Exercise Arena API model discovery, a real response, invalid credentials and rate limiting separately.
-- With a disposable workspace and independent backup, exercise reads, writes, edits, moves and deletes in full access; verify read-only mode denies mutations. Check snapshots are outside the workspace and inspect their contents. Automatic undo is not available; snapshots are unencrypted and must not be treated as an automatic recovery guarantee.
+- With a disposable workspace and independent backup, exercise reads, writes, edits, moves and deletes in full access; verify read-only mode denies mutations. Check snapshots are outside the workspace and inspect their contents. General or automatic undo is not available; the editor can undo its most recent save only while its panel remains open. Test that undo refuses a file changed externally. The content check is not atomic with replacement, and metadata may not be preserved. Snapshots are unencrypted and must not be treated as an automatic recovery guarantee.
 - Start read-only autopilot with low limits, confirm turns are at least one minute apart, stop during a response and check that the stream stops. Confirm that time, error and turn limits work and that workspace modifications are denied. Test Windows idle trigger and return activity, including sleep/resume. Provider requests can incur charges.
 - Test the browser bridge against a live Arena tab, including stop and reconnect. Browser/site changes can break this integration.
 
