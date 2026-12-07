@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
 import { behaviorOverrideKey, composeSystemPrompt } from './behavior';
-import { autopilotStopReason, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
+import { autopilotStopReason, autopilotTurnDue, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
@@ -819,7 +819,7 @@ export function App() {
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
     if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
-    if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || now - run.lastAt < 60_000) return;
+    if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
     if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
     run.lastAt = now; run.turns++; remoteBusy.current = true;

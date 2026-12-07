@@ -14,3 +14,7 @@ export function autopilotStopReason(run: AutopilotRun, now: number): string | nu
   if (run.errors >= run.limits.maxErrors) return 'Error limit reached';
   return null;
 }
+/** A backwards clock is never treated as a reason to launch a turn. */
+export function autopilotTurnDue(lastAt: number, now: number): boolean {
+  return now >= lastAt && now - lastAt >= 60_000;
+}
