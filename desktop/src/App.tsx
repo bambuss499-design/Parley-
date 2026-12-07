@@ -613,7 +613,17 @@ export function App() {
     }
   };
 
+  const modelChangeBlocked = () => {
+    if (!autoRef.current && !remoteBusy.current && !activeStreamRef.current && !answerSavePending.current) return false;
+    pushToast('info', 'Stop autopilot and wait for the current response to save before changing models.');
+    return true;
+  };
+  const handleUnloadModel = async () => {
+    if (modelChangeBlocked()) return;
+    try { await api.unloadModel(); } catch (error) { pushToast('error', String(error)); }
+  };
   const handleLoadModel = async (m: LocalModelEntry) => {
+    if (modelChangeBlocked()) return;
     try {
       pushToast('info', `Loading ${m.name} with GTX 1050 / RAM auto-tuner…`);
       const st = await api.loadModel({
@@ -1108,7 +1118,7 @@ export function App() {
               bridgeStatus={bridgeStatus}
               onUpdateSettings={handleUpdateSettings}
               onLoadModel={handleLoadModel}
-              onUnloadModel={() => api.unloadModel()}
+              onUnloadModel={handleUnloadModel}
               input={composerInput}
               onChangeInput={setComposerInput}
               composerImages={composerImages}
@@ -1224,8 +1234,9 @@ export function App() {
                 await api.cancelModelDownload(id);
               }}
               onLoadModel={handleLoadModel}
-              onUnloadModel={() => api.unloadModel()}
+              onUnloadModel={handleUnloadModel}
               onDeleteModel={async (m) => {
+                if (modelChangeBlocked()) return;
                 try {
                   if (engineStatus.modelPath === m.modelPath) {
                     await api.unloadModel();
