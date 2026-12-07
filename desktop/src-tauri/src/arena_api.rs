@@ -62,8 +62,14 @@ pub async fn arena_list_api_models() -> Result<Vec<String>, String> {
         return Err("Arena rejected the key. Check the key and account access.".into());
     }
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err("Arena rate limit reached. Wait and retry.".into());
+        let wait = response.headers().get(reqwest::header::RETRY_AFTER)
+            .and_then(|h| h.to_str().ok()).and_then(|s| s.parse::<u64>().ok());
+        return Err(match wait {
+            Some(seconds) => format!("Arena rate limit reached. Retry after {seconds} seconds."),
+            None => "Arena rate limit reached. Wait and retry.".into(),
+        });
     }
+    if status == reqwest::StatusCode::PAYMENT_REQUIRED { return Err("Arena requires available account funds. Check your balance or choose an eligible model.".into()); }
     if !status.is_success() {
         return Err(format!("Arena model discovery returned HTTP {}. Retry later.", status.as_u16()));
     }
@@ -110,6 +116,7 @@ pub(crate) async fn stream_chat(
                 None => "Arena rate limit reached. Wait and retry.".into(),
             });
         }
+        if status == reqwest::StatusCode::PAYMENT_REQUIRED { return Err("Arena requires available account funds. Check your balance or choose an eligible model.".into()); }
         if !status.is_success() {
             return Err(format!("Arena returned HTTP {}. Check the selected model and retry.", status.as_u16()));
         }
