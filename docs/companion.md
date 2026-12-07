@@ -9,6 +9,8 @@ ParleyCalls is experimental. Pairing and encryption have not had an independent 
 3. Start pairing and compare the confirmation string on both devices. Approve only if it matches. Remove the pairing on both devices if either device is lost or compromised.
 4. For a new session after restarting Parley, start the paired connection in Windows settings and tap Reconnect on the phone. Open the same existing chat on the computer before sending from the phone. Refresh the phone chat to see a completed answer; snapshots omit attachments and shorten long messages.
 
+The phone's Autopilot controls can start or stop the desktop's bounded read-only run for the chat currently open on the computer. They require a live paired connection; they do not create a background call. See `docs/autopilot.md` for limits and risks.
+
 Phone messages can use the chat's configured provider and workspace permissions. If workspace tools are enabled, requests may cause file operations under the existing access settings. Review the desktop activity and keep independent backups; automatic undo is not yet available.
 
 ## Optional relay
