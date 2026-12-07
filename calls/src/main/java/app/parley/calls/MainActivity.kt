@@ -95,6 +95,7 @@ private fun CallsApp() {
     var chatLines by remember { mutableStateOf<List<ChatLine>>(emptyList()) }
     var selectedChat by remember { mutableStateOf<ChatSummary?>(null) }
     var chatDraft by remember { mutableStateOf("") }
+    val drafts = remember { mutableStateMapOf<String, String>() }
     var sending by remember { mutableStateOf(false) }
     var voicePending by remember { mutableStateOf(false) }
     var voiceWaiting by remember { mutableStateOf(false) }
@@ -136,7 +137,7 @@ private fun CallsApp() {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
                         if (data.optBoolean("ok")) {
-                            if (voicePending) voiceWaiting = true else chatDraft = ""
+                            if (voicePending) voiceWaiting = true else { chatDraft = ""; selectedChat?.let { drafts.remove(it.id) } }
                         }
                         voicePending = false
                     }
@@ -171,13 +172,13 @@ private fun CallsApp() {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("ParleyCalls", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = { page = Page.Settings }) { Text("Settings") }
+            TextButton(onClick = { page = Page.Settings }, enabled = !sending) { Text("Settings") }
         }
     }, bottomBar = {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { page = Page.Pair }) { Text("Pair") }
-            TextButton(onClick = { page = Page.Chats }) { Text("Chats") }
-            TextButton(onClick = { page = Page.Settings }) { Text("Settings") }
+            TextButton(onClick = { page = Page.Pair }, enabled = !sending) { Text("Pair") }
+            TextButton(onClick = { page = Page.Chats }, enabled = !sending) { Text("Chats") }
+            TextButton(onClick = { page = Page.Settings }, enabled = !sending) { Text("Settings") }
         }
     }) { inset ->
         Column(Modifier.fillMaxSize().padding(inset).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -216,7 +217,7 @@ private fun CallsApp() {
                     if (paired && !connected) Button(onClick = { try { client.resume(deviceId, lan, relay); pairing = true } catch (error: Exception) { pairNotice = error.message ?: "Could not reconnect." } }, enabled = !pairing && (lan.isNotBlank() || relay.isNotBlank())) { Text("Reconnect") }
                     if (partialChats) Text("Only the first 100 chats are shown.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     chats.forEach { chat ->
-                        OutlinedButton(onClick = { selectedChat = chat; chatLines = emptyList(); page = Page.Chat; if (!client.requestChat(chat.id)) pairNotice = "The session is disconnected." }, enabled = connected, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }
+                        OutlinedButton(onClick = { selectedChat = chat; chatDraft = drafts[chat.id].orEmpty(); chatLines = emptyList(); page = Page.Chat; if (!client.requestChat(chat.id)) pairNotice = "The session is disconnected." }, enabled = connected, modifier = Modifier.fillMaxWidth()) { Text(chat.title) }
                     }
                     if (pairNotice.isNotEmpty()) Text(pairNotice, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -232,7 +233,7 @@ private fun CallsApp() {
                         }
                     }
                     OutlinedButton(onClick = { voiceWaiting = false; page = Page.VoiceChat }, enabled = connected && !sending) { Text("Voice conversation") }
-                    OutlinedTextField(value = chatDraft, onValueChange = { chatDraft = it }, label = { Text("Message") }, enabled = connected && !sending, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = chatDraft, onValueChange = { value -> chatDraft = value; selectedChat?.let { drafts[it.id] = value } }, label = { Text("Message") }, enabled = connected && !sending, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             val target = selectedChat
@@ -280,7 +281,7 @@ private fun CallsApp() {
                     Text(if (paired) "Paired. Text chats are available while connected." else "Not paired")
                     OutlinedButton(onClick = { unpairDialog = true }, enabled = paired) { Text("Unpair") }
                     if (unpairDialog) AlertDialog(onDismissRequest = { unpairDialog = false }, title = { Text("Unpair computer?") }, text = { Text("Remove the stored key from this phone. Also unpair on your computer.") }, confirmButton = {
-                        TextButton(onClick = { client.cancel(); runCatching { secureStore.clear() }.onSuccess { paired = false; connected = false; chats = emptyList(); chatLines = emptyList(); pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
+                        TextButton(onClick = { client.cancel(); runCatching { secureStore.clear() }.onSuccess { paired = false; connected = false; chats = emptyList(); chatLines = emptyList(); drafts.clear(); chatDraft = ""; pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
                     }, dismissButton = { TextButton(onClick = { unpairDialog = false }) { Text("Cancel") } })
                 }
             }
