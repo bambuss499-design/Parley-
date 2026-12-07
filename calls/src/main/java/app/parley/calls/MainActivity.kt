@@ -434,7 +434,10 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
     var status by remember { mutableStateOf("Tap Speak to dictate a message.") }
     var voice by remember { mutableStateOf<VoiceSession?>(null) }
     var autoActive by remember { mutableStateOf(automatic) }
-    val canAutoListen = rememberUpdatedState(autoActive && connected && !sending)
+    var soundEnabled by remember { mutableStateOf(true) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var screenActive by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    val canAutoListen = rememberUpdatedState(autoActive && soundEnabled && connected && !sending && screenActive)
     DisposableEffect(context) {
         val session = VoiceSession(context, { text, final -> caption = text; finalCaption = final }, { status = it }, {
             if (canAutoListen.value && ConnectionHub.activityVisible) voice?.listen()
@@ -442,16 +445,16 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
         voice = session
         onDispose { session.close(); voice = null }
     }
-    LaunchedEffect(waiting, latestAnswer?.id, voice, status) {
-        if (waiting && latestAnswer != null && latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null) {
+    LaunchedEffect(waiting, latestAnswer?.id, voice, status, screenActive, soundEnabled) {
+        if (screenActive && soundEnabled && waiting && latestAnswer != null && latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null) {
             if (voice?.speak(latestAnswer.text) == true) onAnswerSpoken()
         }
     }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && ConnectionHub.activityVisible) voice?.listen() else status = "Microphone permission is required while this screen is open."
     }
-    LaunchedEffect(voice, automatic) {
-        if (automatic && voice != null && connected && ConnectionHub.activityVisible) {
+    LaunchedEffect(voice, automatic, screenActive) {
+        if (autoActive && automatic && voice != null && connected && screenActive && ConnectionHub.activityVisible) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
             else microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -461,10 +464,10 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
             val text = caption.trim(); finalCaption = false; caption = ""; onSubmit(text)
         }
     }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, voice) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { autoActive = false; voice?.mute() }
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) screenActive = true
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { screenActive = false; autoActive = false; voice?.mute() }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -474,7 +477,7 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
     Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(112.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp)
             .background(MaterialTheme.colorScheme.primary, CircleShape).clickable(enabled = connected && !sending) {
-                finalCaption = false
+                soundEnabled = true; finalCaption = false
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
                 else microphone.launch(Manifest.permission.RECORD_AUDIO)
             }.semantics { contentDescription = "Speak or interrupt playback" }, contentAlignment = Alignment.Center) {
@@ -487,7 +490,7 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
     if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSubmit(caption.trim()); finalCaption = false }, enabled = connected && !sending && !waiting && finalCaption && caption.isNotBlank()) { Text("Send transcript") }
-        OutlinedButton(onClick = { autoActive = false; voice?.mute() }) { Text("Mute") }
+        OutlinedButton(onClick = { autoActive = false; soundEnabled = false; voice?.mute() }) { Text("Mute") }
         OutlinedButton(onClick = onEnd, enabled = !sending) { Text("End") }
     }
 }
