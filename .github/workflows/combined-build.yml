@@ -1,0 +1,35 @@
+name: Download Parley for Windows and Android
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: combined-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  collect:
+    name: Combine matching app builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Wait for builds and gather artifacts
+        run: scripts/collect-builds.sh combined-artifacts
+      - name: Upload Windows and Android bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: Parley-Windows-and-Android
+          path: combined-artifacts/
+          if-no-files-found: error
+          retention-days: 30
