@@ -23,7 +23,7 @@ jobs:
           paths = ['calls-crypto/Cargo.lock', 'calls-transport/Cargo.lock', 'desktop/src-tauri/Cargo.lock']
           data = {path: pathlib.Path(path).read_text() for path in paths}
           encoded = base64.b64encode(zlib.compress(json.dumps(data).encode(), 9)).decode()
-          chunks = [encoded[i:i+6000] for i in range(0, len(encoded), 6000)]
+          chunks = [encoded[i:i+3500] for i in range(0, len(encoded), 3500)]
           for i, chunk in enumerate(chunks):
               print(f'::notice title=Dependency locks {i+1}/{len(chunks)}::LOCKCHUNK:{i+1}:{len(chunks)}:{chunk}')
           PYTHON
