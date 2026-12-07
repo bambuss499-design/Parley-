@@ -394,7 +394,7 @@ export function App() {
     };
   }, [pushToast, stopAutopilot]);
 
-  // Global Keyboard Shortcuts & Hold-'A' Detection for Arena Agent Mode Chats
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.key.toLowerCase() === 'b') {
