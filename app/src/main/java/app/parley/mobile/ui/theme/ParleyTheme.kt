@@ -76,7 +76,8 @@ fun paletteFor(style: ThemeStyle, systemDark: Boolean = false): ParleyPalette {
             accentPrimary = if (dark) Color(0xFFD97757) else Color(0xFFC96442),
             accentSecondary = if (dark) Color(0xFFE5B96B) else Color(0xFFB05730),
             codeBackground = if (dark) Color(0xFF1F1E1D) else Color(0xFFF0EEE6),
-            prideGradient = listOf(Color(0xFFD97757), Color(0xFFC96442)),
+            // One accent per theme keeps the existing palette contract.
+            prideGradient = listOf(if (dark) Color(0xFFD97757) else Color(0xFFC96442), if (dark) Color(0xFFD97757) else Color(0xFFC96442)),
             statusSuccess = if (dark) Color(0xFF7FBF8F) else Color(0xFF3F7D52),
             statusWarning = if (dark) Color(0xFFE5B96B) else Color(0xFF9A7125),
             statusError = if (dark) Color(0xFFF0866B) else Color(0xFFB23A2A)
