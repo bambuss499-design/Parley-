@@ -167,6 +167,7 @@ export interface ChatMessage {
   tokenCount: number | null;
   workDurationMs?: number | null;
   modelId?: string | null;
+  routingReason?: string;
   createdAt: number;
 }
 

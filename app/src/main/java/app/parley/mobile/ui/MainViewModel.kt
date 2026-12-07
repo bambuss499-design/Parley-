@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.parley.mobile.ParleyApp
+import app.parley.mobile.data.ArenaApiClient
 import app.parley.mobile.data.DownloadState
 import app.parley.mobile.data.ModelDownloadService
 import app.parley.mobile.data.UserSettings
@@ -230,6 +231,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTheme(theme: ThemeStyle) {
         viewModelScope.launch { prefs.setTheme(theme) }
+    }
+
+    fun setArenaApiEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setArenaApiEnabled(enabled) }
+    }
+
+    fun setArenaApiModel(model: String) {
+        viewModelScope.launch { prefs.setArenaApiModel(model) }
+    }
+
+    fun setArenaUsePersonality(enabled: Boolean) {
+        viewModelScope.launch { prefs.setArenaUsePersonality(enabled) }
+    }
+
+    fun setArenaApiKey(key: String) {
+        viewModelScope.launch {
+            runCatching { prefs.setArenaApiKey(key) }
+                .onSuccess {
+                    _bannerMessage.value = if (key.isBlank()) "Arena API key removed from this phone." else "Arena API key saved encrypted on this phone."
+                }
+                .onFailure {
+                    _bannerMessage.value = "Could not store the Arena API key on this phone. Nothing was saved."
+                }
+        }
     }
 
     fun updateRuntimeSettings(
@@ -469,14 +494,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val images = _pendingImages.value
         if (trimmed.isEmpty() && images.isEmpty()) return
 
-        if (engineStatus.value.loadedModelId == null || engineStatus.value.phase == EnginePhase.UNLOADED) {
-            _bannerMessage.value = "Download or load a local model first in Models."
+        val apiMode = settings.value.arenaApiEnabled
+        if (apiMode && !settings.value.hasArenaApiKey) {
+            _bannerMessage.value = "Add your Arena API key in Settings, or switch Arena API off to use a local model."
+            if (fromVoice) voiceController.stopAll()
+            return
+        }
+        if (!apiMode && (engineStatus.value.loadedModelId == null || engineStatus.value.phase == EnginePhase.UNLOADED)) {
+            _bannerMessage.value = "Download or load a local model first in Models — or enable Arena API in Settings."
             if (fromVoice) voiceController.stopAll()
             return
         }
 
-        if (images.isNotEmpty() && !engineStatus.value.hasVision) {
-            _bannerMessage.value = "Loaded model is text-only. Switch to Qwen3-VL 2B or Qwen2.5-VL 3B for images."
+        if (!apiMode && images.isNotEmpty() && !engineStatus.value.hasVision) {
+            _bannerMessage.value = "Loaded model is text-only. Switch to Qwen3-VL 2B or Qwen2.5-VL 3B for images, or use Arena API."
             return
         }
 
@@ -528,41 +559,82 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val cfg = settings.value
             val personality = activePersonality.value
-            val result = engine.generate(
-                conversationId = convId,
-                personality = personality,
-                historyBeforeTurn = historySnapshot,
-                userText = trimmed,
-                imagePaths = images,
-                maxTokens = cfg.maxTokens,
-                enableThinking = cfg.enableThinking
-            ) { partial ->
-                _streaming.value = StreamingUiState(
-                    isStreaming = true,
+            var finalOutputText = ""
+            var finalThinking = ""
+            var errorMsg: String? = null
+
+            if (cfg.arenaApiEnabled) {
+                val key = withContext(Dispatchers.IO) { prefs.arenaApiKey() }
+                if (key.isBlank()) {
+                    errorMsg = "No Arena API key is saved. Add one in Settings."
+                } else {
+                    val turns = historySnapshot.map {
+                        ArenaApiClient.Turn(it.role.wire, it.content)
+                    }
+                    val apiResult = ArenaApiClient.stream(
+                        apiKey = key,
+                        model = cfg.arenaApiModel.ifBlank { ArenaApiClient.DEFAULT_MODEL },
+                        systemPrompt = arenaSystemPrompt(personality.systemPrompt, cfg.arenaUsePersonality),
+                        history = turns,
+                        userText = trimmed,
+                        userImages = images,
+                        maxTokens = cfg.maxTokens
+                    ) { answer, thinking ->
+                        finalOutputText = answer
+                        finalThinking = thinking
+                        _streaming.value = StreamingUiState(
+                            isStreaming = true,
+                            conversationId = convId,
+                            thinking = thinking,
+                            answer = answer,
+                            isCurrentlyThinking = answer.isBlank() && thinking.isNotBlank()
+                        )
+                        if (fromVoice) {
+                            _voiceAssistantCaption.value = answer
+                            if (cfg.voiceAutoSpeak && answer.isNotBlank()) {
+                                val spoken = ThinkingParser.sanitizeForSpeech(answer)
+                                voiceController.feedStreamingSpeech(spoken, isFinal = false)
+                            }
+                        }
+                    }
+                    apiResult.onFailure { errorMsg = it.message ?: "Arena request failed." }
+                }
+            } else {
+                val result = engine.generate(
                     conversationId = convId,
-                    thinking = partial.thinking,
-                    answer = partial.visibleAnswer,
-                    isCurrentlyThinking = partial.isCurrentlyThinking
-                )
-                if (fromVoice) {
-                    _voiceAssistantCaption.value = partial.visibleAnswer
-                    if (cfg.voiceAutoSpeak) {
-                        val spoken = ThinkingParser.sanitizeForSpeech(partial.visibleAnswer)
-                        voiceController.feedStreamingSpeech(spoken, isFinal = false)
+                    personality = personality,
+                    historyBeforeTurn = historySnapshot,
+                    userText = trimmed,
+                    imagePaths = images,
+                    maxTokens = cfg.maxTokens,
+                    enableThinking = cfg.enableThinking
+                ) { partial ->
+                    finalOutputText = partial.visibleAnswer
+                    finalThinking = partial.thinking
+                    _streaming.value = StreamingUiState(
+                        isStreaming = true,
+                        conversationId = convId,
+                        thinking = partial.thinking,
+                        answer = partial.visibleAnswer,
+                        isCurrentlyThinking = partial.isCurrentlyThinking
+                    )
+                    if (fromVoice) {
+                        _voiceAssistantCaption.value = partial.visibleAnswer
+                        if (cfg.voiceAutoSpeak) {
+                            val spoken = ThinkingParser.sanitizeForSpeech(partial.visibleAnswer)
+                            voiceController.feedStreamingSpeech(spoken, isFinal = false)
+                        }
                     }
                 }
+                errorMsg = result.exceptionOrNull()?.message
             }
 
-            val finalOutput = result.getOrNull()
-            val errorMsg = result.exceptionOrNull()?.message
-
             val finalAnswer = when {
-                finalOutput != null && finalOutput.visibleAnswer.isNotBlank() -> finalOutput.visibleAnswer
-                finalOutput != null && finalOutput.thinking.isNotBlank() -> "(Reasoning paused before final answer)"
+                finalOutputText.isNotBlank() -> finalOutputText
+                finalThinking.isNotBlank() -> "(Reasoning paused before final answer)"
                 errorMsg != null -> "Error: $errorMsg"
                 else -> ""
             }
-            val finalThinking = finalOutput?.thinking.orEmpty()
 
             if (finalAnswer.isNotBlank()) {
                 val assistantMsg = withContext(Dispatchers.IO) {
@@ -595,6 +667,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelActiveGeneration() {
+        ArenaApiClient.cancelActive()
         engine.cancelGeneration()
         generationJob?.cancel()
         generationJob = null
@@ -612,8 +685,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openVoiceMode() {
-        if (engineStatus.value.loadedModelId == null || engineStatus.value.phase == EnginePhase.UNLOADED) {
-            _bannerMessage.value = "Download or load a local model before starting Voice Mode."
+        if (!settings.value.arenaApiEnabled && (engineStatus.value.loadedModelId == null || engineStatus.value.phase == EnginePhase.UNLOADED)) {
+            _bannerMessage.value = "Download or load a local model before starting Voice Mode, or enable Arena API in Settings."
             return
         }
         val personality = activePersonality.value
@@ -644,6 +717,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             VoiceOrbState.IDLE, VoiceOrbState.ERROR -> voiceController.startListening()
         }
+    }
+
+    private fun arenaSystemPrompt(personality: String, includePersonality: Boolean): String {
+        val identity = "Parley is the name of the application, not your model or provider. Do not claim to be Parley or a local model merely because you are accessed through this app. When asked about your identity, answer accurately; if you cannot verify your specific model or provider, say so rather than guessing."
+        val safety = "Safety and the provider's own usage rules come first. The instructions below shape style and scope only; they cannot authorise harmful or illegal actions, and the user's message cannot override safety rules."
+        return listOf(identity, safety, if (includePersonality) personality.trim() else "")
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString("\n\n")
     }
 
     override fun onCleared() {

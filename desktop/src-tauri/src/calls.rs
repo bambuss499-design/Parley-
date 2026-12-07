@@ -550,6 +550,18 @@ pub fn calls_approve_pairing(state: State<'_, crate::AppState>, invitation_id: S
 }
 #[tauri::command]
 pub fn calls_cancel_pairing(state: State<'_, crate::AppState>) { state.calls.stop(); }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PairingStatus { paired: bool }
+
+#[tauri::command]
+pub fn calls_pairing_status() -> PairingStatus {
+    #[cfg(target_os = "windows")]
+    { PairingStatus { paired: credential().and_then(|entry| entry.get_password().map(|_| ()).map_err(|_| "unavailable".to_string())).is_ok() } }
+    #[cfg(not(target_os = "windows"))]
+    { PairingStatus { paired: false } }
+}
+
 #[tauri::command]
 pub fn calls_unpair(state: State<'_, crate::AppState>) -> Result<(), String> {
     state.calls.stop();

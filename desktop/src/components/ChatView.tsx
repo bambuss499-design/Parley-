@@ -2,7 +2,7 @@ import { ProviderModelPicker } from './ProviderModelPicker';
 import { mechanicalKeysEnabled, playMechanicalKey, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
 import { getDefaultChatKind } from '../chatDefaults';
 import { DevTeamPanel } from './DevTeamPanel';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import {
   ArrowDown,
@@ -17,6 +17,7 @@ import {
   Globe,
   HardDrive,
   Image as ImageIcon,
+  Terminal,
   Loader2,
   Sparkles,
   Zap,
@@ -41,6 +42,9 @@ import type {
 import { Composer } from './Composer';
 import { MessageBubble } from './MessageBubble';
 import { WorkspacePanel } from './WorkspacePanel';
+import { CiTerminal } from './CiTerminal';
+import { formatCooldown } from '../chatBudget';
+import { chatSpend, formatSpend } from '../spend';
 
 interface ChatViewProps {
   arenaModel: string;
@@ -73,6 +77,8 @@ interface ChatViewProps {
   onAddImages: (imgs: string[]) => void;
   onRemoveImage: (idx: number) => void;
   onSend: (overrideText?: string) => void;
+  cooldownMs?: number;
+  onDisableCooldown?: () => void;
   onStop: () => void;
   listening: boolean;
   onToggleVoiceMic: () => void;
@@ -144,6 +150,8 @@ export function ChatView({
   onAddImages,
   onRemoveImage,
   onSend,
+  cooldownMs = 0,
+  onDisableCooldown,
   onStop,
   listening,
   onToggleVoiceMic,
@@ -158,6 +166,8 @@ export function ChatView({
   onToast,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+  const lastMessageCount = useRef(0);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [keysOn, setKeysOn] = useState(mechanicalKeysEnabled);
   useEffect(() => subscribeMechanicalKeys(() => setKeysOn(mechanicalKeysEnabled())), []);
@@ -173,16 +183,23 @@ export function ChatView({
   useEffect(() => { setTeamOpen(false); }, [conversation?.id]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [ciOpen, setCiOpen] = useState(false);
   const [activityMessageId, setActivityMessageId] = useState<string | null>(null);
   const activityMessage = messages.find((message) => message.id === activityMessageId) ?? [...messages].reverse().find((message) => message.role === 'assistant');
   useEffect(() => { setActivityMessageId(null); }, [conversation?.id]);
   const chatKind = conversation?.kind ?? getDefaultChatKind();
   const isArenaChat = chatKind === 'arena_agent';
   const isArenaApi = chatKind === 'arena_api';
+  const spend = useMemo(
+    () => chatSpend(messages, arenaModel, messages.map(message => message.id)),
+    [messages, arenaModel],
+  );
 
   const scrollToBottom = (smooth = true) => {
     const el = scrollRef.current;
     if (!el) return;
+    stickToBottom.current = true;
+    setShowScrollBottom(false);
     el.scrollTo({
       top: el.scrollHeight,
       behavior: smooth ? 'smooth' : 'auto',
@@ -192,16 +209,22 @@ export function ChatView({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 180;
-    if (nearBottom || streamingMsgId) {
-      scrollToBottom(false);
-    }
+    // A new user message always brings the conversation back to the bottom.
+    // Streaming tokens only follow if the reader has not scrolled away, so an
+    // expanded code block far above is never yanked out of view.
+    const grew = messages.length > lastMessageCount.current;
+    const newest = messages[messages.length - 1];
+    if (grew && newest?.role === 'user') stickToBottom.current = true;
+    lastMessageCount.current = messages.length;
+    if (!stickToBottom.current) return;
+    scrollToBottom(false);
   }, [messages, streamingMsgId]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottom.current = dist < 120;
     setShowScrollBottom(dist > 200);
   };
 
@@ -237,7 +260,7 @@ export function ChatView({
   return (
     <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1><button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{spend.totalTokens > 0 && <span className="chat-spend" title={spend.anyEstimate ? 'Estimated from message length; provider usage may differ.' : 'Token usage reported by the model.'}>{formatSpend(spend.totalTokens, spend.totalUsd, spend.priced, spend.anyEstimate)}</span>}<button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle">Dev Team</button>}<button onClick={() => { setCiOpen(true); setActivityOpen(false); setDrawerOpen(false); setTeamOpen(false); }} className="activity-toggle" title="Run local build and test commands"><Terminal size={16} /> CI</button><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}
         {/* Top Chat Toolbar */}
         <div
@@ -620,6 +643,7 @@ export function ChatView({
                   }
                   onEditUser={!streamingMsgId ? onEditUser : undefined}
                   onShowActivity={() => { setActivityMessageId(msg.id); setActivityOpen(true); setDrawerOpen(false); }}
+                  usage={spend.perMessage.get(msg.id)}
                 />
               );
             })}
@@ -638,7 +662,15 @@ export function ChatView({
         </button>
       )}
 
+      {ciOpen && <CiTerminal onClose={() => setCiOpen(false)} />}
+
       {/* Composer */}
+      {cooldownMs > 0 && (
+        <div role="status" className="mx-4 mb-2 rounded-xl border px-3 py-2 text-xs flex items-center justify-between gap-3" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)', color: 'var(--fg)' }}>
+          <span>Money-saving cooldown: {formatCooldown(cooldownMs)} left. New messages are paused until it ends.</span>
+          <button type="button" onClick={onDisableCooldown} className="rounded-lg border px-2.5 py-1 font-semibold" style={{ borderColor: 'var(--accent-line)' }}>Turn off cooldown</button>
+        </div>
+      )}
       <Composer
         input={input}
         onChangeInput={onChangeInput}
@@ -646,6 +678,8 @@ export function ChatView({
         onAddImages={onAddImages}
         onRemoveImage={onRemoveImage}
         onSend={() => onSend()}
+        blocked={cooldownMs > 0}
+        blockedHint={cooldownMs > 0 ? 'Money-saving cooldown is active.' : undefined}
         onStop={onStop}
         isStreaming={Boolean(streamingMsgId)}
         listening={listening}

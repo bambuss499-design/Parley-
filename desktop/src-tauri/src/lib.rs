@@ -4,6 +4,7 @@ mod command_snapshots;
 mod command_watchdog;
 mod bridge;
 mod calls;
+mod ci;
 mod db;
 mod downloader;
 mod engine;
@@ -45,6 +46,7 @@ struct AppState {
     calls: Arc<calls::CallsManager>,
     default_model_dir: PathBuf,
     pending_write: std::sync::Mutex<Option<command_session::StagedWrite>>,
+    ci_running: std::sync::atomic::AtomicBool,
 }
 
 #[tauri::command]
@@ -917,6 +919,7 @@ pub fn run() {
                 calls: Arc::new(calls::CallsManager::default()),
                 default_model_dir,
                 pending_write: std::sync::Mutex::new(None),
+                ci_running: std::sync::atomic::AtomicBool::new(false),
             });
             Ok(())
         })
@@ -956,6 +959,10 @@ pub fn run() {
             get_command_reference,
             approve_staged_write,
             deny_staged_write,
+            providers::cloud_provider_balance,
+            calls::calls_pairing_status,
+            ci::ci_plan,
+            ci::ci_run,
             get_user_idle_seconds,
             cancel_chat_stream,
             set_workspace_directory,

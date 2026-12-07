@@ -13,6 +13,8 @@ export function ProviderModelPicker({ provider, model, onSelectProvider, onSelec
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [balance, setBalance] = useState<{ available: boolean; currency: string; remaining: number | null; used: number | null; note: string } | null>(null);
+  const [balanceBusy, setBalanceBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const meta = getCloudProvider(provider);
@@ -32,7 +34,13 @@ export function ProviderModelPicker({ provider, model, onSelectProvider, onSelec
     return () => { document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', escape); };
   }, [open]);
   useEffect(() => () => { request.current++; }, []);
-  useEffect(() => { setModels(meta.fallbackModels); setError(''); }, [provider]);
+  useEffect(() => { setModels(meta.fallbackModels); setError(''); setBalance(null); }, [provider]);
+  const checkBalance = async () => {
+    setBalanceBusy(true);
+    try { setBalance(await api.providerBalance(provider)); }
+    catch (reason) { setBalance({ available: false, currency: 'USD', remaining: null, used: null, note: String(reason) }); }
+    finally { setBalanceBusy(false); }
+  };
   const filtered = models.filter(id => id.toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="arena-picker" ref={root}>
     <button className="arena-picker-trigger" aria-expanded={open} aria-haspopup="dialog" onClick={() => { const next = !open; setOpen(next); if (next) void refresh(); }}>
@@ -60,6 +68,13 @@ export function ProviderModelPicker({ provider, model, onSelectProvider, onSelec
       {!busy && filtered.length === 0 && <p className="arena-picker-note">No matches. You can still use the typed model ID below.</p>}
       <div className="arena-picker-list">{filtered.map(id => <button key={id} aria-pressed={model === id} onClick={() => { onSelectModel(id); setOpen(false); setQuery(''); }}><ModelIcon id={id}/><span>{modelLabel(id)}{id !== modelLabel(id) && <small>{id}</small>}<small className="provider-price">{priceLabel(priceForModel(id))}</small></span>{model === id && <span aria-label="Selected">✓</span>}</button>)}</div>
       {query.trim() && !models.some(id => id === query.trim()) && <button className="provider-custom-model" onClick={() => { onSelectModel(query.trim()); setOpen(false); setQuery(''); }}>Use model ID “{query.trim()}”</button>}
+      <div className="provider-balance" role="status">
+        {balance ? (balance.available
+          ? <><strong>{balance.remaining === null ? 'Balance available' : `${balance.currency === 'USD' ? '$' : ''}${balance.remaining.toFixed(2)} left`}</strong>{balance.used !== null && <span> · used {balance.currency === 'USD' ? '$' : ''}{balance.used.toFixed(2)}</span>}<small>{balance.note} Estimates are approximate; your provider invoice is authoritative.</small></>
+          : <><strong>Balance unavailable</strong><small>{balance.note}</small></>) : (
+          <button type="button" onClick={() => void checkBalance()} disabled={balanceBusy}>{balanceBusy ? 'Checking balance…' : 'Check remaining balance'}</button>
+        )}
+      </div>
       <div className="provider-picker-foot"><button onClick={() => { setOpen(false); onOpenKeys(); }}><KeyRound size={14}/> Manage API keys</button><a href={meta.keyUrl} target="_blank" rel="noopener noreferrer">Get a key</a></div>
       <p className="arena-picker-note">{meta.hint} Keys are stored in Windows Credential Manager; messages and requested files are sent to {meta.label}.</p>
     </div>}

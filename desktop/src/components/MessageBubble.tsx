@@ -1,6 +1,9 @@
 import { ModelBadge } from './ModelBadge';
-import { isValidElement, useState, type ReactNode } from 'react';
+import { isValidElement, memo, useState, type ReactNode } from 'react';
 import { stripCommandBlocks } from '../chatDisplay';
+import { formatTokens } from '../spend';
+import { formatUsd } from '../modelPricing';
+import type { MessageSpend } from '../spend';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
@@ -31,14 +34,25 @@ interface MessageBubbleProps {
   onRegenerate?: () => void;
   onEditUser?: (message: ChatMessage, newText: string) => void;
   onShowActivity?: () => void;
+  usage?: MessageSpend;
 }
+
+function formatSpendLabel(usage: MessageSpend): string {
+  const prefix = usage.approximate ? '≈ ' : '';
+  const tokens = `${prefix}${formatTokens(usage.totalTokens)} tok`;
+  return usage.costUsd === null ? tokens : `${tokens} · ${prefix}${formatUsd(usage.costUsd)}`;
+}
+
+const expandedCards = new Map<string, boolean>();
 
 function CodeCard({
   className,
   children,
+  persistKey,
 }: {
   className?: string;
   children?: ReactNode;
+  persistKey?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const rawCode = String(children ?? '').replace(/\n$/, '');
@@ -49,7 +63,15 @@ function CodeCard({
   // A generated website is written to the workspace. Keep its source out of
   // the way instead of flooding the answer with hundreds of lines.
   const collapsible = isDocument || rawCode.length > 3000 || lineCount > 40;
-  const [expanded, setExpanded] = useState(!collapsible);
+  const key = persistKey ?? `${lang}:${lineCount}:${rawCode.slice(0, 40)}`;
+  const [expanded, setExpanded] = useState(() => expandedCards.get(key) ?? !collapsible);
+  const toggleExpanded = () => {
+    setExpanded(value => {
+      const next = !value;
+      expandedCards.set(key, next);
+      return next;
+    });
+  };
 
   let highlighted = '';
   try {
@@ -84,7 +106,7 @@ function CodeCard({
           {collapsible && <span className="opacity-70 truncate">{lineCount} lines{isDocument ? ' · saved in your folder' : ''}</span>}
         </span>
         <span className="flex items-center gap-1">
-        {collapsible && <button aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition cursor-pointer text-xs">{expanded ? 'Hide' : 'Show code'}</button>}
+        {collapsible && <button aria-expanded={expanded} onClick={toggleExpanded} className="px-2 py-0.5 rounded-md hover:bg-white/10 transition cursor-pointer text-xs">{expanded ? 'Hide' : 'Show code'}</button>}
         <button
           onClick={() => {
             navigator.clipboard.writeText(rawCode).catch(() => {});
@@ -174,7 +196,7 @@ function ToolActivityCard({ record }: { record: ToolExecutionRecord }) {
   );
 }
 
-export function MessageBubble({
+function MessageBubbleImpl({
   message,
   isStreaming = false,
   isSpeaking = false,
@@ -184,6 +206,7 @@ export function MessageBubble({
   onRegenerate,
   onEditUser,
   onShowActivity,
+  usage,
 }: MessageBubbleProps) {
   const [thinkingOpen, setThinkingOpen] = useState(isStreaming);
   const [copied, setCopied] = useState(false);
@@ -316,6 +339,15 @@ export function MessageBubble({
             {assistantLabel}
           </span>
           {message.modelId && <ModelBadge id={message.modelId} />}
+          {message.routingReason && <span className="route-pill" title={message.routingReason}>Routed</span>}
+          {usage && (
+            <span
+              className="usage-pill"
+              title={`${usage.approximate ? 'Estimated' : 'Reported'} prompt ${formatTokens(usage.promptTokens)} tok + reply ${formatTokens(usage.completionTokens)} tok${usage.costUsd === null ? '. No list price for this model.' : ` · estimated cost ${formatUsd(usage.costUsd)}`}`}
+            >
+              {formatSpendLabel(usage)}
+            </span>
+          )}
           <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
           {isStreaming && (
             <span
@@ -414,7 +446,9 @@ export function MessageBubble({
                     // Markdown renders fenced blocks as pre > code. Render the
                     // card at the pre level rather than nesting a div inside pre.
                     if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
-                      return <CodeCard className={children.props.className}>{children.props.children}</CodeCard>;
+                      const codeText = String(children.props.children ?? '');
+                      const codeKey = `${message.id}:${codeText.slice(0, 48)}`;
+                      return <CodeCard className={children.props.className} persistKey={codeKey}>{children.props.children}</CodeCard>;
                     }
                     return <pre>{children}</pre>;
                   },
@@ -500,3 +534,30 @@ export function MessageBubble({
     </div>
   );
 }
+
+/**
+ * Chat messages are expensive to re-render: every one parses Markdown and
+ * highlights code. Typing in the composer must not re-parse the whole
+ * transcript on each keystroke, so identical messages are skipped.
+ */
+function sameMessage(a: ChatMessage, b: ChatMessage): boolean {
+  return a.id === b.id
+    && a.content === b.content
+    && a.thinking === b.thinking
+    && a.modelId === b.modelId
+    && a.tokenCount === b.tokenCount
+    && a.tokensPerSec === b.tokensPerSec
+    && a.images.length === b.images.length
+    && (a.toolEvents?.length ?? 0) === (b.toolEvents?.length ?? 0);
+}
+
+export const MessageBubble = memo(MessageBubbleImpl, (prev, next) =>
+  prev.isStreaming === next.isStreaming
+  && prev.isSpeaking === next.isSpeaking
+  && prev.assistantLabel === next.assistantLabel
+  && prev.usage?.totalTokens === next.usage?.totalTokens
+  && prev.usage?.costUsd === next.usage?.costUsd
+  && prev.usage?.approximate === next.usage?.approximate
+  && Boolean(prev.onRegenerate) === Boolean(next.onRegenerate)
+  && sameMessage(prev.message, next.message)
+);

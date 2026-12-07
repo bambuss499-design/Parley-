@@ -25,6 +25,9 @@ import type {
 export const api = {
   getCommandReference: () => invoke<string>('get_command_reference'),
   providerStatus: () => invoke<{ id: string; label: string; configured: boolean; keyUrl: string; fallbackModels: string[] }[]>('cloud_provider_status'),
+  ciPlan: () => invoke<{ workspace: string; commands: string[] }>('ci_plan'),
+  ciRun: (command: string) => invoke<{ ok: boolean; command: string; code: number | null; output: string }>('ci_run', { command }),
+  providerBalance: (providerId: string) => invoke<{ available: boolean; currency: string; remaining: number | null; used: number | null; note: string }>('cloud_provider_balance', { providerId }),
   saveProviderKey: (providerId: string, key: string) => invoke<void>('cloud_save_key', { providerId, key }),
   deleteProviderKey: (providerId: string) => invoke<void>('cloud_delete_key', { providerId }),
   listProviderModels: (providerId: string) => invoke<string[]>('cloud_list_models', { providerId }),

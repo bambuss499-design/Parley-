@@ -14,11 +14,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
-import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSystemPrompt } from '../behavior';
+import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSystemPrompt, personalityEnabled } from '../behavior';
 import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
 import { mechanicalKeysEnabled, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
 import { particlesLevel, setParticles, setThemeSong, themeSongEnabled, type ParticleLevel } from '../spaceSettings';
+import { BUDGET_EVENT, loadBudget, saveBudget, type ChatBudget } from '../chatBudget';
+import { saveRouting, type RoutingConfig, type RouteTier } from '../smartRouting';
 import { CLOUD_PROVIDERS, cloudProvider as getCloudProvider } from '../cloudProviders';
 import {
   AERO_THEMES,
@@ -48,6 +50,8 @@ interface SettingsViewProps {
   engineStatus: EngineStatus;
   ttsVoices: string[];
   onUpdateSettings: (next: AppSettings) => Promise<void>;
+  routingConfig: RoutingConfig;
+  onUpdateRouting: (config: RoutingConfig) => void;
   onRefreshHardware: () => Promise<void>;
   onReloadActiveModel: () => Promise<void>;
   onTestVoice: (text: string, rate: number, pitch: number) => void;
@@ -103,13 +107,15 @@ export function SettingsView({
   onRefreshHardware,
   onReloadActiveModel,
   onTestVoice,
+  routingConfig,
+  onUpdateRouting,
 }: SettingsViewProps) {
   const [category, setCategory] = useState<'general' | 'workspace' | 'hardware' | 'appearance' | 'calls' | 'automation'>('general');
   const [defaultChat, setDefaultChat] = useState<ChatKind>(getDefaultChatKind);
   const [autoAway, setAutoAway] = useState(false);
   const [autoPrompt, setAutoPrompt] = useState('Continue the previous task. If it is complete, say what remains or state that it is complete.');
   const [autoLimits, setAutoLimits] = useState<AutopilotLimits>({ ...DEFAULT_AUTOPILOT_LIMITS });
-  const [apiPersonality, setApiPersonality] = useState(() => localStorage.getItem(API_PERSONALITY_KEY) === 'true');
+  const [apiPersonality, setApiPersonality] = useState(personalityEnabled);
   const [behavior, setBehavior] = useState(() => localStorage.getItem(BEHAVIOR_GLOBAL) ?? '');
   const [override, setOverride] = useState<string | null>(null);
   useEffect(() => { setOverride(conversation ? localStorage.getItem(behaviorOverrideKey(conversation.id)) : null); }, [conversation?.id]);
@@ -123,6 +129,17 @@ export function SettingsView({
   const [keysOn, setKeysOn] = useState(mechanicalKeysEnabled);
   const [spaceMusicOn, setSpaceMusicOn] = useState(themeSongEnabled);
   const [particles, setParticleLevel] = useState<ParticleLevel>(particlesLevel);
+  const [budget, setBudgetState] = useState<ChatBudget>(loadBudget);
+  useEffect(() => {
+    const sync = () => setBudgetState(loadBudget());
+    window.addEventListener(BUDGET_EVENT, sync);
+    return () => window.removeEventListener(BUDGET_EVENT, sync);
+  }, []);
+  const patchBudget = (next: Partial<ChatBudget>) => {
+    const merged = { ...budget, ...next };
+    saveBudget(merged);
+    setBudgetState(loadBudget());
+  };
   const cloudMeta = getCloudProvider(providerId);
   useEffect(() => subscribeMechanicalKeys(() => setKeysOn(mechanicalKeysEnabled())), []);
   useEffect(() => { if (category === 'general') void api.providerStatus().then(setProviderStatuses).catch(() => setProviderStatuses([])); }, [category, cloudNotice]);
@@ -220,10 +237,31 @@ export function SettingsView({
         <button onClick={onNewArenaApiChat} className="rounded-lg px-4 py-2 text-sm aero-btn-primary">Open new cloud chat</button>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
+        <h2 className="text-lg font-bold">Smart routing</h2>
+        <p className="text-sm" style={{color:'var(--fg-2)'}}>Off by default. Parley can send easy requests to a cheap model and hard work to a stronger one. The choice is made locally from message length, code, images, keywords and Dev Team use; the new message alone may be scored by the Cheap model when a task is ambiguous. A routed chat stays on its model until you pick another one.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={routingConfig.enabled} onChange={event => { const next = { ...routingConfig, enabled: event.target.checked }; onUpdateRouting(next); saveRouting(next); }} /> Enable smart routing</label>
+        <div className="space-y-2">
+          {(['cheap', 'standard', 'strong'] as RouteTier[]).map(tier => {
+            const target = routingConfig.tiers[tier];
+            const meta = CLOUD_PROVIDERS.find(item => item.id === target.provider);
+            return <div key={tier} className="grid grid-cols-1 sm:grid-cols-[90px_1fr_1fr] gap-2 items-center text-xs">
+              <strong className="capitalize">{tier}</strong>
+              <select aria-label={`${tier} routing provider`} value={target.provider} onChange={event => { const provider = event.target.value; const fallback = CLOUD_PROVIDERS.find(item => item.id === provider)?.fallbackModels[0] ?? ''; const next = { ...routingConfig, tiers: { ...routingConfig.tiers, [tier]: { provider, model: fallback } } }; onUpdateRouting(next); saveRouting(next); }} className="rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }}>
+                <option value="">Choose provider</option>
+                {CLOUD_PROVIDERS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+              <input aria-label={`${tier} routing model`} list={`route-models-${tier}`} value={target.model} placeholder={meta?.fallbackModels[0] ?? 'Model ID'} onChange={event => { const next = { ...routingConfig, tiers: { ...routingConfig.tiers, [tier]: { ...target, model: event.target.value } } }; onUpdateRouting(next); saveRouting(next); }} className="rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
+              <datalist id={`route-models-${tier}`}>{(meta?.fallbackModels ?? []).map(id => <option key={id} value={id} />)}</datalist>
+            </div>;
+          })}
+        </div>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>Routing is only used for cloud chats. Local-only chats never send a classifier request. Prices are estimates from the model picker; your provider invoice is authoritative.</p>
+      </section>
+      <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Behavior instructions</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>These instructions are sent to local and Arena API models and can be repeated. Do not put secrets here. Arena API chats do not use the local personality prompt unless you explicitly enable it below. The browser bridge does not support hidden instructions.</p>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={apiPersonality} onChange={event => { setApiPersonality(event.target.checked); localStorage.setItem(API_PERSONALITY_KEY, String(event.target.checked)); }} /> Use the selected personality prompt in Arena API chats</label>
-        <p className="text-xs" style={{color:'var(--fg-3)'}}>Off by default: local personas may tell the model to use a different identity. Existing chat history and your custom instructions may also influence its answers.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={apiPersonality} onChange={event => { setApiPersonality(event.target.checked); localStorage.setItem(API_PERSONALITY_KEY, String(event.target.checked)); }} /> Use the selected personality prompt in cloud chats</label>
+        <p className="text-xs" style={{color:'var(--fg-3)'}}>On by default. Turning this off keeps Parley's accurate model-identity instruction but removes the personality text from cloud requests. Existing chat history and custom instructions can still influence answers.</p>
         <label htmlFor="behavior-global" className="block text-sm">Default for local and API chats</label>
         <textarea id="behavior-global" maxLength={8000} value={behavior} onChange={event => { setBehavior(event.target.value); localStorage.setItem(BEHAVIOR_GLOBAL, event.target.value); }} rows={4} className="w-full rounded-lg border p-2" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}} />
         {conversation && <>
@@ -669,6 +707,22 @@ export function SettingsView({
               <option value="off">Off</option><option value="low">Subtle</option><option value="high">Full</option>
             </select>
           </label>
+
+          <div className="rounded-xl border p-3 space-y-2 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+            <label className="flex items-start justify-between gap-3">
+              <span><strong>Money-saving cooldown</strong><br /><small style={{ color: 'var(--fg-2)' }}>When you send {budget.threshold} messages within 15 minutes, Parley pauses new messages until the cooldown ends. You can always turn this off here, or from the chat banner.</small></span>
+              <input type="checkbox" checked={budget.enabled} onChange={event => patchBudget({ enabled: event.target.checked, ...(event.target.checked ? {} : { cooldownUntil: 0, turns: [] }) })} />
+            </label>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <label className="flex items-center gap-1.5">Trigger after
+                <input type="number" min={3} max={100} value={budget.threshold} disabled={!budget.enabled} onChange={event => patchBudget({ threshold: Number(event.target.value) })} className="w-16 rounded-lg border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--fg)' }} aria-label="Messages before cooldown" /> messages
+              </label>
+              <label className="flex items-center gap-1.5">Cooldown
+                <input type="number" min={1} max={1440} value={budget.cooldownMinutes} disabled={!budget.enabled} onChange={event => patchBudget({ cooldownMinutes: Number(event.target.value) })} className="w-20 rounded-lg border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--fg)' }} aria-label="Cooldown length in minutes" /> minutes
+              </label>
+            </div>
+            {budget.cooldownUntil > Date.now() && <p className="text-xs" style={{ color: 'var(--accent)' }}>Cooldown active until {new Date(budget.cooldownUntil).toLocaleTimeString()}.</p>}
+          </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             {AERO_THEMES.map((t) => {

@@ -15,9 +15,10 @@ const behavior = await import(`data:text/javascript;base64,${Buffer.from(js).toS
 
 test('defaults, per-chat override, deliberate blank override, and bounds', () => {
   data.clear();
-  assert.equal(behavior.composeSystemPrompt(' personality ', 'a'), 'personality');
+  const safety = behavior.SAFETY_INSTRUCTION;
+  assert.equal(behavior.composeSystemPrompt(' personality ', 'a'), `${safety}\n\npersonality`);
   localStorage.setItem(behavior.BEHAVIOR_GLOBAL, ' default instructions ');
-  assert.equal(behavior.composeSystemPrompt('persona', 'a'), 'persona\n\ndefault instructions');
+  assert.equal(behavior.composeSystemPrompt('persona', 'a'), `${safety}\n\npersona\n\ndefault instructions`);
   localStorage.setItem(behavior.behaviorOverrideKey('a'), 'chat instructions');
   assert.equal(behavior.effectiveBehavior('a'), 'chat instructions');
   assert.equal(behavior.effectiveBehavior('b'), 'default instructions');

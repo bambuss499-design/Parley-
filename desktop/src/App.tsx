@@ -4,6 +4,8 @@ import { teamContext, teamKey } from './devTeam';
 import { getDefaultChatKind } from './chatDefaults';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
 import { historyForPrompt } from './chatHistory';
+import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
+import { clearRoute, decideRoute, loadRouting, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
 import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +13,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
-import { API_PERSONALITY_KEY, behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt } from './behavior';
+import { behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt, personalityEnabled } from './behavior';
 import { autopilotStopReason, autopilotTurnDue, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
 import { SpaceAmbience } from './components/SpaceAmbience';
@@ -113,17 +115,30 @@ export function App() {
     const provider = localStorage.getItem(CLOUD_PROVIDER_KEY) || 'arena';
     return localStorage.getItem(modelKey(provider)) || savedModel(provider);
   });
-  const chooseArenaModel = (model: string) => { setArenaModel(model); localStorage.setItem(modelKey(cloudProvider), model); };
+  const manualRoutes = useRef<Set<string>>(new Set());
+  const [routingConfig, setRoutingConfig] = useState<RoutingConfig>(loadRouting);
+  const chooseArenaModel = (model: string) => {
+    setArenaModel(model);
+    localStorage.setItem(modelKey(cloudProvider), model);
+    const chat = activeConvId ?? 'draft';
+    manualRoutes.current.add(chat);
+    if (activeConvId) clearRoute(activeConvId);
+  };
   const chooseCloudProvider = (provider: string) => {
     if (!CLOUD_PROVIDERS.some(item => item.id === provider)) return;
     setCloudProviderState(provider);
     localStorage.setItem(CLOUD_PROVIDER_KEY, provider);
     setArenaModel(savedModel(provider));
+    const chat = activeConvId ?? 'draft';
+    manualRoutes.current.add(chat);
+    if (activeConvId) clearRoute(activeConvId);
   };
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [budget, setBudget] = useState(loadBudget);
+  const [clock, setClock] = useState(() => Date.now());
   const [pendingApproval, setPendingApproval] = useState<{ id: string; targetPath: string; summary: string; bytes: number; lines: number; command: { name: string } } | null>(null);
   const [approvalBusy, setApprovalBusy] = useState(false);
 
@@ -203,6 +218,25 @@ export function App() {
     const timer = window.setInterval(() => autoTickRef.current(), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const sync = () => setBudget(loadBudget());
+    window.addEventListener(BUDGET_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => { window.removeEventListener(BUDGET_EVENT, sync); window.removeEventListener('storage', sync); };
+  }, []);
+  const cooldownMs = cooldownRemaining(budget, clock);
+  useEffect(() => {
+    const sync = () => setRoutingConfig(loadRouting());
+    window.addEventListener('parley-routing-change', sync);
+    window.addEventListener('storage', sync);
+    return () => { window.removeEventListener('parley-routing-change', sync); window.removeEventListener('storage', sync); };
+  }, []);
+  useEffect(() => {
+    if (cooldownMs <= 0) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownMs > 0]);
 
   // Large/destructive file changes pause here until the user answers yes or no.
   useEffect(() => {
@@ -556,6 +590,7 @@ export function App() {
   };
 
   const handleNewChat = async (kind: 'local' | 'arena_agent' | 'arena_api' = 'local') => {
+    manualRoutes.current.delete('draft');
     if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current) { pushToast('info', 'Stop autopilot and wait for the current response before changing chats.'); return; }
     conversationLoad.current++;
     const pid = settings?.activePersonalityId ?? 'unrestricted';
@@ -714,12 +749,31 @@ export function App() {
   ) => {
     if (!settings) return false;
     // Capture once: switching during streaming affects the next request only.
-    const requestedModel = convKind === 'arena_api' ? localStorage.getItem(modelKey(cloudProvider)) || savedModel(cloudProvider) : null;
+    const lastUser = [...historyMsgs].reverse().find(message => message.role === 'user');
+    const routing = convKind === 'arena_api' ? loadRouting() : null;
+    const chatManual = manualRoutes.current.has(convId) || manualRoutes.current.has(activeConvId ?? 'draft');
+    const route = routing
+      ? decideRoute(
+          routing,
+          {
+            message: lastUser?.content ?? '',
+            hasImages: (lastUser?.images.length ?? 0) > 0,
+            devTeam: devTeamBusy,
+            localOnly: false,
+            conversationHasImages: historyMsgs.some(message => message.images.length > 0),
+          },
+          { manualOverride: chatManual, sticky: savedRouteForChat(convId) },
+        )
+      : null;
+    const requestProvider = route?.target.provider ?? cloudProvider;
+    if (route) saveRoute(convId, route.target);
+    const requestedModel = route ? route.target.model : convKind === 'arena_api' ? localStorage.getItem(modelKey(cloudProvider)) || savedModel(cloudProvider) : null;
     const assistantMsg: ChatMessage = {
       id: uid('msg'),
       conversationId: convId,
       role: 'assistant',
       modelId: requestedModel,
+      routingReason: route?.reason,
       content: '',
       thinking: '',
       images: [],
@@ -785,11 +839,11 @@ export function App() {
     }
     const persona = activePersonality;
     const systemPrompt = convKind === 'arena_api'
-      ? composeApiSystemPrompt(persona?.systemPrompt ?? '', convId, localStorage.getItem(API_PERSONALITY_KEY) === 'true')
+      ? composeApiSystemPrompt(persona?.systemPrompt ?? '', convId, personalityEnabled())
       : composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     try {
       if (convKind === 'arena_api') {
-        await api.sendArenaApiStream({ streamId, provider: cloudProvider, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
+        await api.sendArenaApiStream({ streamId, provider: requestProvider, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
         await finishLaunch();
         return true;
       }
@@ -959,6 +1013,11 @@ export function App() {
     const text = (overrideText ?? composerInput).trim();
     const imgs = overrideText === undefined ? [...composerImages] : [];
     if (!text && imgs.length === 0) return;
+    const remaining = cooldownRemaining(loadBudget(), Date.now());
+    if (remaining > 0) {
+      pushToast('info', `Money-saving cooldown is active for another ${Math.ceil(remaining / 60000)} minutes. Turn it off in Settings if you need to continue now.`);
+      return;
+    }
 
     const convKind: 'local' | 'arena_agent' | 'arena_api' =
       activeConversation?.kind ?? getDefaultChatKind();
@@ -1005,6 +1064,9 @@ export function App() {
     await api.saveMessage(userMsg);
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
+    const used = loadBudget();
+    const afterTurn = recordUserTurn(used, Date.now());
+    if (afterTurn !== used) { saveBudget(afterTurn); setBudget(afterTurn); setClock(Date.now()); }
     if (overrideText === undefined) { setComposerInput(''); setComposerImages([]); }
 
     // Auto-title first user prompt cleanly
@@ -1219,6 +1281,8 @@ export function App() {
                 setComposerImages((prev) => prev.filter((_, i) => i !== idx))
               }
               onSend={handleSend}
+              cooldownMs={cooldownMs}
+              onDisableCooldown={() => { setBudgetEnabled(false); setBudget(loadBudget()); }}
               onStop={handleStopStream}
               listening={listening}
               onToggleVoiceMic={handleToggleVoiceMic}
@@ -1377,6 +1441,8 @@ export function App() {
               onSelectCloudProvider={chooseCloudProvider}
               onSelectArenaModel={chooseArenaModel}
               onNewArenaApiChat={() => void handleNewChat('arena_api')}
+              routingConfig={routingConfig}
+              onUpdateRouting={setRoutingConfig}
               awayInviteStatus={awayInviteStatus}
               onArmAwayInvitation={startAwayInvitation}
               onDisarmAwayInvitation={stopAwayInvitation}

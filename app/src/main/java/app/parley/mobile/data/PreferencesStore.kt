@@ -13,6 +13,7 @@ import app.parley.mobile.model.BuiltInPersonalities
 import app.parley.mobile.model.CuratedModels
 import app.parley.mobile.model.ThemeStyle
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.parleyDataStore: DataStore<Preferences> by preferencesDataStore(name = "parley_prefs")
@@ -30,7 +31,11 @@ data class UserSettings(
     val voiceAutoSpeak: Boolean = true,
     val mechanicalKeys: Boolean = false,
     val spaceTheme: Boolean = false,
-    val particles: Boolean = false
+    val particles: Boolean = false,
+    val arenaApiEnabled: Boolean = false,
+    val arenaApiModel: String = ArenaApiClient.DEFAULT_MODEL,
+    val arenaUsePersonality: Boolean = true,
+    val hasArenaApiKey: Boolean = false
 )
 
 class PreferencesStore(context: Context) {
@@ -51,7 +56,11 @@ class PreferencesStore(context: Context) {
             voiceAutoSpeak = prefs[KEY_VOICE_AUTO_SPEAK] ?: true,
             mechanicalKeys = prefs[KEY_MECHANICAL_KEYS] ?: false,
             spaceTheme = prefs[KEY_SPACE_THEME] ?: false,
-            particles = prefs[KEY_PARTICLES] ?: false
+            particles = prefs[KEY_PARTICLES] ?: false,
+            arenaApiEnabled = prefs[KEY_ARENA_ENABLED] ?: false,
+            arenaApiModel = prefs[KEY_ARENA_MODEL]?.takeIf { it.isNotBlank() } ?: ArenaApiClient.DEFAULT_MODEL,
+            arenaUsePersonality = prefs[KEY_ARENA_PERSONALITY] ?: true,
+            hasArenaApiKey = !prefs[KEY_ARENA_KEY].isNullOrBlank()
         )
     }
 
@@ -107,6 +116,32 @@ class PreferencesStore(context: Context) {
         dataStore.edit { it[KEY_PARTICLES] = enabled }
     }
 
+    suspend fun setArenaApiEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_ARENA_ENABLED] = enabled }
+    }
+
+    suspend fun setArenaApiModel(model: String) {
+        dataStore.edit { it[KEY_ARENA_MODEL] = model.trim().take(120) }
+    }
+
+    suspend fun setArenaUsePersonality(enabled: Boolean) {
+        dataStore.edit { it[KEY_ARENA_PERSONALITY] = enabled }
+    }
+
+    /** Stores the key encrypted with an Android Keystore key; blank removes it. */
+    suspend fun setArenaApiKey(key: String) {
+        val trimmed = key.trim()
+        dataStore.edit { prefs ->
+            if (trimmed.isEmpty()) prefs.remove(KEY_ARENA_KEY)
+            else prefs[KEY_ARENA_KEY] = SecureKeyStore.encrypt(trimmed)
+        }
+    }
+
+    suspend fun arenaApiKey(): String {
+        val encrypted = dataStore.data.first()[KEY_ARENA_KEY] ?: return ""
+        return SecureKeyStore.decrypt(encrypted)
+    }
+
     companion object {
         private val KEY_THEME = stringPreferencesKey("theme_id")
         private val KEY_ACTIVE_MODEL_ID = stringPreferencesKey("active_model_id")
@@ -121,5 +156,9 @@ class PreferencesStore(context: Context) {
         private val KEY_MECHANICAL_KEYS = booleanPreferencesKey("mechanical_keys")
         private val KEY_SPACE_THEME = booleanPreferencesKey("space_theme")
         private val KEY_PARTICLES = booleanPreferencesKey("particles")
+        private val KEY_ARENA_ENABLED = booleanPreferencesKey("arena_api_enabled")
+        private val KEY_ARENA_MODEL = stringPreferencesKey("arena_api_model")
+        private val KEY_ARENA_PERSONALITY = booleanPreferencesKey("arena_api_personality")
+        private val KEY_ARENA_KEY = stringPreferencesKey("arena_api_key_v1")
     }
 }

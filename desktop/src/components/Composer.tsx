@@ -18,6 +18,8 @@ interface ComposerProps {
   onAddImages: (imgs: string[]) => void;
   onRemoveImage: (index: number) => void;
   onSend: () => void;
+  blocked?: boolean;
+  blockedHint?: string;
   onStop: () => void;
   isStreaming: boolean;
   listening: boolean;
@@ -37,6 +39,8 @@ export function Composer({
   onAddImages,
   onRemoveImage,
   onSend,
+  blocked = false,
+  blockedHint,
   onStop,
   isStreaming,
   listening,
@@ -109,12 +113,12 @@ export function Composer({
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (!isStreaming) onSend();
+      if (!isStreaming && !blocked) onSend();
     }
   };
 
   const canSend =
-    !isStreaming && (input.trim().length > 0 || images.length > 0);
+    !blocked && !isStreaming && (input.trim().length > 0 || images.length > 0);
   const visionReady = conversationKind !== 'local' || (engineStatus.phase === 'ready' && engineStatus.hasVision);
 
   return (
@@ -258,7 +262,7 @@ export function Composer({
           </div>
         </div>
       </div>
-      <p className="composer-hint">Enter sends, Shift+Enter adds a line.</p>
+      <p className="composer-hint">{blockedHint ?? 'Enter sends, Shift+Enter adds a line.'}</p>
     </div>
   );
 }

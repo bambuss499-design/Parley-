@@ -517,6 +517,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             .weight(1f)
                             .fillMaxWidth(),
                         engineLoaded = engineStatus.loadedModelId != null && engineStatus.phase != EnginePhase.UNLOADED,
+                        apiEnabled = settings.arenaApiEnabled,
                         hasVision = engineStatus.hasVision,
                         downloadState = downloadState,
                         recommendedModelName = models.first().name,
@@ -865,6 +866,11 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
             onToggleMechanicalKeys = { viewModel.setMechanicalKeys(it) },
             onToggleSpaceTheme = { viewModel.setSpaceTheme(it) },
             onToggleParticles = { viewModel.setParticles(it) },
+            onToggleArenaApi = { viewModel.setArenaApiEnabled(it) },
+            onSetArenaModel = { viewModel.setArenaApiModel(it) },
+            onToggleArenaPersonality = { viewModel.setArenaUsePersonality(it) },
+            onSaveArenaKey = { viewModel.setArenaApiKey(it) },
+            onClearArenaKey = { viewModel.setArenaApiKey("") },
             onUpdateSettings = { ctx, thr, maxT, think, autoC, autoS ->
                 viewModel.updateRuntimeSettings(ctx, thr, maxT, think, autoC, autoS)
             },
@@ -905,6 +911,7 @@ private fun DrawerActionRow(
 private fun EmptyChatHero(
     modifier: Modifier,
     engineLoaded: Boolean,
+    apiEnabled: Boolean,
     hasVision: Boolean,
     downloadState: app.parley.mobile.data.DownloadState,
     recommendedModelName: String,
@@ -940,14 +947,14 @@ private fun EmptyChatHero(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Choose a model and send a message.",
+            text = if (apiEnabled) "Arena API is on — replies come from the cloud." else "Choose a model and send a message.",
             color = palette.textSecondary,
             fontSize = 13.5.sp
         )
 
         Spacer(Modifier.height(18.dp))
 
-        if (!engineLoaded) {
+        if (!engineLoaded && !apiEnabled) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

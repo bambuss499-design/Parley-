@@ -584,3 +584,60 @@ pub(crate) async fn stream_chat(
     }
     Ok(())
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderBalance {
+    pub available: bool,
+    pub currency: String,
+    pub remaining: Option<f64>,
+    pub used: Option<f64>,
+    pub note: String,
+}
+
+fn number_at(value: &Value, paths: &[&[&str]]) -> Option<f64> {
+    for path in paths {
+        let mut cursor = value;
+        let mut found = true;
+        for key in *path {
+            match cursor.get(*key) { Some(next) => cursor = next, None => { found = false; break } }
+        }
+        if !found { continue; }
+        if let Some(number) = cursor.as_f64() { return Some(number); }
+        if let Some(text) = cursor.as_str() {
+            if let Ok(number) = text.trim().replace(',', "").parse::<f64>() { return Some(number); }
+        }
+    }
+    None
+}
+
+/// Best-effort account balance. Only documented, read-only billing endpoints
+/// are called; a provider that does not expose one gets an honest explanation
+/// instead of an invented number. Keys never appear in the returned payload.
+#[tauri::command]
+pub async fn cloud_provider_balance(provider_id: String) -> Result<ProviderBalance, String> {
+    let info = provider(&provider_id)?;
+    let key = read_key(info.id)?;
+    let unavailable = |note: &str| ProviderBalance { available: false, currency: "USD".into(), remaining: None, used: None, note: note.into() };
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(15)).build().map_err(|_| "Could not create a network client.".to_string())?;
+    let (url, auth) = match info.id {
+        "openrouter" => ("https://openrouter.ai/api/v1/credits".to_string(), format!("Bearer {key}")),
+        "deepseek" => ("https://api.deepseek.com/user/balance".to_string(), format!("Bearer {key}")),
+        "arena" => ("https://api.arena.ai/v1/credits".to_string(), format!("Bearer {key}")),
+        _ => return Ok(unavailable(&format!("{} does not expose account balance through its public API. Check the provider dashboard for remaining credit.", info.label))),
+    };
+    let response = client.get(url).header(reqwest::header::AUTHORIZATION, auth).send().await
+        .map_err(|_| format!("Could not reach {}. Check your internet connection.", info.label))?;
+    if !response.status().is_success() {
+        return Ok(unavailable(&format!("{} did not return a balance. Check the provider dashboard for remaining credit.", info.label)));
+    }
+    let body: Value = response.json().await.map_err(|_| format!("{} returned a balance response Parley could not read.", info.label))?;
+    let remaining = number_at(&body, &[&["remaining"], &["balance"], &["credits"], &["data", "remaining"], &["data", "balance"], &["data", "total_credits"], &["balance_infos", "0", "total_balance"]]);
+    let used = number_at(&body, &[&["used"], &["usage"], &["data", "total_usage"], &["data", "used"]]);
+    // DeepSeek returns a list of currency balances; read the first entry explicitly.
+    let remaining = remaining.or_else(|| body["balance_infos"].as_array().and_then(|items| items.first()).and_then(|item| item["total_balance"].as_str()).and_then(|value| value.parse::<f64>().ok()));
+    match remaining {
+        Some(remaining) => Ok(ProviderBalance { available: true, currency: "USD".into(), remaining: Some(remaining), used, note: format!("Reported by {}.", info.label) }),
+        None => Ok(unavailable(&format!("{} responded, but its balance format is not supported yet. Check the provider dashboard.", info.label))),
+    }
+}

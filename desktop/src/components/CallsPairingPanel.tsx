@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import QRCode from 'qrcode';
+import { friendlyPairingStatus, groupConfirmation } from '../pairingText';
 
 type Invitation = { id: string; code: string; room: string; lanUrl: string; expiresInSeconds: number };
 type PairEvent = { invitationId: string; state: string; message: string; fingerprint: string | null };
@@ -21,6 +22,8 @@ export function CallsPairingPanel() {
   const [notice, setNotice] = useState('');
   const [fingerprint, setFingerprint] = useState('');
   const [busy, setBusy] = useState(false);
+  const [paired, setPaired] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -28,8 +31,9 @@ export function CallsPairingPanel() {
     let unlisten: (() => void) | undefined;
     listen<PairEvent>('calls-pairing', event => {
       if (event.payload.invitationId !== activeId.current) return;
-      setNotice(event.payload.message);
+      setNotice(friendlyPairingStatus(event.payload.message));
       if (event.payload.state === 'confirm') setFingerprint(event.payload.fingerprint ?? '');
+      if (event.payload.state === 'paired') setPaired(true);
       if (['paired', 'error', 'cancelled'].includes(event.payload.state)) {
         activeId.current = null; setInvite(null); setQr(''); setFingerprint('');
       }
@@ -42,6 +46,7 @@ export function CallsPairingPanel() {
   }, []);
   useEffect(() => {
     let alive = true;
+    invoke<{ paired: boolean }>('calls_pairing_status').then(status => { if (alive) setPaired(status.paired); }).catch(() => {});
     invoke<LanAddress[]>('calls_detect_lan_addresses').then(found => {
       if (!alive) return;
       setAddresses(found);
@@ -85,8 +90,8 @@ export function CallsPairingPanel() {
       // The QR is rendered locally. It contains the one-time code and must be kept private.
       const payload = `parleycalls://pair?code=${encodeURIComponent(next.code)}&room=${encodeURIComponent(next.room)}&lan=${encodeURIComponent(next.lanUrl)}`;
       setQr(await QRCode.toDataURL(payload, { margin: 4, width: 480, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } }));
-      setNotice('Waiting for the phone. Share this code and QR only with your own device.');
-    } catch (error) { setNotice(String(error)); }
+      setNotice('Waiting for phone…');
+    } catch (error) { setNotice(friendlyPairingStatus(String(error))); setAdvancedOpen(true); }
     finally { setBusy(false); }
   };
   const approve = async (approved: boolean) => {
@@ -99,59 +104,123 @@ export function CallsPairingPanel() {
   const unpair = async () => {
     if (!window.confirm('Remove the saved pairing from this computer? Also unpair on the phone.')) return;
     setBusy(true);
-    try { await invoke('calls_unpair'); activeId.current = null; setInvite(null); setFingerprint(''); setQr(''); setNotice('Pairing removed from this computer. Also unpair on the phone.'); }
-    catch (error) { setNotice(String(error)); }
+    try { await invoke('calls_unpair'); activeId.current = null; setInvite(null); setFingerprint(''); setQr(''); setPaired(false); setNotice('Pairing removed from this computer. Also unpair on the phone.'); }
+    catch (error) { setNotice(friendlyPairingStatus(String(error))); }
     finally { setBusy(false); }
   };
+  const status = notice;
   return (
-    <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
-      <h2 className="text-lg font-bold">ParleyCalls</h2>
-      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental pairing with ParleyCalls. Start here, scan the QR in the phone app, tap Pair, then compare and approve the confirmation string on both devices. Keep the invitation private. Reconnect requires starting the listener again after restarting Parley.</p>
-      <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Connect both devices to the same Wi-Fi. Select the computer’s Wi-Fi IPv4 below (not a VPN or virtual adapter). Allow Parley on a private network in Windows Firewall if prompted; port TCP 47822 must be reachable. Guest networks may isolate devices.</p>
-      <label className="block text-sm" htmlFor="calls-address">This computer’s private IPv4 address</label>
-      {addresses.length > 0 && <label className="block text-xs" style={{color:'var(--fg-2)'}}>Detected local addresses
-        <select aria-label="Detected computer addresses" value={addresses.some(item => item.address === address) ? address : ''} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} disabled={!!invite || busy} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
-          <option value="" disabled>Select the address for your Wi-Fi</option>
-          {addresses.map(item => <option value={item.address} key={item.address}>{item.address} · {item.adapter}{item.preferred ? ' · recommended' : ''}{item.virtualAdapter ? ' · virtual adapter, phone cannot reach' : ''}</option>)}
-        </select>
-      </label>}
-      {(() => {
-        const chosen = addresses.find(item => item.address === address);
-        if (!chosen) return null;
-        return chosen.virtualAdapter
-          ? <p role="alert" className="rounded-lg border p-2 text-sm" style={{ borderColor: 'var(--bad)', color: 'var(--fg)' }}>{chosen.address} belongs to {chosen.adapter}, which is a virtual/VPN adapter. A phone on Wi-Fi cannot reach it. Choose the Wi-Fi address instead (usually 192.168.0.x or 192.168.1.x).</p>
-          : chosen.preferred ? <p className="text-xs" style={{ color: 'var(--ok)' }}>This is the address Windows uses for internet traffic. It is normally the right choice.</p> : null;
-      })()}
-      <input id="calls-address" value={address} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} placeholder="192.168.1.10" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
-      <label className="block text-sm" htmlFor="calls-relay">Relay URL (optional)</label>
-      <input id="calls-relay" value={relayUrl} onChange={event => { setRelayUrl(event.target.value); localStorage.setItem('parley.calls.relayUrl', event.target.value); }} placeholder="https://your-relay.example" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
-      <div className="flex flex-wrap gap-2">
-        {!invite ? <button className="rounded-lg border px-3 py-2" disabled={busy || !address.trim()} onClick={() => void start()}>Generate pairing code</button> : <button className="rounded-lg border px-3 py-2" onClick={() => void cancel()}>Cancel pairing</button>}
-        {!invite && <button className="rounded-lg border px-3 py-2" disabled={busy || !address.trim()} onClick={async () => { setBusy(true); try { await invoke('calls_resume_connection', { lanAddress: address, relayUrl }); setNotice('Listening for your paired phone on the LAN and configured relay.'); } catch (error) { setNotice(String(error)); } finally { setBusy(false); } }}>Start paired connection</button>}
-        {!invite && <button className="rounded-lg border px-3 py-2" disabled={busy} onClick={async () => { try { await invoke('calls_cancel_pairing'); setNotice('Companion listener stopped.'); } catch (error) { setNotice(String(error)); } }}>Stop listening</button>}
-        <button className="rounded-lg border px-3 py-2" disabled={busy} onClick={() => void unpair()}>Unpair</button>
+    <section className="pairing-card" aria-labelledby="pairing-title">
+      <div className="pairing-heading">
+        <div>
+          <h2 id="pairing-title">Pair a phone</h2>
+          <p>Open Parley Companion on your phone and scan this QR code.</p>
+        </div>
+        <span className="pairing-badge">Experimental · same network</span>
       </div>
-      {invite && <div className="space-y-2">
-        <p>Code: <strong className="font-mono">{invite.code}</strong> <span style={{ color: 'var(--fg-2)' }}>Expires in {Math.max(0, Math.ceil((expires - now) / 1000))} seconds</span></p>
-        {qr && <img src={qr} width={320} height={320} alt="Private pairing QR code" className="max-w-full rounded-lg" style={{ background: '#fff', imageRendering: 'pixelated' }} />}
-        <p className="text-xs" style={{ color: 'var(--fg-2)' }}>If scanning fails, increase screen brightness or use the manual details below. On the phone, open ParleyCalls (not the main Parley app).</p>
-        <button className="rounded-lg border px-3 py-2 text-sm" onClick={() => setShowManual(!showManual)}>{showManual ? 'Hide manual pairing' : 'Show manual pairing'}</button>
-        {showManual && <div className="space-y-2 text-sm">
-          <p>Enter the code, room ID and LAN address shown below in ParleyCalls, or copy the complete invitation and paste it into the phone app. Keep it private.</p>
-          <button className="rounded-lg border px-3 py-2" onClick={async () => {
-            const payload = `parleycalls://pair?code=${encodeURIComponent(invite.code)}&room=${encodeURIComponent(invite.room)}&lan=${encodeURIComponent(invite.lanUrl)}`;
-            try { await navigator.clipboard.writeText(payload); setNotice('Private invitation copied. Transfer it securely to your phone and clear the clipboard afterward.'); }
-            catch { setNotice('Could not copy. Enter the code, room ID and LAN address shown below.'); }
-          }}>Copy complete invitation</button>
-        </div>}
-        <p className="text-sm break-all">Room ID: <span className="font-mono">{invite.room}</span></p>
-        <p className="text-sm">LAN address: {invite.lanUrl}</p>
-      </div>}
-      {fingerprint && <div className="rounded-xl border p-3 space-y-2" style={{ borderColor: 'var(--accent-line)', background: 'var(--accent-soft)' }}>
-        <p>Compare this confirmation string on the phone:</p><strong className="font-mono">{fingerprint}</strong>
-        <div className="flex gap-2"><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => void approve(true)}>They match</button><button disabled={busy} className="rounded-lg border px-3 py-2" onClick={() => void approve(false)}>They do not match</button></div>
-      </div>}
-      {notice && <p role="status" className="text-sm" style={{ color: 'var(--fg-2)' }}>{notice}</p>}
+      <p className="pairing-capability">
+        Local pairing works when both devices can reach each other on the same Wi-Fi. Guest networks and VPNs often block this. An optional relay can be configured under Advanced, but remote calling is not claimed to work without one.
+      </p>
+
+      {paired && !invite ? (
+        <div className="pairing-success" role="status">
+          <strong>Phone connected</strong>
+          <p>Your phone is paired with this PC. It can reach this computer while the paired listener is running.</p>
+          <button className="pairing-secondary" disabled={busy} onClick={() => void unpair()}>Unpair device</button>
+        </div>
+      ) : !invite ? (
+        <div className="pairing-start">
+          <div className="pairing-start-art" aria-hidden="true">⌁</div>
+          <button
+            className="pairing-primary"
+            disabled={busy}
+            onClick={() => void start()}
+          >{busy ? 'Starting…' : 'Pair a phone'}</button>
+          <p className="pairing-hint">Parley uses {address || 'your Wi-Fi address'} on this computer. You can change the network details under Advanced.</p>
+        </div>
+      ) : (
+        <div className="pairing-live">
+          {qr && <img src={qr} width={280} height={280} alt="Pairing QR code. Scan it only with your own phone." className="pairing-qr" />}
+          <div className="pairing-live-side">
+            <p className="pairing-label">Scan with Parley Companion</p>
+            <p className="pairing-timer">Code expires in {Math.max(0, Math.ceil((expires - now) / 1000))} seconds</p>
+            {fingerprint ? (
+              <div className="pairing-confirm">
+                <p>Confirm that this code matches on both devices:</p>
+                <strong className="pairing-fingerprint">{groupConfirmation(fingerprint)}</strong>
+                <div className="pairing-actions">
+                  <button disabled={busy} className="pairing-primary" onClick={() => void approve(true)}>They match</button>
+                  <button disabled={busy} className="pairing-secondary" onClick={() => void approve(false)}>They do not match</button>
+                </div>
+              </div>
+            ) : (
+              <p className="pairing-wait" role="status"><span className="pairing-dot" /> {status}</p>
+            )}
+            <button className="pairing-secondary" onClick={() => void cancel()}>Cancel pairing</button>
+            <p className="pairing-privacy">The QR contains a short-lived, single-use invitation. Do not screenshot or share it.</p>
+          </div>
+        </div>
+      )}
+
+      <details
+        className="pairing-advanced"
+        open={advancedOpen}
+        onToggle={event => setAdvancedOpen((event.target as HTMLDetailsElement).open)}
+      >
+        <summary>Advanced connection settings</summary>
+        <div className="pairing-advanced-body">
+          <p className="pairing-hint">Use this only when the automatic address is wrong, you need a manual invitation, or you run your own relay. Port 47822 is used on the LAN.</p>
+          <label className="pairing-field" htmlFor="calls-address">This computer’s private IPv4 address</label>
+          {addresses.length > 0 && (
+            <label className="pairing-field">Detected adapters
+              <select
+                aria-label="Detected computer addresses"
+                value={addresses.some(item => item.address === address) ? address : ''}
+                onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }}
+                disabled={!!invite || busy}
+              >
+                <option value="" disabled>Select the address for your Wi-Fi</option>
+                {addresses.map(item => <option value={item.address} key={item.address}>{item.address} · {item.adapter}{item.preferred ? ' · recommended' : ''}{item.virtualAdapter ? ' · virtual adapter, phone cannot reach' : ''}</option>)}
+              </select>
+            </label>
+          )}
+          {(() => {
+            const chosen = addresses.find(item => item.address === address);
+            if (!chosen) return null;
+            return chosen.virtualAdapter
+              ? <p role="alert" className="pairing-alert">{chosen.address} belongs to {chosen.adapter}, which is a virtual or VPN adapter. A phone on Wi-Fi cannot reach it. Choose the Wi-Fi address (usually 192.168.0.x or 192.168.1.x).</p>
+              : chosen.preferred ? <p className="pairing-ok">This is the address Windows uses for internet traffic. It is normally the right choice.</p> : null;
+          })()}
+          <input id="calls-address" value={address} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} placeholder="192.168.1.10" disabled={!!invite || busy} className="pairing-input" />
+          <label className="pairing-field" htmlFor="calls-relay">Relay URL <span>(optional, advanced)</span></label>
+          <input id="calls-relay" value={relayUrl} onChange={event => { setRelayUrl(event.target.value); localStorage.setItem('parley.calls.relayUrl', event.target.value); }} placeholder="https://your-relay.example" disabled={!!invite || busy} className="pairing-input" />
+          <p className="pairing-hint">Leave the relay empty for local-only pairing. A relay only helps if you already operate one; Parley does not provide a hosted relay.</p>
+          <div className="pairing-actions flex-wrap">
+            {!invite && <button className="pairing-secondary" disabled={busy || !address.trim()} onClick={async () => { setBusy(true); try { await invoke('calls_resume_connection', { lanAddress: address, relayUrl }); setNotice(relayUrl.trim() ? 'Listening for your paired phone on the LAN and your relay.' : 'Listening for your paired phone on this local network.'); } catch (error) { setNotice(friendlyPairingStatus(String(error))); } finally { setBusy(false); } }}>Start paired connection</button>}
+            {!invite && <button className="pairing-secondary" disabled={busy} onClick={async () => { try { await invoke('calls_cancel_pairing'); setNotice('Companion listener stopped.'); } catch (error) { setNotice(friendlyPairingStatus(String(error))); } }}>Stop listening</button>}
+            {paired && <button className="pairing-secondary" disabled={busy} onClick={() => void unpair()}>Unpair</button>}
+          </div>
+          {invite && (
+            <div className="pairing-manual">
+              <button className="pairing-secondary" onClick={() => setShowManual(!showManual)}>{showManual ? 'Hide manual pairing' : 'Show manual pairing'}</button>
+              {showManual && (
+                <div className="pairing-manual-fields">
+                  <p>Enter the room ID and LAN address below in ParleyCalls, or copy the complete invitation and paste it into the phone app. Keep it private.</p>
+                  <button className="pairing-secondary" onClick={async () => {
+                    const payload = `parleycalls://pair?code=${encodeURIComponent(invite.code)}&room=${encodeURIComponent(invite.room)}&lan=${encodeURIComponent(invite.lanUrl)}`;
+                    try { await navigator.clipboard.writeText(payload); setNotice('Private invitation copied. Transfer it securely and clear the clipboard afterward.'); }
+                    catch { setNotice('Could not copy. Enter the room ID and LAN address shown below.'); }
+                  }}>Copy complete invitation</button>
+                  <p className="pairing-break">Room ID: <span className="pairing-mono">{invite.room}</span></p>
+                  <p>LAN address: {invite.lanUrl}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </details>
+
+      {status && (!invite || Boolean(fingerprint)) && <p role="status" className={`pairing-status ${invite ? 'pairing-status-live' : ''}`}>{friendlyPairingStatus(status)}</p>}
     </section>
   );
 }
