@@ -805,7 +805,7 @@ export function App() {
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { setAutoStatus('Load a local model first.'); return; }
     const text = prompt.trim();
     if (!text || text.length > 4000 || !validAutopilotLimits(limits)) { setAutoStatus('Enter instructions and valid limits.'); return; }
-    const now = performance.now();
+    const now = Date.now();
     autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, turns: 0, errors: 0, limits: { ...limits } };
     setAutoRunning(true);
     setAutoStatus('Running: 0 turns, 0 errors');
@@ -813,7 +813,7 @@ export function App() {
   autoTickRef.current = () => {
     const run = autoRef.current;
     if (!run) return;
-    const now = performance.now();
+    const now = Date.now();
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
     if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
