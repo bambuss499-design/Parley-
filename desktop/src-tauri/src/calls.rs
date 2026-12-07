@@ -421,7 +421,7 @@ pub fn calls_invite_voice_chat(state: State<'_, crate::AppState>, conversation_i
     if !state.db.list_conversations().map_err(|_| "Could not check chat.")?.iter().any(|chat| chat.id == conversation_id) { return Err("Chat not found.".into()); }
     let message = serde_json::json!({"type":"voice_invitation", "conversationId":conversation_id}).to_string();
     let outgoing = state.calls.outgoing.lock().map_err(|_| "Companion connection unavailable.")?;
-    outgoing.as_ref().ok_or("The paired phone is not connected.")?.1.try_send(message).map_err(|_| "The phone is busy or disconnected.")
+    outgoing.as_ref().ok_or("The paired phone is not connected.")?.1.try_send(message).map_err(|_| "The phone is busy or disconnected.".to_string())
 }
 
 #[tauri::command]
