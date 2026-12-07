@@ -788,6 +788,8 @@ export function App() {
       return;
     }
 
+    remoteBusy.current = true;
+    try {
     let convId = activeConvId;
     if (!convId) {
       const now = Date.now();
@@ -819,12 +821,11 @@ export function App() {
       createdAt: Date.now(),
     };
 
+    await api.saveMessage(userMsg);
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
     setComposerInput('');
     setComposerImages([]);
-
-    await api.saveMessage(userMsg).catch(() => {});
 
     // Auto-title first user prompt cleanly
     if (messages.length === 0 && text.length > 0) {
@@ -849,6 +850,9 @@ export function App() {
     }
 
     await launchGeneration(convId, nextHistory, convKind);
+    } catch (error) {
+      pushToast('error', `Could not save the message: ${String(error)}`);
+    } finally { remoteBusy.current = false; }
   };
 
   const handleStopStream = async () => {
@@ -864,7 +868,7 @@ export function App() {
   };
 
   const handleRegenerate = async (assistantMsg: ChatMessage) => {
-    if (!activeConvId || streamingMsgId) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
     const idx = messages.findIndex((m) => m.id === assistantMsg.id);
     if (idx <= 0) return;
 
@@ -877,7 +881,7 @@ export function App() {
   };
 
   const handleEditUser = async (userMsg: ChatMessage, newText: string) => {
-    if (!activeConvId || streamingMsgId) return;
+    if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
     const idx = messages.findIndex((m) => m.id === userMsg.id);
     if (idx < 0) return;
 
