@@ -1,6 +1,7 @@
 //! Arena API credentials and model discovery. Secrets never enter the database.
 use serde::Deserialize;
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 #[cfg(target_os = "windows")]
 fn credential() -> Result<keyring::Entry, String> {
@@ -10,6 +11,7 @@ fn credential() -> Result<keyring::Entry, String> {
 
 #[tauri::command]
 pub fn arena_save_api_key(key: String) -> Result<(), String> {
+    let key = Zeroizing::new(key);
     let key = key.trim();
     if key.is_empty() || key.len() > 4096 || key.chars().any(char::is_control) {
         return Err("Enter a valid Arena API key.".into());
@@ -33,9 +35,9 @@ pub fn arena_delete_api_key() -> Result<(), String> {
     { Err("Arena API key storage is currently supported only on Windows.".into()) }
 }
 
-pub(crate) fn api_key() -> Result<String, String> {
+pub(crate) fn api_key() -> Result<Zeroizing<String>, String> {
     #[cfg(target_os = "windows")]
-    { credential()?.get_password().map_err(|_| "No Arena API key was found. Save one in settings.".into()) }
+    { credential()?.get_password().map(Zeroizing::new).map_err(|_| "No Arena API key was found. Save one in settings.".into()) }
     #[cfg(not(target_os = "windows"))]
     { Err("Arena API key storage is currently supported only on Windows.".into()) }
 }
@@ -53,7 +55,7 @@ pub async fn arena_list_api_models() -> Result<Vec<String>, String> {
         .timeout(Duration::from_secs(20))
         .build().map_err(|_| "Could not initialize the Arena connection.".to_string())?;
     let response = client.get("https://api.arena.ai/v1/models")
-        .bearer_auth(key)
+        .bearer_auth(key.as_str())
         .send().await.map_err(|_| "Could not reach Arena. Check your internet connection and retry.".to_string())?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
@@ -75,7 +77,7 @@ pub async fn arena_list_api_models() -> Result<Vec<String>, String> {
 pub(crate) async fn stream_chat(
     app: tauri::AppHandle,
     stream_id: &str,
-    key: String,
+    key: Zeroizing<String>,
     model: String,
     mut messages: Vec<serde_json::Value>,
     max_tokens: u32,
@@ -93,7 +95,7 @@ pub(crate) async fn stream_chat(
         .build().map_err(|_| "Could not initialize the Arena connection.".to_string())?;
     for round in 0..10 {
         let response = client.post("https://api.arena.ai/v1/chat/completions")
-            .bearer_auth(&key)
+            .bearer_auth(key.as_str())
             .json(&serde_json::json!({"model": model, "messages": messages, "stream": true, "max_tokens": max_tokens}))
             .send().await.map_err(|_| "Could not reach Arena. Check your connection and retry.".to_string())?;
         let status = response.status();
