@@ -883,7 +883,8 @@ export function App() {
   };
 
   const handleSend = async (overrideText?: string) => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
+    if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
+    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) return;
     const text = (overrideText ?? composerInput).trim();
     const imgs = overrideText === undefined ? [...composerImages] : [];
     if (!text && imgs.length === 0) return;
