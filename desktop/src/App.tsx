@@ -109,6 +109,7 @@ export function App() {
   const [autoStatus, setAutoStatus] = useState('Not running');
   const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number; away: boolean; awayStarted: boolean; idleAllowed: boolean; idleCheckedAt: number; idleCheckPending: boolean }) | null>(null);
   const autoTickRef = useRef<() => void>(() => {});
+  const autoSavePending = useRef<string | null>(null);
   const remoteAutoRef = useRef<(request: { conversationId: string; action: string; prompt: string; limits: AutopilotLimits }) => string>(() => 'Desktop is still starting.');
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
@@ -278,6 +279,7 @@ export function App() {
         if (!cur || cur.mode === 'arena_agent' || cur.streamId !== ev.streamId) return;
         activeStreamRef.current = null;
         setStreamingMsgId(null);
+        if (cur.autoId) autoSavePending.current = cur.autoId;
 
         if (cur.autoId && autoRef.current?.id === cur.autoId) {
           if (ev.error) autoRef.current.errors++;
@@ -314,6 +316,8 @@ export function App() {
             api.saveMessage(finished).catch(() => {
               pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
               if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
+            }).finally(() => {
+              if (cur.autoId && autoSavePending.current === cur.autoId) autoSavePending.current = null;
             });
             const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
             const now = Date.now();
@@ -335,6 +339,9 @@ export function App() {
                 )
                 .sort((a, b) => b.updatedAt - a.updatedAt)
             );
+          } else if (cur.autoId) {
+            autoSavePending.current = null;
+            if (autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because the answer was missing');
           }
           return next;
         });
@@ -808,7 +815,7 @@ export function App() {
 
   const startAutopilot = (prompt: string, limits: AutopilotLimits, away: boolean) => {
     const reject = (message: string) => { setAutoStatus(message); return message; };
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response first.');
+    if (autoRef.current || remoteBusy.current || autoSavePending.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response to be saved first.');
     if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') return reject('Open a local or Arena API chat first.');
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return reject('Load a local model first.');
     const text = prompt.trim();
@@ -849,7 +856,7 @@ export function App() {
     run.observedAt = now;
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
-    if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
+    if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current && autoSavePending.current !== run.id))) { stopAutopilot(reason); return; }
     if (run.away && now - run.idleCheckedAt >= 10_000 && !run.idleCheckPending) {
       run.idleCheckPending = true;
       void api.getUserIdleSeconds().then(seconds => {
@@ -861,7 +868,7 @@ export function App() {
       }).catch(() => { if (autoRef.current?.id === run.id) stopAutopilot('Windows idle detection failed'); });
     }
     if (run.away && (!run.idleAllowed || run.idleCheckPending)) return;
-    if (reason || remoteBusy.current || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
+    if (reason || remoteBusy.current || autoSavePending.current === run.id || activeStreamRef.current || streamingMsgId || !autopilotTurnDue(run.lastAt, now)) return;
     if (!settings || !activeConversation || activeConversation.id !== run.conversationId || activeConversation.kind === 'arena_agent') { stopAutopilot('The active chat changed'); return; }
     if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { stopAutopilot('Load a local model before restarting'); return; }
     run.lastAt = now; run.turns++; remoteBusy.current = true;
@@ -875,6 +882,10 @@ export function App() {
         const next = [...history, message]; setMessages(next);
         if (autoRef.current?.id !== run.id) return;
         const started = await launchGeneration(run.conversationId, next, activeConversation.kind, run.id);
+        const stream = activeStreamRef.current;
+        if (started && autoRef.current?.id !== run.id && stream?.autoId === run.id) {
+          await api.cancelChatStream(stream.streamId).catch(() => pushToast('error', 'Could not cancel the current autopilot response. Stop the model or restart Parley.'));
+        }
         if (!started && autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }
       } catch {
         if (autoRef.current?.id === run.id) { run.errors++; setAutoStatus(`Running: ${run.turns} turns, ${run.errors} errors`); }

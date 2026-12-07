@@ -1,0 +1,21 @@
+# Pre-release verification checklist
+
+These checks require real Windows and Android devices and a deployed relay. Passing builds alone does not establish that the features work or that the experimental cryptography is secure. Record the commit, device models, OS versions and outcomes; do not publish a release as complete while critical checks are outstanding.
+
+## Desktop and data
+
+- Install a matching Windows build, load a local model, send and cancel a response, restart, and verify the message history and partial response persist. Exercise Arena API model discovery, a real response, invalid credentials and rate limiting separately.
+- With a disposable workspace and independent backup, exercise reads, writes, edits, moves and deletes in full access; verify read-only mode denies mutations. Check snapshots are outside the workspace and inspect their contents. Automatic undo is not available; snapshots are unencrypted and must not be treated as an automatic recovery guarantee.
+- Start read-only autopilot with low limits, confirm turns are at least one minute apart, stop during a response and check that the stream stops. Confirm that time, error and turn limits work and that workspace modifications are denied. Test Windows idle trigger and return activity, including sleep/resume. Provider requests can incur charges.
+- Test the browser bridge against a live Arena tab, including stop and reconnect. Browser/site changes can break this integration.
+
+## Android and companion
+
+- Back up an existing Android installation first. On a test device, verify upgrade and data migration using the **same signing key** as the installed app; a debug-signed CI APK is not a valid stable upgrade path. Run the migration instrumentation tests and check conversations, settings and model paths.
+- Pair ParleyCalls with the computer on a trusted LAN, compare and approve the fingerprint on both devices, exchange messages and reconnect after restarting each side. Repeat with a deployed relay and after LAN interruption. Test mismatched fingerprints, removing the pairing and network loss during a request.
+- With the same chat open on both devices, start and stop bounded read-only autopilot from the phone and verify the computer actually stops. Exercise foreground push-to-talk, microphone denial, recognition failure, TTS failure and draft preservation on the target Galaxy A56 and another Android device.
+- Confirm background/full-screen calling and the ten-minute call trigger are **not** presented as working. They are not implemented. Independent security review of the pairing and encryption protocol is still required.
+
+## Release
+
+Configure persistent signing as described in `android-signing.md`, retain the signing keys securely, and verify the resulting APK certificate fingerprints and update behavior. Run all build/test workflows at the exact same commit, review their artifacts and signing markers, then follow `release.md`. Never publish debug-signed packages as stable updates. Relay deployment, external service availability and billing remain the operator's responsibility.
