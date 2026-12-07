@@ -1,0 +1,83 @@
+name: Publish Windows and Android bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v1.0.0-team-canvas-roblox'
+        required: true
+        type: string
+      run_id:
+        description: 'Successful combined-build workflow run ID to publish'
+        required: true
+        type: string
+  push:
+    branches:
+      - main
+      - 'arena/**'
+    paths:
+      - '.release/publish-bundle'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Resolve the source run and tag
+        id: source
+        run: |
+          set -eu
+          if [ -n "${{ inputs.run_id }}" ]; then
+            run='${{ inputs.run_id }}'
+          else
+            run=$(sed -n '1p' .release/publish-bundle | tr -d '[:space:]')
+          fi
+          case "$run" in ''|*[!0-9]*) echo 'A numeric combined-build run ID is required.'; exit 1;; esac
+          tag='${{ inputs.tag }}'
+          [ -n "$tag" ] || tag='v1.0.0-team-canvas-roblox'
+          case "$tag" in ''|*[!a-zA-Z0-9._-]*|-*) echo 'Invalid release tag.'; exit 1;; esac
+          sha=$(gh run view "$run" --json headSha --jq .headSha)
+          [ -n "$sha" ] || { echo 'Could not resolve the source commit.'; exit 1; }
+          printf 'run=%s\nsha=%s\ntag=%s\n' "$run" "$sha" "$tag" >> "$GITHUB_OUTPUT"
+      - name: Download the Windows and Android bundle
+        run: gh run download "${{ steps.source.outputs.run }}" --name Parley-Windows-and-Android --dir bundle
+      - name: Repack and publish a prerelease
+        env:
+          RUN_ID: ${{ steps.source.outputs.run }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          set -eu
+          (cd bundle && zip -qr ../Parley-Windows-and-Android.zip .)
+          [ -s Parley-Windows-and-Android.zip ] || { echo 'The bundle is empty.'; exit 1; }
+          cat > notes.txt <<NOTES
+          Parley prerelease from the Windows and Android bundle.
+
+          Source commit: ${SOURCE_SHA}
+          Combined build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}
+
+          Windows includes the NSIS installer and portable ZIP. The Parley Android APK
+          and ParleyCalls APK may be debug-signed, so they are for testing and may not
+          upgrade an installation signed with another key. Back up before installing.
+
+          Team canvas, the Claude theme and Roblox Studio MCP are new and have not been
+          exercised in a real desktop window here. Roblox Studio MCP requires Studio's
+          built-in MCP server to be enabled, and has not been tested against a live
+          Studio session. Use a copy of a place and approve every write.
+
+          ParleyCalls pairing, voice and background notifications remain experimental
+          and are not verified on a physical Android device. This is not a cellular or
+          emergency call service. General automatic undo is not implemented.
+          NOTES
+          gh release create "$RELEASE_TAG" Parley-Windows-and-Android.zip \
+            --target "$SOURCE_SHA" \
+            --title "Parley $RELEASE_TAG" \
+            --prerelease \
+            --notes-file notes.txt
