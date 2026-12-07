@@ -330,6 +330,35 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
                     None => serde_json::json!({"type":"error", "message":"Could not load that chat on the computer."}),
                 }
             }
+            Some("autopilot_control") => {
+                let id = value.as_ref().and_then(|v| v.get("id")).and_then(|v| v.as_str()).filter(|v| !v.is_empty() && v.len() <= 128);
+                let action = value.as_ref().and_then(|v| v.get("action")).and_then(|v| v.as_str()).filter(|v| *v == "start" || *v == "stop");
+                let prompt = value.as_ref().and_then(|v| v.get("prompt")).and_then(|v| v.as_str()).unwrap_or("");
+                let turns = value.as_ref().and_then(|v| v.get("turns")).and_then(|v| v.as_u64()).unwrap_or(0);
+                let minutes = value.as_ref().and_then(|v| v.get("minutes")).and_then(|v| v.as_u64()).unwrap_or(0);
+                let errors = value.as_ref().and_then(|v| v.get("errors")).and_then(|v| v.as_u64()).unwrap_or(0);
+                match (id, action) {
+                    (Some(id), Some(action)) if action == "stop" || (!prompt.trim().is_empty() && prompt.len() <= 4000 && (1..=40).contains(&turns) && (1..=120).contains(&minutes) && (1..=3).contains(&errors)) => {
+                        let request_id = uuid::Uuid::new_v4().to_string();
+                        let (sender, receiver) = oneshot::channel();
+                        let inserted = manager.submissions.lock().map(|mut pending| { pending.insert(request_id.clone(), sender); }).is_ok();
+                        let payload = serde_json::json!({"requestId":request_id,"conversationId":id,"action":action,"prompt":prompt,"limits":{"maxTurns":turns,"maxMinutes":minutes,"maxErrors":errors}});
+                        if !inserted || app.emit("calls-autopilot-request", payload).is_err() {
+                            if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
+                            serde_json::json!({"type":"autopilot_result","ok":false,"message":"The desktop is unavailable."})
+                        } else {
+                            let outcome = tokio::select! { _ = cancelled.changed() => break, result = timeout(Duration::from_secs(30), receiver) => result };
+                            if let Ok(mut pending) = manager.submissions.lock() { pending.remove(&request_id); }
+                            match outcome {
+                                Ok(Ok(message)) if message.is_empty() => serde_json::json!({"type":"autopilot_result","ok":true,"message":"Autopilot command accepted by the computer."}),
+                                Ok(Ok(message)) => serde_json::json!({"type":"autopilot_result","ok":false,"message":message}),
+                                _ => serde_json::json!({"type":"autopilot_result","ok":false,"message":"Desktop response timed out. Check the computer before retrying."}),
+                            }
+                        }
+                    }
+                    _ => serde_json::json!({"type":"autopilot_result","ok":false,"message":"Invalid autopilot request."}),
+                }
+            }
             Some("send_message") => {
                 let id = value.as_ref().and_then(|v| v.get("id")).and_then(|v| v.as_str()).filter(|id| !id.is_empty() && id.len() <= 128);
                 let text = value.as_ref().and_then(|v| v.get("text")).and_then(|v| v.as_str()).filter(|text| !text.trim().is_empty() && text.len() <= 8192);
