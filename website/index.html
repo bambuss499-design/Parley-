@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Parley — one workspace for every AI model</title>
-  <meta name="description" content="Parley is a work-in-progress desktop and Android AI workspace: local GGUF models, your own cloud API keys, personalities, file tools and experimental agent workflows." />
-  <meta name="theme-color" content="#0b0c12" />
+  <title>Parley — a workspace for the models you already run</title>
+  <meta name="description" content="Parley is a work-in-progress desktop and Android AI workspace for local GGUF models, your own provider keys, personalities, one connected folder and experimental agent workflows." />
+  <meta name="theme-color" content="#0b0d12" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon" type="image/png" href="assets/parley-icon.png" />
   <link rel="stylesheet" href="styles.css" />
-  <meta property="og:title" content="Parley — one workspace for every AI model" />
-  <meta property="og:description" content="Local models, your own provider keys, personalities and file tools in one focused workspace. Work in progress." />
+  <meta property="og:title" content="Parley — a workspace for the models you already run" />
+  <meta property="og:description" content="Local GGUF models, your own provider keys, one connected folder and experimental agent workflows. Work in progress for Windows and Android." />
   <meta property="og:type" content="website" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Parley home">
-        <img src="assets/parley-icon.png" width="30" height="30" alt="" />
+        <img src="assets/parley-icon.png" width="28" height="28" alt="" />
         <span>Parley</span>
       </a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open navigation">
@@ -28,88 +29,115 @@
         <a href="#features">Features</a>
         <a href="#providers">Models</a>
         <a href="#privacy">Privacy</a>
-        <a href="#calls">ParleyCalls</a>
-        <a class="nav-github" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        <a href="#calls">Experiments</a>
+        <a class="nav-github" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero-glow" aria-hidden="true"></div>
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="status-dot" aria-hidden="true"></span> Work in progress · Windows &amp; Android</p>
-          <h1>One workspace for <span class="grad">every AI model.</span></h1>
-          <p class="lede">Run local GGUF models on your own PC, bring your own provider keys, switch personalities, and let an agent work inside one folder you explicitly connect. No account required.</p>
+          <p class="hero-meta"><span class="status-dot" aria-hidden="true"></span> Desktop and Android · work in progress</p>
+          <h1>A workspace for the models you already run.</h1>
+          <p class="lede">Run local GGUF models on your PC, bring your own provider keys, and let a model work inside one folder you connect. Large changes wait for your approval.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/bambuss499-design/Parley-/releases/latest" target="_blank" rel="noopener noreferrer">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14"/></svg>
               Download Parley
             </a>
-            <a class="btn btn-ghost" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+            <a class="btn btn-secondary" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">Read the source</a>
           </div>
-          <p class="fineprint">Builds are published on GitHub Releases. API usage on hosted providers is billed by that provider, not by Parley.</p>
+          <p class="hero-note">Windows and Android builds are on GitHub Releases. Provider usage is billed by the provider.</p>
+          <dl class="hero-facts">
+            <div><dt>Local</dt><dd>GGUF, CPU and GPU split</dd></div>
+            <div><dt>Cloud</dt><dd>11 providers, your keys</dd></div>
+            <div><dt>Folder</dt><dd>One grant, approval on writes</dd></div>
+          </dl>
         </div>
 
-        <div class="preview-shell" role="img" aria-label="Illustrative Parley interface preview">
-          <div class="preview-window">
-            <div class="preview-titlebar"><span class="dots"><i></i><i></i><i></i></span><span>Parley</span><span class="preview-chip">Claude theme</span></div>
+        <figure class="product-figure">
+          <div class="preview-window" aria-hidden="true">
+            <div class="preview-bar">
+              <span class="preview-brand">Parley</span>
+              <span class="preview-theme">Claude theme</span>
+              <span class="window-dots"><i></i><i></i><i></i></span>
+            </div>
             <div class="preview-body">
               <aside class="preview-side">
-                <div class="preview-new">+ New chat</div>
-                <div class="preview-item active">Website redesign</div>
-                <div class="preview-item">Debug the build</div>
-                <div class="preview-item">Plan a short story</div>
-                <div class="preview-side-foot">Keyboard sounds on · 2 models ready</div>
+                <span class="preview-new">New chat</span>
+                <span class="preview-item is-active">Hero spacing</span>
+                <span class="preview-item">GGUF benchmark</span>
+                <span class="preview-item">ParleyCalls notes</span>
+                <span class="preview-side-foot">Team <b>3</b> · Lead, Builder, Reviewer</span>
               </aside>
               <div class="preview-chat">
-                <div class="preview-toolbar"><strong>Website redesign</strong><span>Claude · Short</span></div>
-                <div class="preview-msg user">Make the landing page feel calmer.</div>
-                <div class="preview-msg bot"><span class="who">Claude · Short</span>Fewer gradients. One accent. Let the type breathe.<br /><span class="preview-file">styles.css · written to your workspace</span></div>
-                <div class="preview-composer">Describe a change… <span class="preview-send">↑</span></div>
+                <div class="preview-toolbar">
+                  <strong>Hero spacing</strong>
+                  <span class="preview-tabs"><b>Chat</b>Team 3</span>
+                </div>
+                <div class="preview-message preview-user">Move the hero to the 8px scale.</div>
+                <div class="preview-message preview-agent">
+                  <span class="preview-who">Claude</span>
+                  <p>Four values changed. The headline block now lines up with the navigation.</p>
+                  <div class="preview-file">
+                    <span class="preview-file-head">styles.css <em>4 edits</em></span>
+                    <code>.hero { padding: 96px 0 72px }</code>
+                    <code>.hero-grid { gap: 64px }</code>
+                  </div>
+                </div>
+                <div class="preview-composer">
+                  <span>Ask Parley, or type / for commands</span>
+                  <kbd>Enter</kbd>
+                </div>
               </div>
             </div>
           </div>
-          <p class="preview-label">Illustrative interface preview, not a screenshot.</p>
-        </div>
+          <figcaption>Product preview: a chat, a file edit and the team roster. Not a screenshot.</figcaption>
+        </figure>
       </div>
     </section>
 
     <section class="section" id="features">
       <div class="wrap">
-        <p class="section-kicker">What it is</p>
-        <h2>A focused front end for models you already use.</h2>
+        <div class="section-head">
+          <p class="section-index">01 / What it is</p>
+          <div class="section-head-copy">
+            <h2>One front end for models you already use</h2>
+            <p>Parley is the workspace, not the model. It keeps local and cloud work in one place and shows what each request sends.</p>
+          </div>
+        </div>
         <div class="feature-grid">
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
             <h3>Local first</h3>
-            <p>Download a quantised GGUF model and run it on your own hardware. Parley can offload what fits to your GPU and keep the rest in system RAM. Local chats do not need an internet connection.</p>
+            <p>Download a quantised GGUF model and run it on your own hardware. Parley places what fits on the GPU and keeps the rest in RAM. Local chats work offline.</p>
           </article>
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="12" r="3.4"/><path d="M15 7h6v10h-6M18 7v10M11 12h4"/></svg></div>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="12" r="3.4"/><path d="M15 7h6v10h-6M18 7v10M11 12h4"/></svg></div>
             <h3>Your keys, your providers</h3>
-            <p>Use your own Arena, OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral, Together or Perplexity key. Keys are stored in the operating system credential store on Windows.</p>
+            <p>Use your own Arena, OpenAI, Anthropic, Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral, Together or Perplexity key. On Windows the key lives in the system credential store.</p>
           </article>
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg></div>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg></div>
             <h3>Personalities that persist</h3>
-            <p>Pick a built-in voice or write your own system prompt and sampling profile. A personality applies to future messages without rewriting your existing transcript.</p>
+            <p>Pick a built-in voice or write your own system prompt and sampling profile. A personality applies to future messages without rewriting the transcript.</p>
           </article>
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 4 0v10a2 2 0 0 1-4 0V7zM17 7a2 2 0 1 1 4 0v10a2 2 0 1 1-4 0V7zM7 3h10v18H7z"/></svg></div>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7a2 2 0 0 1 4 0v10a2 2 0 0 1-4 0V7zM17 7a2 2 0 1 1 4 0v10a2 2 0 1 1-4 0V7zM7 3h10v18H7z"/></svg></div>
             <h3>One connected folder</h3>
-            <p>Grant a single folder and the model can read, search and write files through a bounded command protocol. Large or destructive writes ask for your yes/no approval, and snapshots are taken before changes.</p>
+            <p>Grant a single folder and the model can read, search and write files through a bounded command protocol. Large or destructive writes ask first; snapshots are taken before changes.</p>
           </article>
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></div>
-            <h3>Smart routing <span class="tag">new</span></h3>
-            <p>Optionally send short, simple requests to a cheaper model and code-heavy or security-sensitive work to a stronger one. Manual model selection always wins; routed chats stay on their model.</p>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></div>
+            <h3>Smart routing</h3>
+            <p>Optionally send short, simple requests to a cheaper model and code-heavy work to a stronger one. Manual model selection always wins; a routed chat stays on its model.</p>
           </article>
-          <article class="card">
-            <div class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></div>
-            <h3>Voice, vision &amp; sounds</h3>
-            <p>Dictate with the system speech service, attach screenshots for vision models, and turn on optional mechanical key sounds, a space ambience and background particles.</p>
+          <article class="feature">
+            <div class="feature-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></div>
+            <h3>Voice, vision and key sounds</h3>
+            <p>Dictate with the system speech service, attach screenshots for vision models, and turn on optional mechanical key sounds, an ambience and background particles.</p>
           </article>
         </div>
       </div>
@@ -117,25 +145,27 @@
 
     <section class="section section-alt" id="providers">
       <div class="wrap">
-        <p class="section-kicker">Models</p>
-        <h2>Local hardware or your own cloud account.</h2>
-        <div class="two-col">
-          <div>
+        <div class="section-head">
+          <p class="section-index">02 / Models</p>
+          <div class="section-head-copy">
+            <h2>Your hardware or your own cloud account</h2>
+            <p>Two ways to run a model. Neither needs a Parley account.</p>
+          </div>
+        </div>
+        <div class="models-grid">
+          <div class="model-block">
             <h3>Local models</h3>
-            <p>Designed around a 2&nbsp;GB GTX&nbsp;1050 and 16&nbsp;GB system RAM, with automatic layer placement and a straightforward CPU fallback. Vision and thinking models are supported when the model includes them. Exact speed and quality depend on your hardware and the GGUF you choose.</p>
-            <ul class="checklist">
+            <p>Built around a 2&nbsp;GB GTX&nbsp;1050 and 16&nbsp;GB system RAM, with automatic layer placement and a CPU fallback. Vision and thinking work when the GGUF includes them. Speed and quality depend on your hardware.</p>
+            <ul class="plain-list">
               <li>Runs privately on your machine</li>
               <li>No token bill from Parley</li>
               <li>Model files are large; storage and download time are yours</li>
             </ul>
           </div>
-          <div>
+          <div class="model-block">
             <h3>Cloud providers</h3>
-            <p>Bring a key for the provider you already pay. Parley sends the conversation, requested files and attachments to that provider only when you choose a cloud chat. Each provider’s own data and billing terms apply.</p>
-            <ul class="provider-list" aria-label="Supported cloud providers">
-              <li>Arena</li><li>OpenAI</li><li>Anthropic</li><li>Gemini</li><li>OpenRouter</li><li>Groq</li>
-              <li>DeepSeek</li><li>xAI</li><li>Mistral</li><li>Together</li><li>Perplexity</li>
-            </ul>
+            <p>Bring a key for the provider you already pay. Parley sends the conversation, requested files and attachments to that provider only when you choose a cloud chat. Their data and billing terms apply.</p>
+            <p class="provider-line" aria-label="Supported cloud providers">Arena · OpenAI · Anthropic · Gemini · OpenRouter · Groq · DeepSeek · xAI · Mistral · Together · Perplexity</p>
             <p class="fineprint">Not every provider exposes model discovery, vision or balance data. Parley marks what is unavailable instead of guessing.</p>
           </div>
         </div>
@@ -143,67 +173,75 @@
     </section>
 
     <section class="section" id="privacy">
-      <div class="wrap privacy-wrap">
-        <div>
-          <p class="section-kicker">Privacy, plainly</p>
-          <h2>Local doesn’t mean magic. Cloud isn’t private.</h2>
-          <p>Local chats stay on your device. Cloud chats are requests to the provider you selected — their terms and retention policies apply. Parley stores desktop API keys in the Windows credential store and encrypts the optional Android Arena key with Android Keystore, not in the chat database. There is no Parley account, no analytics script on this page, and no hidden proxy service.</p>
-          <p class="fineprint">The source is public on GitHub. Check the repository for the current licence and security notes before relying on a build.</p>
+      <div class="wrap">
+        <div class="section-head">
+          <p class="section-index">03 / Privacy</p>
+          <div class="section-head-copy">
+            <h2>Local is local. Cloud is a request to your provider.</h2>
+            <p>There is no Parley account, no analytics script on this page and no hidden proxy service.</p>
+          </div>
         </div>
-        <div class="privacy-points">
-          <div><strong>Desktop keys</strong><span>Windows Credential Manager</span></div>
-          <div><strong>Android key</strong><span>Encrypted with Android Keystore</span></div>
-          <div><strong>Local GGUF</strong><span>Stays on your machine</span></div>
-          <div><strong>One folder</strong><span>Explicit workspace grant</span></div>
-          <div><strong>File writes</strong><span>Snapshots + approval for big changes</span></div>
+        <div class="privacy-grid">
+          <div class="privacy-copy">
+            <p>Local chats stay on your device. Cloud chats are requests to the provider you selected, and their terms and retention policies apply. Parley stores desktop API keys in the Windows credential store and encrypts the optional Android Arena key with Android Keystore, not in the chat database.</p>
+            <p class="fineprint">The source is public on GitHub. Check the repository for the current licence and security notes before relying on a build.</p>
+          </div>
+          <dl class="privacy-list">
+            <div><dt>Desktop keys</dt><dd>Windows Credential Manager</dd></div>
+            <div><dt>Android key</dt><dd>Encrypted with Android Keystore</dd></div>
+            <div><dt>Local GGUF</dt><dd>Stays on your machine</dd></div>
+            <div><dt>One folder</dt><dd>Explicit workspace grant</dd></div>
+            <div><dt>File writes</dt><dd>Snapshot, then approval</dd></div>
+          </dl>
         </div>
       </div>
     </section>
 
     <section class="section section-alt" id="calls">
       <div class="wrap">
-        <p class="section-kicker">Adjacent experiments</p>
-        <h2>Agent workflows, not marketing promises.</h2>
-        <div class="experiment-grid">
-          <article class="card experiment">
-            <span class="tag warn">Experimental</span>
-            <h3>Team canvas</h3>
-            <p>Turn the chat area into a canvas of draggable, resizable windows. Add up to eight team members, give each one a role and its own model, and let the lead delegate only when a task needs another role. It is a workflow helper, not a guarantee of correct code. You still review the output.</p>
+        <div class="section-head">
+          <p class="section-index">04 / Experiments</p>
+          <div class="section-head-copy">
+            <h2>Shipped, with the caveats attached</h2>
+            <p>These are in the current build. Each line says what it does and where it stops.</p>
+          </div>
+        </div>
+        <div class="experiment-list">
+          <article class="experiment-row">
+            <div class="experiment-label"><span>Experimental</span><h3>Team canvas</h3></div>
+            <p>The chat area becomes a canvas of movable, resizable windows. Add up to eight members, give each a role and model, and let the lead delegate when a task needs another role. It is a workflow helper, not a guarantee of correct code.</p>
           </article>
-          <article class="card experiment">
-            <span class="tag warn">Experimental</span>
-            <h3>Claude theme</h3>
-            <p>A literal visual rebrand while the Claude theme is active: the Claude wordmark, sunburst mark, cream palette, window title and composer hints, returning to Parley on every other theme. It is a theme, not a claim that Parley is made by Anthropic.</p>
+          <article class="experiment-row">
+            <div class="experiment-label"><span>Theme</span><h3>Claude theme</h3></div>
+            <p>A visual rebrand while the Claude theme is active: the wordmark, sunburst mark, cream palette and composer copy. Every other theme restores Parley. It is a theme, not a claim that Parley is made by Anthropic.</p>
           </article>
-          <article class="card experiment">
-            <span class="tag warn">Experimental</span>
-            <h3>Roblox Studio MCP</h3>
-            <p>Connect to the MCP server built into Roblox Studio and let any configured cloud provider, or the loaded local model, inspect scripts, read the console, capture the screen and run approved tools in the open place. Every write is approval-gated; it never publishes a place.</p>
+          <article class="experiment-row">
+            <div class="experiment-label"><span>Experimental</span><h3>Roblox Studio MCP</h3></div>
+            <p>Connect to the MCP server built into Roblox Studio and drive it from a configured cloud provider or the loaded local model. Inspect scripts and the console, then approve each write. It never publishes a place.</p>
           </article>
-          <article class="card experiment">
-            <span class="tag warn">Experimental · LAN</span>
-            <h3>ParleyCalls phone pairing</h3>
-            <p>The Android companion can pair with the Windows app over your local network: scan a QR, compare a confirmation code on both screens, approve on both devices, then the phone can send a chat message to your PC. Remote calling is not provided. An operator-hosted relay can be configured, but Parley does not run one for you.</p>
+          <article class="experiment-row">
+            <div class="experiment-label"><span>Experimental · LAN</span><h3>ParleyCalls pairing</h3></div>
+            <p>The Android companion pairs with the Windows app over your local network: scan a QR, compare a code on both screens, then send a chat message to your PC. Remote calling is not provided. An operator-hosted relay can be configured, but Parley does not run one for you.</p>
           </article>
-          <article class="card experiment">
-            <span class="tag">Windows</span>
-            <h3>Terminal CI mode</h3>
-            <p>A local panel for running your project’s build and test commands and reading the output without leaving Parley. It is not a hosted CI service and does not replace your repository’s CI.</p>
+          <article class="experiment-row">
+            <div class="experiment-label"><span>Windows</span><h3>Terminal CI mode</h3></div>
+            <p>Run your project’s build and test commands in a local panel without leaving Parley. It is not a hosted CI service and does not replace your repository’s CI.</p>
           </article>
         </div>
+        <p class="section-note">No physical Android device, deployed relay, live Roblox Studio session or browser Agent tab has been verified by CI.</p>
       </div>
     </section>
 
-    <section class="section" id="download">
-      <div class="wrap download-card">
-        <img src="assets/parley-icon.png" width="58" height="58" alt="" />
-        <div>
-          <h2>Try the current build.</h2>
-          <p>Windows installer and Android APK are attached to GitHub Releases. Expect unfinished edges; this is an actively changing work-in-progress app.</p>
+    <section class="download" id="download">
+      <div class="wrap download-inner">
+        <div class="download-mark"><img src="assets/parley-icon.png" width="44" height="44" alt="" /></div>
+        <div class="download-copy">
+          <h2>Take the current build</h2>
+          <p>Windows installer and Android APK are on GitHub Releases. Expect unfinished edges; this is an actively changing work-in-progress app.</p>
         </div>
         <div class="download-actions">
           <a class="btn btn-primary" href="https://github.com/bambuss499-design/Parley-/releases/latest" target="_blank" rel="noopener noreferrer">Download Parley</a>
-          <a class="btn btn-ghost" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">Source code</a>
+          <a class="btn btn-secondary" href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">Source code</a>
         </div>
       </div>
     </section>
@@ -211,13 +249,16 @@
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <div class="brand"><img src="assets/parley-icon.png" width="22" height="22" alt="" /><span>Parley</span></div>
+      <div class="brand"><img src="assets/parley-icon.png" width="20" height="20" alt="" /><span>Parley</span></div>
       <p>Work in progress by <a href="https://github.com/bambuss499-design" target="_blank" rel="noopener noreferrer">bambuss499-design</a>. Provider names are used descriptively; no endorsement is implied.</p>
       <div class="footer-links">
         <a href="https://github.com/bambuss499-design/Parley-/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
         <a href="https://github.com/bambuss499-design/Parley-" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/bambuss499-design/Parley-/blob/main/README.md" target="_blank" rel="noopener noreferrer">Status &amp; docs</a>
+        <a href="https://github.com/bambuss499-design/Parley-/blob/main/README.md" target="_blank" rel="noopener noreferrer">Status and docs</a>
       </div>
+    </div>
+    <div class="wrap footer-credit">
+      Design pass: <a href="https://github.com/heydamir/unslop" target="_blank" rel="noopener noreferrer">unslop</a> by Damir Sokolovsky, CC BY 4.0.
     </div>
   </footer>
   <script src="app.js" defer></script>
