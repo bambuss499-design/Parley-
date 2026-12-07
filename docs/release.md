@@ -1,6 +1,6 @@
 # Unified release
 
-Both Android builds require the persistent signing secrets described in `docs/android-signing.md`. CI builds without those secrets are debug-signed and the release gate rejects them. A key that differs from an existing installation's key cannot upgrade that installation even if the application ID matches.
+Stable Android signing is free: create and retain your own key, as described in `docs/android-signing.md`. Android will not install unsigned APKs. Both Android builds require persistent signing secrets for the release gate. CI builds without those secrets are debug-signed and the release gate rejects them. A key that differs from an existing installation's key cannot upgrade that installation even if the application ID matches.
 
 After the Windows, Android, ParleyCalls and browser extension workflows all succeed on the same commit of the current branch, use their run IDs:
 
