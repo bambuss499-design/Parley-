@@ -53,9 +53,11 @@ export class RelayRoom {
       socket.close(1003, 'Invalid frame');
       return;
     }
-    const sender = socket.deserializeAttachment()?.device;
+    const sender = socket.deserializeAttachment();
+    if (!sender?.session) return; // No peer yet; there is deliberately no queue.
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer !== socket && peer.deserializeAttachment()?.device !== sender) {
+      const target = peer.deserializeAttachment();
+      if (peer !== socket && target?.session === sender.session && target.device !== sender.device) {
         try { peer.send(message); } catch { /* disconnected peer; no server-side queue */ }
       }
     }

@@ -17,10 +17,11 @@ test('validates routes, upgrade and device identity before forwarding', async ()
 
 test('binary frames only, size limited, sent only to the other peer', async () => {
   const sent = [], closed = [];
-  const sender = { deserializeAttachment: () => ({ device }), close: (...args) => closed.push(args) };
-  const peer = { deserializeAttachment: () => ({ device: 'c'.repeat(32) }), send: frame => sent.push(frame) };
-  const duplicate = { deserializeAttachment: () => ({ device }), send: () => assert.fail('same device should not receive frame') };
-  const relay = new RelayRoom({ getWebSockets: () => [sender, peer, duplicate] });
+  const sender = { deserializeAttachment: () => ({ device, session: 'one' }), close: (...args) => closed.push(args) };
+  const peer = { deserializeAttachment: () => ({ device: 'c'.repeat(32), session: 'one' }), send: frame => sent.push(frame) };
+  const duplicate = { deserializeAttachment: () => ({ device, session: 'one' }), send: () => assert.fail('same device should not receive frame') };
+  const stalePeer = { deserializeAttachment: () => ({ device: 'd'.repeat(32), session: 'old' }), send: () => assert.fail('other sessions must not receive frames') };
+  const relay = new RelayRoom({ getWebSockets: () => [sender, peer, duplicate, stalePeer] });
   const frame = new Uint8Array([1, 2, 3]).buffer;
   await relay.webSocketMessage(sender, frame);
   assert.deepEqual(sent, [frame]);
