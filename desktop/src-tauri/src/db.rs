@@ -614,6 +614,38 @@ mod command_settings_tests {
     }
 
     #[test]
+    fn edits_and_regeneration_are_atomic_and_reject_stale_or_tied_turns() {
+        use crate::models::{ChatMessage, Conversation};
+        let directory = std::env::temp_dir().join(format!("parley-edit-{}", uuid::Uuid::new_v4()));
+        let db = Database::open(&directory.join("test.db"), "models").unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
+        let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, created_at: at };
+        let mut user = message("user", "user", 2);
+        db.upsert_message(&user).unwrap();
+        db.upsert_message(&message("answer", "assistant", 3)).unwrap();
+        user.content = "edited".into();
+        assert!(db.edit_user_and_truncate(&user, "stale").is_err());
+        assert_eq!(db.list_messages("chat").unwrap().len(), 2);
+        db.upsert_message(&message("tie", "assistant", 2)).unwrap();
+        assert!(db.edit_user_and_truncate(&user, "user").is_err());
+        assert_eq!(db.list_messages("chat").unwrap().len(), 3);
+        db.delete_messages_from("chat", 3).unwrap();
+        { let conn = db.conn.lock().unwrap(); conn.execute("DELETE FROM messages WHERE id='tie'", []).unwrap(); }
+        db.upsert_message(&message("answer", "assistant", 3)).unwrap();
+        db.edit_user_and_truncate(&user, "user").unwrap();
+        let list = db.list_messages("chat").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].content, "edited");
+        db.upsert_message(&message("answer", "assistant", 3)).unwrap();
+        assert!(db.truncate_from_message("chat", "missing", 3).is_err());
+        assert_eq!(db.list_messages("chat").unwrap().len(), 2);
+        db.truncate_from_message("chat", "answer", 3).unwrap();
+        assert_eq!(db.list_messages("chat").unwrap().len(), 1);
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn text_commands_default_off_and_persist() {
         let directory = std::env::temp_dir().join(format!("parley-settings-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
