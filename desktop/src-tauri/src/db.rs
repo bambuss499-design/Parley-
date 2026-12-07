@@ -3,12 +3,44 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::models::{
-    built_in_personalities, AppSettings, ChatMessage, Conversation, PersonalityPreset,
+    built_in_personalities, AppSettings, ChatMessage, Conversation, PersonalityPreset, UsageDay,
+    UsageModel, UsageReport,
 };
 use crate::workspace::ToolExecutionRecord;
 
 pub struct Database {
     conn: Mutex<Connection>,
+}
+
+/// Model ids are provider-prefixed for cloud routes and bare file names for
+/// local models. The Statistics screen groups spend by provider, so resolve it
+/// here once rather than guessing in three places on the front end.
+fn provider_of(model: &str) -> String {
+    let id = model.to_ascii_lowercase();
+    let prefixes: [(&str, &str); 12] = [
+        ("claude", "Anthropic"),
+        ("gpt", "OpenAI"),
+        ("o1", "OpenAI"),
+        ("o3", "OpenAI"),
+        ("o4", "OpenAI"),
+        ("gemini", "Google"),
+        ("grok", "xAI"),
+        ("deepseek", "DeepSeek"),
+        ("mistral", "Mistral"),
+        ("sonar", "Perplexity"),
+        ("llama", "Meta"),
+        ("qwen", "Alibaba"),
+    ];
+    for (prefix, provider) in prefixes {
+        let path_form = format!("/{prefix}");
+        if id.starts_with(prefix) || id.contains(path_form.as_str()) {
+            return provider.to_string();
+        }
+    }
+    if id.ends_with(".gguf") || id.starts_with("local") {
+        return "Local".to_string();
+    }
+    "Other".to_string()
 }
 
 impl Database {
@@ -177,12 +209,16 @@ impl Database {
             .unwrap_or_else(|| fallback_model_dir.to_string());
 
         // Map legacy values without modifying settings until the user saves.
-        let stored_theme = self.get_kv(&conn, "theme_id").unwrap_or_else(|| "system".into());
+        // Studio is the default. Older builds stored a mix of palette names, so
+        // everything unknown lands on Studio rather than on an unstyled root.
+        let stored_theme = self.get_kv(&conn, "theme_id").unwrap_or_else(|| "studio".into());
         let theme_id = match stored_theme.as_str() {
-            "light" | "dark" | "system" => stored_theme.clone(),
-            "aqua-sky" | "aero_prism" => "light".into(),
-            "midnight-prism" | "emerald-aurora" | "amber-sunset" => "dark".into(),
-            _ => "system".into(),
+            "studio" | "light" | "claude" | "system" | "classic" => stored_theme.clone(),
+            // The old light palette is exactly what Classic is now.
+            "aqua-sky" | "aero_prism" => "classic".into(),
+            // Every former dark palette lands on the dark default.
+            "dark" | "midnight-prism" | "emerald-aurora" | "amber-sunset" => "studio".into(),
+            _ => "studio".into(),
         };
 
         Ok(AppSettings {
@@ -401,6 +437,100 @@ impl Database {
         )
         .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// Everything the Statistics screen needs, in one pass over the tables.
+    ///
+    /// `day_starts` are the local-midnight boundaries the front end computed,
+    /// so "today" means the user's today rather than UTC's. Assistant replies
+    /// are counted; user turns are not, because they carry no token count.
+    pub fn usage_report(&self, day_starts: &[i64]) -> Result<UsageReport, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+
+        // Daily buckets for the requested window.
+        let mut days: Vec<UsageDay> = Vec::with_capacity(day_starts.len());
+        for (index, start) in day_starts.iter().enumerate() {
+            let end = day_starts
+                .get(index + 1)
+                .copied()
+                .unwrap_or(*start + 86_400_000);
+            let (messages, tokens): (i64, i64) = conn
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(token_count), 0) FROM messages
+                     WHERE role = 'assistant' AND created_at >= ?1 AND created_at < ?2",
+                    params![start, end],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(|e| e.to_string())?;
+            days.push(UsageDay {
+                start_ms: *start,
+                messages: messages.max(0) as u32,
+                tokens: tokens.max(0) as u64,
+            });
+        }
+
+        // Model split across the window, busiest first.
+        let window_start = day_starts.first().copied().unwrap_or(0);
+        let mut stmt = conn
+            .prepare(
+                "SELECT COALESCE(NULLIF(model_id, ''), 'local model') AS model,
+                        COUNT(*) AS replies,
+                        COALESCE(SUM(token_count), 0) AS tokens,
+                        COALESCE(SUM(work_duration_ms), 0) AS work_ms
+                 FROM messages
+                 WHERE role = 'assistant' AND created_at >= ?1
+                 GROUP BY model
+                 ORDER BY replies DESC, tokens DESC",
+            )
+            .map_err(|e| e.to_string())?;
+        let models = stmt
+            .query_map(params![window_start], |r| {
+                let model: String = r.get(0)?;
+                let replies: i64 = r.get(1)?;
+                let tokens: i64 = r.get(2)?;
+                let work_ms: i64 = r.get(3)?;
+                Ok(UsageModel {
+                    provider: provider_of(&model),
+                    model,
+                    replies: replies.max(0) as u32,
+                    tokens: tokens.max(0) as u64,
+                    work_ms: work_ms.max(0) as u64,
+                })
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+
+        // Whole-history totals and the days that had any activity at all.
+        let mut stmt = conn
+            .prepare(
+                "SELECT created_at FROM messages WHERE role = 'assistant' ORDER BY created_at ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let stamps = stmt
+            .query_map([], |r| r.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+
+        let (total_messages, total_tokens, total_work_ms): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(token_count), 0), COALESCE(SUM(work_duration_ms), 0)
+                 FROM messages WHERE role = 'assistant'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(|e| e.to_string())?;
+
+        Ok(UsageReport {
+            days,
+            models,
+            active_days: stamps,
+            total_messages: total_messages.max(0) as u32,
+            total_tokens: total_tokens.max(0) as u64,
+            total_work_ms: total_work_ms.max(0) as u64,
+            first_day_ms: stamps.first().copied(),
+        })
     }
 
     pub fn list_conversations(&self) -> Result<Vec<Conversation>, String> {
@@ -625,6 +755,56 @@ mod command_settings_tests {
         assert_eq!(messages[0].content, "Hello");
         drop(db);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn usage_report_buckets_days_and_groups_models() {
+        use crate::models::{ChatMessage, Conversation};
+        let directory = std::env::temp_dir().join(format!("parley-usage-{}", uuid::Uuid::new_v4()));
+        let db = Database::open(&directory.join("test.db"), "models").unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 0, updated_at: 0, last_preview: String::new() }).unwrap();
+        let day = 86_400_000i64;
+        let message = |id: &str, role: &str, model: Option<&str>, at: i64, tokens: Option<u32>| ChatMessage {
+            id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(),
+            thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None,
+            token_count: tokens, work_duration_ms: Some(500), model_id: model.map(str::to_string), created_at: at,
+        };
+        // Day one: one user turn, two answers. Day two: one answer.
+        db.upsert_message(&message("u1", "user", None, day + 10, None)).unwrap();
+        db.upsert_message(&message("a1", "assistant", Some("claude-sonnet-4"), day + 20, Some(100))).unwrap();
+        db.upsert_message(&message("a2", "assistant", Some("gpt-4o"), day + 30, Some(50))).unwrap();
+        db.upsert_message(&message("a3", "assistant", Some("claude-sonnet-4"), day * 2 + 20, Some(70))).unwrap();
+
+        let report = db.usage_report(&[day, day * 2, day * 3]).unwrap();
+        assert_eq!(report.days.len(), 3);
+        assert_eq!(report.days[0].messages, 2);
+        assert_eq!(report.days[0].tokens, 150);
+        assert_eq!(report.days[1].messages, 1);
+        assert_eq!(report.days[1].tokens, 70);
+        assert_eq!(report.days[2].messages, 0);
+        assert_eq!(report.total_messages, 3);
+        assert_eq!(report.total_tokens, 220);
+        // User turns are excluded from the model split.
+        assert_eq!(report.models.len(), 2);
+        assert_eq!(report.models[0].model, "claude-sonnet-4");
+        assert_eq!(report.models[0].replies, 2);
+        assert_eq!(report.models[0].provider, "Anthropic");
+        assert_eq!(report.models[1].provider, "OpenAI");
+        assert_eq!(report.active_days.len(), 3);
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn provider_of_covers_cloud_prefixes_and_local_files() {
+        use super::provider_of;
+        assert_eq!(provider_of("anthropic/claude-opus-4"), "Anthropic");
+        assert_eq!(provider_of("gpt-4o-mini"), "OpenAI");
+        assert_eq!(provider_of("gemini-2.5-pro"), "Google");
+        assert_eq!(provider_of("deepseek/deepseek-r1"), "DeepSeek");
+        assert_eq!(provider_of("qwen2.5-72b-instruct-q4_k_m.gguf"), "Alibaba");
+        assert_eq!(provider_of("local model"), "Local");
+        assert_eq!(provider_of("some-gguf-file.gguf"), "Local");
     }
 
     #[test]

@@ -35,12 +35,12 @@ export function stripCommandBlocks(text: string): string {
       // Keep the code available in the chat behind the existing "Show code"
       // control instead of either flooding the answer or hiding it entirely.
       const fence = body.join('\n').includes('```') ? '````' : '```';
-      kept.push(`\n📄 **${path}** — written to your workspace.\n\n${fence}${fenceLanguage(path)}\n${body.join('\n')}\n${fence}\n`);
+      kept.push(`\n**${path}** written to your workspace.\n\n${fence}${fenceLanguage(path)}\n${body.join('\n')}\n${fence}\n`);
       body = [];
       continue;
     }
     body.push(line);
   }
-  if (inside) kept.push(`\n> ✍️ Writing **${path}**…\n`);
+  if (inside) kept.push(`\n> Writing **${path}**\n`);
   return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }

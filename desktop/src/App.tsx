@@ -18,6 +18,7 @@ import { behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt, perso
 import { autopilotStopReason, autopilotTurnDue, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
 import { SpaceAmbience } from './components/SpaceAmbience';
+import { StatisticsView } from './components/StatisticsView';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
 import { PersonalitiesView } from './components/PersonalitiesView';
@@ -42,6 +43,7 @@ import {
   type PromptTurn,
   type ToastItem,
   type ToolExecutionRecord,
+  resolveThemeId,
 } from './types';
 
 function splitThinkContent(raw: string): { thinking: string; content: string } {
@@ -258,7 +260,7 @@ export function App() {
 
   // System follows changes to the operating system preference in CSS.
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings?.themeId ?? 'system');
+    document.documentElement.setAttribute('data-theme', resolveThemeId(settings?.themeId));
     const brand = brandForTheme(settings?.themeId);
     document.title = brand;
     getCurrentWindow().setTitle(brand).catch(() => {});
@@ -588,7 +590,8 @@ export function App() {
 
   const handleCycleTheme = () => {
     if (!settings) return;
-    const idx = AERO_THEMES.findIndex((t) => t.id === settings.themeId);
+    // Only cycle through the themes people can actually see in the picker.
+    const idx = AERO_THEMES.findIndex((t) => t.id === resolveThemeId(settings.themeId));
     const next = AERO_THEMES[(idx + 1) % AERO_THEMES.length];
     void handleUpdateSettings({ ...settings, themeId: next.id });
   };
@@ -1336,6 +1339,12 @@ export function App() {
             </div>
           )}
 
+          {activeTab === 'stats' && (
+            <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
+              <StatisticsView onNavigate={setActiveTab} />
+            </div>
+          )}
+
           {activeTab === 'experimental' && (
             <ExperimentalView
               bridgeStatus={bridgeStatus}
@@ -1530,7 +1539,7 @@ export function App() {
           {toasts.map((t) => (
             <div
               key={t.id}
-              className="px-4 py-2.5 rounded-2xl border text-xs font-medium aero-glass-elevated shadow-xl pointer-events-auto"
+              className="px-4 py-2.5 rounded-xl border text-xs font-medium aero-glass-elevated pointer-events-auto"
               style={{
                 borderColor:
                   t.tone === 'error'

@@ -18,6 +18,7 @@ import type {
   LocalModelEntry,
   PersonalityPreset,
   PromptTurn,
+  UsageReport,
   SpeechListenResult,
   WorkspaceEntry,
 } from './types';
@@ -97,6 +98,7 @@ export const api = {
     invoke<void>('save_personality', { preset }),
   deletePersonality: (id: string) => invoke<void>('delete_personality', { id }),
   listConversations: () => invoke<Conversation[]>('list_conversations'),
+  getUsageReport: (dayStarts: number[]) => invoke<UsageReport>('get_usage_report', { dayStarts }),
   createConversation: (conv: Conversation) =>
     invoke<void>('create_conversation', { conv }),
   updateConversationMeta: (params: {

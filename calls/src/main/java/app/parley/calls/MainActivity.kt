@@ -50,17 +50,19 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CallsTheme(content: @Composable () -> Unit) {
+    // Studio: the same ink-and-paper palette the desktop and Parley use, so a
+    // call on the phone looks like the app on the machine that placed it.
     val dark = isSystemInDarkTheme()
-    val bg = if (dark) Color(0xFF0E121A) else Color(0xFFF1F3F7)
-    val surface = if (dark) Color(0xFF141924) else Color.White
-    val sunk = if (dark) Color(0xFF1B2131) else Color(0xFFE7EBF2)
-    val fg = if (dark) Color(0xFFE8ECF5) else Color(0xFF141A26)
-    val fg2 = if (dark) Color(0xFFB0BAD0) else Color(0xFF434E66)
-    val accent = if (dark) Color(0xFF8392FF) else Color(0xFF3347D9)
-    val onAccent = if (dark) Color(0xFF0B1022) else Color.White
-    val line = if (dark) Color(0xFF283044) else Color(0xFFD6DCE7)
-    val soft = if (dark) Color(0xFF222A55) else Color(0xFFE3E7FC)
-    val bad = if (dark) Color(0xFFF0707A) else Color(0xFFB02A2A)
+    val bg = if (dark) Color(0xFF111110) else Color(0xFFF7F6F3)
+    val surface = if (dark) Color(0xFF181816) else Color.White
+    val sunk = if (dark) Color(0xFF0C0C0B) else Color(0xFFEFEEE8)
+    val fg = if (dark) Color(0xFFF2F1EC) else Color(0xFF16150F)
+    val fg2 = if (dark) Color(0xFFA8A69D) else Color(0xFF55534B)
+    val accent = if (dark) Color(0xFFE2603C) else Color(0xFFB23A1A)
+    val onAccent = if (dark) Color(0xFF111110) else Color.White
+    val line = if (dark) Color(0xFF2A2A26) else Color(0xFFE2E0D8)
+    val soft = if (dark) Color(0xFF26160F) else Color(0xFFF6E6E0)
+    val bad = if (dark) Color(0xFFE0806F) else Color(0xFFA32E21)
     val colors = if (dark) darkColorScheme() else lightColorScheme()
     val scheme = colors.copy(primary = accent, onPrimary = onAccent, primaryContainer = soft,
         onPrimaryContainer = fg, secondary = accent, onSecondary = onAccent,

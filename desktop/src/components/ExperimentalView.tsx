@@ -103,7 +103,7 @@ export function ExperimentalView({
       >
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 border border-amber-400/35 text-amber-300">
+            <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md text-[11px] font-semibold bg-transparent border border-[var(--accent-line)] text-[var(--accent)]">
               <FlaskConical className="w-3.5 h-3.5" />
               <span>Experimental · Arena.ai Agent Mode Bridge</span>
             </div>
@@ -163,7 +163,7 @@ export function ExperimentalView({
                 className={`w-4 h-4 ${c.ok ? 'text-emerald-400' : 'text-slate-500'}`}
               />
               <span
-                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm ${
                   c.ok
                     ? 'bg-emerald-500/20 text-emerald-300'
                     : 'bg-amber-500/15 text-amber-300'
@@ -243,7 +243,7 @@ export function ExperimentalView({
                 Hold <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 text-[11px]">A</kbd> + Click "New Private Chat" (or press <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/25 text-[11px]">Ctrl+Shift+A</kbd>)
               </div>
               <p>
-                Holding the <strong>A</strong> key while creating a new chat switches the button into <strong>⚡ New Arena Agent Chat</strong> — routing messages automatically to your background <code className="px-1 rounded bg-black/30">arena.ai</code> Agent tab!
+                Holding the <strong>A</strong> key while creating a new chat switches the button into <strong>New Arena Agent Chat</strong> which routes messages automatically to your background <code className="px-1 rounded bg-black/30">arena.ai</code> Agent tab!
               </p>
             </div>
 

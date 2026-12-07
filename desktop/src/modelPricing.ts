@@ -33,9 +33,18 @@ const RULES: Rule[] = [
   { match: /mixtral/i, pricing: { input: 0.24, output: 0.24 } },
 ];
 
+/**
+ * A local GGUF file runs on the user's own hardware, so there is no list price
+ * to report — regardless of what the file happens to be named.
+ */
+export function isLocalModel(model: string): boolean {
+  const id = model.trim().toLowerCase();
+  return id.endsWith('.gguf') || id === 'local model' || id.startsWith('local/');
+}
+
 export function priceForModel(model: string): ModelPricing | null {
   const id = model.trim();
-  if (!id) return null;
+  if (!id || isLocalModel(id)) return null;
   return RULES.find(rule => rule.match.test(id))?.pricing ?? null;
 }
 

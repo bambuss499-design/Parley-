@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.parley.mobile.model.PersonalityPreset
 import app.parley.mobile.ui.theme.LocalParleyPalette
-import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.ui.theme.parleySurface
 import app.parley.mobile.voice.VoiceOrbState
 import app.parley.mobile.voice.VoiceUiState
 
@@ -90,7 +90,7 @@ fun VoiceModeOverlay(
             ) {
                 Row(
                     modifier = Modifier
-                        .frutigerGlass(palette, RoundedCornerShape(50), elevated = true, prismBorder = true)
+                        .parleySurface(palette, CircleShape, elevated = true)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -140,7 +140,7 @@ fun VoiceModeOverlay(
 
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier.frutigerGlass(palette, CircleShape, elevated = true)
+                        modifier = Modifier.parleySurface(palette, CircleShape, elevated = true)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -207,7 +207,7 @@ fun VoiceModeOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(170.dp)
-                            .frutigerGlass(palette, RoundedCornerShape(24.dp), elevated = true)
+                            .parleySurface(palette, RoundedCornerShape(12.dp), elevated = true)
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -242,7 +242,7 @@ fun VoiceModeOverlay(
             ) {
                 Row(
                     modifier = Modifier
-                        .frutigerGlass(palette, RoundedCornerShape(32.dp), elevated = true)
+                        .parleySurface(palette, RoundedCornerShape(12.dp), elevated = true)
                         .clickable(onClick = onOrbClick)
                         .padding(horizontal = 22.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -272,7 +272,7 @@ fun VoiceModeOverlay(
                         onClick = onStopVoiceTurn,
                         modifier = Modifier
                             .size(50.dp)
-                            .frutigerGlass(palette, CircleShape, elevated = true)
+                            .parleySurface(palette, CircleShape, elevated = true)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Stop,

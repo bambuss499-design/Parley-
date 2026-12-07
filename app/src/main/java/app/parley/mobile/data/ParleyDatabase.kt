@@ -199,7 +199,7 @@ class ParleyDatabase(context: Context) : SQLiteOpenHelper(
         }
         val id = writableDatabase.insertOrThrow("messages", null, values)
         val preview = message.content.ifBlank {
-            if (message.imagePaths.isNotEmpty()) "📷 Photo attached" else ""
+            if (message.imagePaths.isNotEmpty()) "Photo attached" else ""
         }
         updateConversationMetadata(
             conversationId = message.conversationId,

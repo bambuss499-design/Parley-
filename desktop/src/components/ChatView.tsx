@@ -381,7 +381,7 @@ export function ChatView({
 
             {!isArenaChat && !isArenaApi && engineStatus.phase === 'ready' && engineStatus.hasVision && (
               <span
-                className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border"
+                className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border"
                 style={{
                   borderColor: 'var(--glass-border)',
                   color: 'var(--accent-secondary)',
@@ -659,7 +659,7 @@ export function ChatView({
       {showScrollBottom && (
         <button
           onClick={() => scrollToBottom(true)}
-          className="absolute bottom-36 right-8 w-9 h-9 rounded-full border aero-glass-elevated flex items-center justify-center shadow-lg hover:scale-105 transition cursor-pointer z-20"
+          className="absolute bottom-36 right-8 w-9 h-9 rounded-lg border aero-glass-elevated flex items-center justify-center transition cursor-pointer z-20"
           style={{ borderColor: 'var(--glass-border-strong)' }}
         >
           <ArrowDown className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />

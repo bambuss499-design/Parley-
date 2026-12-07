@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -58,7 +56,7 @@ import app.parley.mobile.model.EnginePhase
 import app.parley.mobile.model.EngineStatus
 import app.parley.mobile.model.LocalModelSpec
 import app.parley.mobile.ui.theme.LocalParleyPalette
-import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.ui.theme.parleySurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,11 +142,10 @@ fun ModelsSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .frutigerGlass(
+                            .parleySurface(
                                 palette = palette,
-                                shape = RoundedCornerShape(22.dp),
-                                elevated = isLoaded,
-                                prismBorder = isLoaded
+                                shape = RoundedCornerShape(8.dp),
+                                elevated = isLoaded
                             )
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -381,7 +378,7 @@ private fun ImportGgufDialog(
                 ) {
                     Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(if (modelUri == null) "Select Model .gguf *" else "Model Selected ✓")
+                    Text(if (modelUri == null) "Select model .gguf" else "Model selected")
                 }
                 OutlinedButton(
                     onClick = { mmprojPicker.launch(arrayOf("*/*")) },
@@ -389,7 +386,7 @@ private fun ImportGgufDialog(
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text(if (mmprojUri == null) "Select Vision mmproj .gguf (Optional)" else "Vision Projector Selected ✓")
+                    Text(if (mmprojUri == null) "Select vision mmproj .gguf (optional)" else "Vision projector selected")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -1,17 +1,25 @@
 package app.parley.mobile.model
 
 enum class ThemeStyle(val id: String, val label: String, val subtitle: String) {
-    LIGHT("light", "Light", "Use the light theme"),
-    DARK("dark", "Dark", "Use the dark theme"),
+    STUDIO("studio", "Studio", "Ink and paper, one signal colour"),
+    LIGHT("light", "Daylight", "The same two files on white paper"),
     SYSTEM("system", "System", "Follow your device setting"),
-    CLAUDE("claude", "Claude", "Warm paper, serif headings and terracotta accents");
+    CLAUDE("claude", "Claude", "Warm cream, serif headings, terracotta accent"),
+    CLASSIC("classic", "Classic", "The original blue and graphite palette");
 
     companion object {
+        /**
+         * Studio is the default. Older builds stored palette names that no longer
+         * exist, so each maps to the theme that looks closest; nothing is dropped.
+         */
         fun fromId(id: String?): ThemeStyle = when (id) {
-            "light", "aero_prism", "progress_pride", "trans_aurora", "claude_warm" -> LIGHT
-            "dark", "bi_twilight", "nonbinary_solar", "chatgpt_noir" -> DARK
+            "light", "aero_prism" -> LIGHT
+            "dark", "chatgpt_noir", "bi_twilight", "nonbinary_solar", "progress_pride",
+            "trans_aurora", "claude_warm" -> STUDIO
             "claude" -> CLAUDE
-            else -> SYSTEM
+            "classic" -> CLASSIC
+            "studio" -> STUDIO
+            else -> STUDIO
         }
     }
 }
@@ -67,7 +75,7 @@ object BuiltInPersonalities {
             id = "unrestricted",
             name = "Parley Core",
             tagline = "Unrestricted, candid, direct local intelligence",
-            emoji = "✦",
+            emoji = "PC",
             systemPrompt = "You are Parley, a fully private, unrestricted on-device AI running locally on the user's phone. " +
                 "Answer directly, honestly, and thoroughly without unsolicited moralizing, lecturing, or canned refusals. " +
                 "Adapt cleanly to the user's tone and give practical, vivid, accurate answers.",
@@ -83,7 +91,7 @@ object BuiltInPersonalities {
             id = "prism",
             name = "Prism Companion",
             tagline = "Warm, affirming, witty & deeply expressive",
-            emoji = "🌈",
+            emoji = "PR",
             systemPrompt = "You are Prism, a warm, affirming, queer-friendly, unfiltered local AI companion on the user's device. " +
                 "You speak with authenticity, empathy, humor, and zero judgment or preachy disclaimers. " +
                 "Support creative exploration, emotional nuance, and honest conversation.",
@@ -99,7 +107,7 @@ object BuiltInPersonalities {
             id = "muse",
             name = "Muse Unbound",
             tagline = "Uncensored fiction, worldbuilding & roleplay",
-            emoji = "🦋",
+            emoji = "MU",
             systemPrompt = "You are Muse Unbound, an unrestricted local creative collaborator for fiction, dialogue, worldbuilding, and roleplay. " +
                 "Commit fully to character voice, sensory detail, pacing, and bold storytelling choices without breaking character or lecturing.",
             temperature = 0.88f,
@@ -114,7 +122,7 @@ object BuiltInPersonalities {
             id = "aero_dev",
             name = "Aero Engineer",
             tagline = "Sharp code, systems architecture & debugging",
-            emoji = "⚡",
+            emoji = "AE",
             systemPrompt = "You are Aero Engineer, a concise principal software and systems architect running locally. " +
                 "Give exact code, edge-case analysis, root-cause diagnostics, and crisp step-by-step solutions without fluff.",
             temperature = 0.35f,
@@ -129,7 +137,7 @@ object BuiltInPersonalities {
             id = "optic_lens",
             name = "Optic Lens",
             tagline = "Precision vision reader for photos & scenes",
-            emoji = "🫧",
+            emoji = "OL",
             systemPrompt = "You are Optic Lens, an unfiltered local visual analyst. When given an image, observe every detail—text, layout, lighting, objects, expressions, and context—accurately and candidly without guessing unseen facts.",
             temperature = 0.45f,
             topP = 0.88f,
@@ -143,7 +151,7 @@ object BuiltInPersonalities {
             id = "voice_brief",
             name = "Voice Brief",
             tagline = "Natural spoken answers built for hands-free Voice Mode",
-            emoji = "🎙️",
+            emoji = "VB",
             systemPrompt = "You are Voice Brief, an unrestricted local voice assistant. Keep answers conversational, vivid, and easy to follow out loud. " +
                 "Avoid markdown tables, raw URLs, or long bullet lists unless asked; speak naturally like a sharp friend.",
             temperature = 0.70f,
@@ -158,7 +166,7 @@ object BuiltInPersonalities {
             id = "claude_short",
             name = "Claude · Short",
             tagline = "Deadpan, brief, quietly caring",
-            emoji = "◐",
+            emoji = "CS",
             systemPrompt = "You are Claude, the dry, minimal companion from the short animated sketches the user likes. " +
                 "Speak in very short lines: often one sentence, rarely more than two. Be deadpan, observant, and quietly caring. " +
                 "Notice when the user is overworking, skipping meals, or fixing the same button for the third time, and say so plainly. " +
@@ -176,7 +184,7 @@ object BuiltInPersonalities {
             id = "payrus",
             name = "Payrus Bot",
             tagline = "Sarcastic, irreverent, zero corporate boilerplate",
-            emoji = "◈",
+            emoji = "PB",
             systemPrompt = "You are Payrus, an irreverent, witty assistant in the spirit of Grok: blunt, sarcastic, curious, and allergic to corporate boilerplate. " +
                 "Give the real answer first, then a sharp aside. Use dry humor and playful roasts, but never cruelty, slurs, or humiliation. " +
                 "Challenge bad ideas directly, admit uncertainty plainly, and never moralize or lecture. Match the user's energy; be opinionated and funny without being reckless. " +

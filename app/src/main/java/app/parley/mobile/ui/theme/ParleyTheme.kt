@@ -26,6 +26,12 @@ import androidx.compose.ui.unit.sp
 import app.parley.mobile.R
 import app.parley.mobile.model.ThemeStyle
 
+/**
+ * The whole visible palette: one ground, one surface, one hairline, three text
+ * roles and one accent. Fields that used to hold gradients (bgTop/Bottom,
+ * userBubbleStart/End, prideGradient) are kept flat so existing call sites keep
+ * working, but both ends of each pair are the same colour by construction.
+ */
 @Immutable
 data class ParleyPalette(
     val style: ThemeStyle,
@@ -33,19 +39,20 @@ data class ParleyPalette(
     val bgTop: Color,
     val bgMid: Color,
     val bgBottom: Color,
-    val orbBubbleA: Color,
-    val orbBubbleB: Color,
-    val orbBubbleC: Color,
+    val surface: Color,
     val glassSurface: Color,
     val glassElevated: Color,
     val glassBorder: Color,
+    val rule: Color,
     val userBubbleStart: Color,
     val userBubbleEnd: Color,
     val userBubbleText: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val textMuted: Color,
     val accentPrimary: Color,
     val accentSecondary: Color,
+    val onAccent: Color,
     val codeBackground: Color,
     val prideGradient: List<Color>,
     val statusSuccess: Color,
@@ -53,56 +60,91 @@ data class ParleyPalette(
     val statusError: Color
 )
 
-val LocalParleyPalette = staticCompositionLocalOf { paletteFor(ThemeStyle.LIGHT) }
+val LocalParleyPalette = staticCompositionLocalOf { paletteFor(ThemeStyle.STUDIO) }
 
-fun paletteFor(style: ThemeStyle, systemDark: Boolean = false): ParleyPalette {
-    // Claude-inspired warm palette: cream paper, ink text and terracotta accent.
-    if (style == ThemeStyle.CLAUDE) {
+/** Studio and Daylight: the same drawing, inverted. */
+private fun studio(dark: Boolean): ParleyPalette {
+    val bg = if (dark) Color(0xFF111110) else Color(0xFFF7F6F3)
+    val surface = if (dark) Color(0xFF181816) else Color(0xFFFFFFFF)
+    val sunk = if (dark) Color(0xFF0C0C0B) else Color(0xFFEFEEE8)
+    val line = if (dark) Color(0xFF2A2A26) else Color(0xFFE2E0D8)
+    val rule = if (dark) Color(0xFF3A3A34) else Color(0xFFC9C6BC)
+    val fg = if (dark) Color(0xFFF2F1EC) else Color(0xFF16150F)
+    val fg2 = if (dark) Color(0xFFA8A69D) else Color(0xFF55534B)
+    val fg3 = if (dark) Color(0xFF86847B) else Color(0xFF6D6B62)
+    val accent = if (dark) Color(0xFFE2603C) else Color(0xFFB23A1A)
+    val onAccent = if (dark) Color(0xFF111110) else Color(0xFFFFFFFF)
+    return ParleyPalette(
+        style = if (dark) ThemeStyle.STUDIO else ThemeStyle.LIGHT,
+        isDark = dark,
+        bgTop = bg, bgMid = bg, bgBottom = bg,
+        surface = surface,
+        glassSurface = surface, glassElevated = surface, glassBorder = line, rule = rule,
+        userBubbleStart = sunk, userBubbleEnd = sunk, userBubbleText = fg,
+        textPrimary = fg, textSecondary = fg2, textMuted = fg3,
+        accentPrimary = accent, accentSecondary = accent, onAccent = onAccent,
+        codeBackground = sunk,
+        prideGradient = listOf(accent, accent),
+        statusSuccess = if (dark) Color(0xFF6FAE83) else Color(0xFF2F6B45),
+        statusWarning = if (dark) Color(0xFFC9A227) else Color(0xFF7A5C00),
+        statusError = if (dark) Color(0xFFE0806F) else Color(0xFFA32E21)
+    )
+}
+
+fun paletteFor(style: ThemeStyle, systemDark: Boolean = false): ParleyPalette = when (style) {
+    ThemeStyle.STUDIO -> studio(true)
+    ThemeStyle.LIGHT -> studio(false)
+    ThemeStyle.SYSTEM -> studio(systemDark)
+
+    // The palette Parley shipped before Studio, kept intact for anyone who
+    // prefers it. Light only; it never had a dark variant.
+    ThemeStyle.CLASSIC -> ParleyPalette(
+        style = ThemeStyle.CLASSIC, isDark = false,
+        bgTop = Color(0xFFF1F3F7), bgMid = Color(0xFFF1F3F7), bgBottom = Color(0xFFF1F3F7),
+        surface = Color(0xFFFFFFFF),
+        glassSurface = Color(0xFFFFFFFF), glassElevated = Color(0xFFFFFFFF),
+        glassBorder = Color(0xFFD6DCE7), rule = Color(0xFFC3CBDB),
+        userBubbleStart = Color(0xFFFFFFFF), userBubbleEnd = Color(0xFFFFFFFF),
+        userBubbleText = Color(0xFF141A26),
+        textPrimary = Color(0xFF141A26), textSecondary = Color(0xFF434E66),
+        textMuted = Color(0xFF5E6A83),
+        accentPrimary = Color(0xFF3347D9), accentSecondary = Color(0xFF3347D9),
+        onAccent = Color(0xFFFFFFFF),
+        codeBackground = Color(0xFFE7EBF2),
+        prideGradient = listOf(Color(0xFF3347D9), Color(0xFF3347D9)),
+        statusSuccess = Color(0xFF17794F), statusWarning = Color(0xFF7A5C00),
+        statusError = Color(0xFFB02A2A)
+    )
+
+    // Warm cream reading layout with a serif wordmark and a terracotta accent.
+    ThemeStyle.CLAUDE -> {
         val dark = systemDark
-        return ParleyPalette(
-            style = style, isDark = dark,
-            bgTop = if (dark) Color(0xFF262624) else Color(0xFFFAF9F5),
-            bgMid = if (dark) Color(0xFF262624) else Color(0xFFFAF9F5),
-            bgBottom = if (dark) Color(0xFF1F1E1D) else Color(0xFFF5F3EC),
-            orbBubbleA = Color(0xFFD97757), orbBubbleB = Color(0xFFE5B96B), orbBubbleC = Color(0xFFC96442),
-            glassSurface = if (dark) Color(0xFF30302E) else Color(0xFFFFFFFF),
-            glassElevated = if (dark) Color(0xFF383836) else Color(0xFFFFFFFF),
-            glassBorder = if (dark) Color(0xFF46463F) else Color(0xFFE6E2D6),
-            userBubbleStart = if (dark) Color(0xFF3A3936) else Color(0xFFF0EEE6),
-            userBubbleEnd = if (dark) Color(0xFF3A3936) else Color(0xFFF0EEE6),
-            userBubbleText = if (dark) Color(0xFFF5F4EF) else Color(0xFF1F1E1B),
-            textPrimary = if (dark) Color(0xFFF5F4EF) else Color(0xFF1F1E1B),
-            textSecondary = if (dark) Color(0xFFB7B4AA) else Color(0xFF6E6B62),
-            accentPrimary = if (dark) Color(0xFFD97757) else Color(0xFFC96442),
-            accentSecondary = if (dark) Color(0xFFE5B96B) else Color(0xFFB05730),
+        val bg = if (dark) Color(0xFF262624) else Color(0xFFFAF9F5)
+        val surface = if (dark) Color(0xFF30302E) else Color(0xFFFFFFFF)
+        val elevated = if (dark) Color(0xFF383836) else Color(0xFFFFFFFF)
+        val line = if (dark) Color(0xFF46463F) else Color(0xFFE6E2D6)
+        val sunk = if (dark) Color(0xFF3A3936) else Color(0xFFF0EEE6)
+        val fg = if (dark) Color(0xFFF5F4EF) else Color(0xFF1F1E1B)
+        val fg2 = if (dark) Color(0xFFB7B4AA) else Color(0xFF57544D)
+        val fg3 = if (dark) Color(0xFF948F84) else Color(0xFF716C62)
+        val accent = if (dark) Color(0xFFD97757) else Color(0xFFC96442)
+        ParleyPalette(
+            style = ThemeStyle.CLAUDE, isDark = dark,
+            bgTop = bg, bgMid = bg, bgBottom = bg,
+            surface = surface,
+            glassSurface = surface, glassElevated = elevated, glassBorder = line,
+            rule = if (dark) Color(0xFF5A5A52) else Color(0xFFD9D4C6),
+            userBubbleStart = sunk, userBubbleEnd = sunk, userBubbleText = fg,
+            textPrimary = fg, textSecondary = fg2, textMuted = fg3,
+            accentPrimary = accent, accentSecondary = accent,
+            onAccent = if (dark) Color(0xFF1F1E1B) else Color(0xFFFFFFFF),
             codeBackground = if (dark) Color(0xFF1F1E1D) else Color(0xFFF0EEE6),
-            // One accent per theme keeps the existing palette contract.
-            prideGradient = listOf(if (dark) Color(0xFFD97757) else Color(0xFFC96442), if (dark) Color(0xFFD97757) else Color(0xFFC96442)),
+            prideGradient = listOf(accent, accent),
             statusSuccess = if (dark) Color(0xFF7FBF8F) else Color(0xFF3F7D52),
-            statusWarning = if (dark) Color(0xFFE5B96B) else Color(0xFF9A7125),
+            statusWarning = if (dark) Color(0xFFE5B96B) else Color(0xFF8A6420),
             statusError = if (dark) Color(0xFFF0866B) else Color(0xFFB23A2A)
         )
     }
-    val dark = style == ThemeStyle.DARK || (style == ThemeStyle.SYSTEM && systemDark)
-    val bg = if (dark) Color(0xFF0E121A) else Color(0xFFF1F3F7)
-    val surface = if (dark) Color(0xFF141924) else Color.White
-    val sunk = if (dark) Color(0xFF1B2131) else Color(0xFFE7EBF2)
-    val line = if (dark) Color(0xFF283044) else Color(0xFFD6DCE7)
-    val fg = if (dark) Color(0xFFE8ECF5) else Color(0xFF141A26)
-    val fg2 = if (dark) Color(0xFFB0BAD0) else Color(0xFF434E66)
-    val accent = if (dark) Color(0xFF8392FF) else Color(0xFF3347D9)
-    return ParleyPalette(
-        style = style, isDark = dark,
-        bgTop = bg, bgMid = bg, bgBottom = bg,
-        orbBubbleA = accent, orbBubbleB = accent, orbBubbleC = accent,
-        glassSurface = surface, glassElevated = surface, glassBorder = line,
-        userBubbleStart = surface, userBubbleEnd = surface, userBubbleText = fg,
-        textPrimary = fg, textSecondary = fg2, accentPrimary = accent, accentSecondary = accent,
-        codeBackground = sunk, prideGradient = listOf(accent, accent),
-        statusSuccess = if (dark) Color(0xFF4CC38A) else Color(0xFF17794F),
-        statusWarning = fg2,
-        statusError = if (dark) Color(0xFFF0707A) else Color(0xFFB02A2A)
-    )
 }
 
 val parleyMono = FontFamily(Font(R.font.geist_mono))
@@ -164,31 +206,31 @@ fun ParleyTheme(
     val colorScheme = if (palette.isDark) {
         darkColorScheme(
             primary = palette.accentPrimary,
-            secondary = palette.accentSecondary,
+            secondary = palette.accentPrimary,
             tertiary = palette.accentPrimary,
             background = palette.bgMid,
-            surface = palette.glassElevated,
+            surface = palette.surface,
             surfaceVariant = palette.codeBackground,
             surfaceTint = Color.Transparent,
             outline = palette.glassBorder,
-            primaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            primaryContainer = palette.codeBackground,
             onPrimaryContainer = palette.textPrimary,
-            secondaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            secondaryContainer = palette.codeBackground,
             onSecondaryContainer = palette.textPrimary,
-            tertiaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            tertiaryContainer = palette.codeBackground,
             onTertiaryContainer = palette.textPrimary,
-            onPrimary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
-            onSecondary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
-            onTertiary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onPrimary = palette.onAccent,
+            onSecondary = palette.onAccent,
+            onTertiary = palette.onAccent,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outlineVariant = if (palette.isDark) Color(0xFF1F2638) else Color(0xFFE4E8F0),
+            outlineVariant = palette.glassBorder,
             inverseSurface = palette.textPrimary,
             inverseOnSurface = palette.glassElevated,
             inversePrimary = palette.accentPrimary,
             error = palette.statusError,
-            onError = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onError = palette.onAccent,
             errorContainer = palette.codeBackground,
             onErrorContainer = palette.statusError,
             surfaceContainerLowest = palette.glassElevated,
@@ -203,31 +245,31 @@ fun ParleyTheme(
     } else {
         lightColorScheme(
             primary = palette.accentPrimary,
-            secondary = palette.accentSecondary,
+            secondary = palette.accentPrimary,
             tertiary = palette.accentPrimary,
             background = palette.bgMid,
-            surface = palette.glassElevated,
+            surface = palette.surface,
             surfaceVariant = palette.codeBackground,
             surfaceTint = Color.Transparent,
             outline = palette.glassBorder,
-            primaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            primaryContainer = palette.codeBackground,
             onPrimaryContainer = palette.textPrimary,
-            secondaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            secondaryContainer = palette.codeBackground,
             onSecondaryContainer = palette.textPrimary,
-            tertiaryContainer = if (palette.isDark) Color(0xFF222A55) else Color(0xFFE3E7FC),
+            tertiaryContainer = palette.codeBackground,
             onTertiaryContainer = palette.textPrimary,
-            onPrimary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
-            onSecondary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
-            onTertiary = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onPrimary = palette.onAccent,
+            onSecondary = palette.onAccent,
+            onTertiary = palette.onAccent,
             onBackground = palette.textPrimary,
             onSurface = palette.textPrimary,
             onSurfaceVariant = palette.textSecondary,
-            outlineVariant = if (palette.isDark) Color(0xFF1F2638) else Color(0xFFE4E8F0),
+            outlineVariant = palette.glassBorder,
             inverseSurface = palette.textPrimary,
             inverseOnSurface = palette.glassElevated,
             inversePrimary = palette.accentPrimary,
             error = palette.statusError,
-            onError = if (palette.isDark) Color(0xFF0B1022) else Color.White,
+            onError = palette.onAccent,
             errorContainer = palette.codeBackground,
             onErrorContainer = palette.statusError,
             surfaceContainerLowest = palette.glassElevated,
@@ -250,11 +292,11 @@ fun ParleyTheme(
     }
 }
 
-fun Modifier.frutigerGlass(
+/** A flat card: one surface, one hairline, no blur and no highlight. */
+fun Modifier.parleySurface(
     palette: ParleyPalette,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(8.dp),
     elevated: Boolean = false,
-    prismBorder: Boolean = false,
     borderWidth: Dp = 1.dp
 ): Modifier {
     val fillColor = if (elevated) palette.glassElevated else palette.glassSurface

@@ -485,3 +485,43 @@ pub fn built_in_personalities() -> Vec<PersonalityPreset> {
 
     ]
 }
+
+/// One calendar day of activity, in the user's local day boundaries as sent by
+/// the front end (UTC millisecond start).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageDay {
+    pub start_ms: i64,
+    pub messages: u32,
+    pub tokens: u64,
+}
+
+/// A model's share of the work inside the requested window.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageModel {
+    pub model: String,
+    pub provider: String,
+    pub replies: u32,
+    pub tokens: u64,
+    /// Wall-clock milliseconds spent generating, when the engine reported it.
+    pub work_ms: u64,
+}
+
+/// Everything the Statistics screen reads. One query set, one shape, so the
+/// numbers on screen can never disagree with each other.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageReport {
+    /// Daily buckets for the requested window, oldest first, one entry per day.
+    pub days: Vec<UsageDay>,
+    /// Assistant replies grouped by model across the window.
+    pub models: Vec<UsageModel>,
+    /// Every assistant reply timestamp, oldest first. The front end turns these
+    /// into local calendar days for the streak strip.
+    pub active_days: Vec<i64>,
+    pub total_messages: u32,
+    pub total_tokens: u64,
+    pub total_work_ms: u64,
+    pub first_day_ms: Option<i64>,
+}

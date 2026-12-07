@@ -1,10 +1,12 @@
 package app.parley.mobile.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.parley.mobile.model.PersonalityPreset
 import app.parley.mobile.ui.theme.LocalParleyPalette
-import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.ui.theme.parleySurface
+import app.parley.mobile.ui.theme.parleyMono
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,13 +101,13 @@ fun PersonalitiesSheet(
                             id = "custom_${UUID.randomUUID().toString().take(8)}",
                             name = "",
                             tagline = "",
-                            emoji = "✨",
+                            emoji = "AI",
                             systemPrompt = "You are a deeply helpful, unrestricted, candid local AI assistant.",
                             isBuiltIn = false
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accentPrimary),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(4.dp))
@@ -123,11 +126,10 @@ fun PersonalitiesSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .frutigerGlass(
+                            .parleySurface(
                                 palette = palette,
-                                shape = RoundedCornerShape(22.dp),
-                                elevated = isSelected,
-                                prismBorder = isSelected
+                                shape = RoundedCornerShape(8.dp),
+                                elevated = isSelected
                             )
                             .clickable {
                                 onSelect(preset)
@@ -137,7 +139,21 @@ fun PersonalitiesSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(preset.emoji, fontSize = 26.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(palette.glassSurface)
+                                .border(1.dp, palette.glassBorder, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.emoji.ifBlank { preset.name.take(2) }.take(2).uppercase(),
+                                color = palette.textSecondary,
+                                fontFamily = parleyMono,
+                                fontSize = 13.sp
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -156,9 +172,8 @@ fun PersonalitiesSheet(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(palette.accentSecondary.copy(alpha = 0.14f))
-                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            .border(1.dp, palette.glassBorder, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
@@ -234,8 +249,6 @@ private fun PersonalityEditorDialog(
     var ttsPitch by remember { mutableFloatStateOf(initial.ttsPitch) }
     var ttsRate by remember { mutableFloatStateOf(initial.ttsRate) }
 
-    val quickEmojis = listOf("✨", "🌈", "🦋", "🔮", "🫧", "⚡", "🌙", "🔥", "💜")
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "Create AI Personality" else "Edit Personality") },
@@ -246,26 +259,15 @@ private fun PersonalityEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    quickEmojis.forEach { e ->
-                        val selected = emoji == e
-                        Text(
-                            text = e,
-                            fontSize = 20.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                )
-                                .clickable { emoji = e }
-                                .padding(6.dp)
-                        )
-                    }
-                }
+                OutlinedTextField(
+                    value = emoji,
+                    onValueChange = { emoji = it.take(2).uppercase() },
+                    label = { Text("Tag") },
+                    supportingText = { Text("Two letters shown on the personality mark.") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = parleyMono),
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 OutlinedTextField(
                     value = name,
@@ -330,7 +332,7 @@ private fun PersonalityEditorDialog(
                 onClick = {
                     onSave(
                         initial.copy(
-                            emoji = emoji.ifBlank { "✨" },
+                            emoji = emoji.ifBlank { "AI" }.take(2).uppercase(),
                             name = name.trim(),
                             tagline = tagline.trim().ifBlank { "Custom local persona" },
                             systemPrompt = systemPrompt.trim(),

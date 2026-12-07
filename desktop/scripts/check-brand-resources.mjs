@@ -42,11 +42,20 @@ for (const attribute of ['icon', 'roundIcon']) {
 }
 const bg = (await read('app/src/main/res/drawable/ic_launcher_background.xml')).toString();
 const fg = (await read('app/src/main/res/drawable/ic_launcher_foreground.xml')).toString();
-assert.match(bg, /#3347D9/i);
-assert.match(fg, /#FFFFFF/i);
-assert.match(fg, /viewportWidth="22"/);
-assert.match(fg, /viewportHeight="22"/);
-assert.match(fg, /M7,6h5\.2a3\.7,3\.7 0 0,1 0,7\.4H10\.2V17L7,14\.2V6z/);
+const mono = (await read('app/src/main/res/drawable/ic_launcher_monochrome.xml')).toString();
+const MARK_STEM = /M7 5\.9H9\.6V18\.1H7Z/;
+assert.match(bg, /#111110/i, 'app icon background must be ink');
+assert.match(fg, /#F2F1EC/i, 'app icon glyph must be paper');
+assert.match(fg, /viewportWidth="108"/);
+assert.match(fg, /viewportHeight="108"/);
+assert.match(fg, MARK_STEM, 'app icon glyph must use the current mark');
+assert.match(mono, MARK_STEM, 'monochrome layer must use the current mark');
+for (const attribute of ['icon', 'roundIcon']) {
+  const ref = manifest.match(new RegExp(`android:${attribute}="@mipmap/([^"/]+)"`));
+  const adaptive = (await read(`app/src/main/res/mipmap-anydpi-v26/${ref[1]}.xml`)).toString();
+  assert.match(adaptive, /<monochrome android:drawable="@drawable\/ic_launcher_monochrome"/,
+    `Android ${attribute} needs a monochrome layer for themed icons`);
+}
 
 const callsManifest = (await read('calls/src/main/AndroidManifest.xml')).toString();
 for (const attribute of ['icon', 'roundIcon']) {
@@ -61,10 +70,18 @@ for (const attribute of ['icon', 'roundIcon']) {
 }
 const callsBg = (await read('calls/src/main/res/drawable/ic_launcher_background.xml')).toString();
 const callsFg = (await read('calls/src/main/res/drawable/ic_launcher_foreground.xml')).toString();
-assert.match(callsBg, /#FFFFFF/i);
-assert.match(callsFg, /#3347D9/i);
-assert.match(callsFg, /viewportWidth="22"/);
-assert.match(callsFg, /viewportHeight="22"/);
-assert.match(callsFg, /M7,6h5\.2a3\.7,3\.7 0 0,1 0,7\.4H10\.2V17L7,14\.2V6z/);
+assert.match(callsBg, /#111110/i, 'ParleyCalls icon background must be ink');
+assert.match(callsFg, /#F2F1EC/i, 'ParleyCalls glyph must be paper');
+assert.match(callsFg, /viewportWidth="108"/);
+assert.match(callsFg, /viewportHeight="108"/);
+assert.match(callsFg, MARK_STEM, 'ParleyCalls icon must use the current mark');
 
-console.log('Windows, extension, favicon and both Android launcher resources verified.');
+// The SVG masters and the shipped mark must not drift.
+const markSvg = (await read('brand/parley-mark.svg')).toString();
+assert.match(markSvg, /fill="currentColor"/, 'mark must inherit currentColor');
+assert.match(markSvg, MARK_STEM, 'master SVG must use the current mark');
+const invertedSvg = (await read('brand/parley-mark-inverted.svg')).toString();
+assert.match(invertedSvg, /#111110/, 'inverted master needs the ink tile');
+assert.match(invertedSvg, /#F2F1EC/, 'inverted master needs the paper glyph');
+
+console.log('Windows, extension, favicon, SVG masters and both Android launcher resources verified.');

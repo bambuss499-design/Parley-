@@ -120,7 +120,7 @@ import app.parley.mobile.ui.components.AeroBackground
 import app.parley.mobile.ui.components.MarkdownText
 import app.parley.mobile.ui.components.VoiceModeOverlay
 import app.parley.mobile.ui.theme.LocalParleyPalette
-import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.ui.theme.parleySurface
 import app.parley.mobile.util.MechanicalKeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -279,7 +279,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .frutigerGlass(palette, RoundedCornerShape(18.dp), elevated = true, prismBorder = true)
+                            .parleySurface(palette, RoundedCornerShape(8.dp), elevated = true)
                             .clickable {
                                 viewModel.createNewChat()
                                 scope.launch { drawerState.close() }
@@ -423,7 +423,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             onClick = { scope.launch { drawerState.open() } },
                             modifier = Modifier
                                 .size(40.dp)
-                                .frutigerGlass(palette, CircleShape, elevated = true)
+                                .parleySurface(palette, CircleShape, elevated = true)
                         ) {
                             Icon(Icons.Rounded.Menu, contentDescription = "Chats", tint = palette.textPrimary)
                         }
@@ -431,7 +431,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                         // Active Personality Selector Pill
                         Row(
                             modifier = Modifier
-                                .frutigerGlass(palette, RoundedCornerShape(50), elevated = true)
+                                .parleySurface(palette, CircleShape, elevated = true)
                                 .clickable { showPersonalitiesSheet = true }
                                 .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -455,7 +455,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             onClick = { viewModel.createNewChat() },
                             modifier = Modifier
                                 .size(40.dp)
-                                .frutigerGlass(palette, CircleShape, elevated = true)
+                                .parleySurface(palette, CircleShape, elevated = true)
                         ) {
                             Icon(Icons.Rounded.EditNote, contentDescription = "New Chat", tint = palette.textPrimary)
                         }
@@ -466,7 +466,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             },
                             modifier = Modifier
                                 .size(40.dp)
-                                .frutigerGlass(palette, CircleShape, elevated = true)
+                                .parleySurface(palette, CircleShape, elevated = true)
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = "Themes & Settings", tint = palette.textPrimary)
                         }
@@ -480,7 +480,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 4.dp)
-                                .frutigerGlass(palette, RoundedCornerShape(16.dp), elevated = true, prismBorder = true)
+                                .parleySurface(palette, RoundedCornerShape(8.dp), elevated = true)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -567,7 +567,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .frutigerGlass(palette, RoundedCornerShape(28.dp), elevated = true, prismBorder = true)
+                        .parleySurface(palette, RoundedCornerShape(12.dp), elevated = true)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -958,7 +958,7 @@ private fun EmptyChatHero(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frutigerGlass(palette, RoundedCornerShape(24.dp), elevated = true, prismBorder = true)
+                    .parleySurface(palette, RoundedCornerShape(12.dp), elevated = true)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -1017,7 +1017,7 @@ private fun EmptyChatHero(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                        .parleySurface(palette, RoundedCornerShape(8.dp))
                         .clickable { onStarterClick(prompt) }
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

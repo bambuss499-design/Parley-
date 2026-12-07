@@ -342,9 +342,9 @@ export function SettingsView({
               <div className="font-semibold text-xs">
                 {(hardware.totalRamMb / 1024).toFixed(1)} GB Total RAM
               </div>
-              <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+              <div className="h-1 bg-black/25 overflow-hidden">
                 <div
-                  className="h-full rounded-full"
+                  className="h-full"
                   style={{
                     width: `${Math.round(
                       ((hardware.totalRamMb - hardware.availableRamMb) /
@@ -378,9 +378,9 @@ export function SettingsView({
                 {hardware.gpuName ?? 'No discrete GPU detected (CPU fallback)'}
               </div>
               {vramTotal > 0 ? (
-                <div className="h-1.5 rounded-full bg-black/30 overflow-hidden">
+                <div className="h-1 bg-black/25 overflow-hidden">
                   <div
-                    className="h-full rounded-full"
+                    className="h-full"
                     style={{
                       width: `${Math.round((vramUsed / vramTotal) * 100)}%`,
                       background: 'var(--accent-gradient)',
@@ -436,7 +436,7 @@ export function SettingsView({
                   <span className="font-bold text-xs">{p.title}</span>
                   {selected && (
                     <span
-                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm"
                       style={{
                         background: 'var(--glass-bg-soft)',
                         color: 'var(--accent-primary)',
@@ -665,7 +665,7 @@ export function SettingsView({
               </div>
             </div>
             <span
-              className="px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0"
+              className="px-2 py-1 rounded-sm text-[10px] font-semibold shrink-0"
               style={{
                 background: 'var(--glass-bg)',
                 color: settings.workspaceDir ? 'var(--accent-secondary)' : 'var(--text-muted)',
@@ -731,26 +731,27 @@ export function SettingsView({
                 <button
                   key={t.id}
                   onClick={() => patch({ themeId: t.id })}
-                  className="p-3 rounded-2xl border text-left transition cursor-pointer space-y-2"
+                  aria-pressed={active}
+                  className="theme-option p-3 rounded-lg border text-left transition cursor-pointer space-y-2.5"
                   style={{
-                    borderColor: active
-                      ? 'var(--glass-border-strong)'
-                      : 'var(--glass-border)',
+                    borderColor: active ? 'var(--accent)' : 'var(--glass-border)',
+                    borderLeft: active ? '2px solid var(--accent)' : '2px solid var(--glass-border)',
                     background: active ? 'var(--glass-bg-elevated)' : 'var(--glass-bg-soft)',
                   }}
                 >
-                  <div className="flex items-center gap-1.5">
-                    {t.swatches.map((hex) => (
+                  {/* Three flat fields: ground, ink, signal. No rings, no gradients. */}
+                  <div className="flex items-stretch gap-1 h-5" aria-hidden="true">
+                    {t.swatches.map((hex, i) => (
                       <span
-                        key={hex}
-                        className="w-4 h-4 rounded-full border border-white/25"
-                        style={{ background: hex }}
+                        key={`${hex}-${i}`}
+                        className="flex-1 rounded-sm border"
+                        style={{ background: hex, borderColor: 'var(--glass-border)' }}
                       />
                     ))}
                   </div>
                   <div>
-                    <div className="text-xs font-bold">{t.name}</div>
-                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-xs font-semibold">{t.name}</div>
+                    <div className="text-[10px] leading-snug" style={{ color: 'var(--text-muted)' }}>
                       {t.subtitle}
                     </div>
                   </div>

@@ -1,19 +1,50 @@
 export type NavTab =
   | 'chat'
+  | 'stats'
   | 'models'
   | 'workspace'
   | 'personalities'
   | 'experimental'
   | 'settings';
 
-export type ThemeId = 'light' | 'dark' | 'claude' | 'system';
-export interface AeroThemeMeta { id: ThemeId; name: string; subtitle: string; isLight: boolean; swatches: [string, string, string]; }
+export type ThemeId = 'studio' | 'light' | 'claude' | 'system' | 'classic';
+export interface AeroThemeMeta {
+  id: ThemeId;
+  name: string;
+  subtitle: string;
+  isLight: boolean;
+  swatches: [string, string, string];
+}
+/**
+ * Studio is the default: ink, paper and one signal colour. Classic keeps the
+ * original blue and graphite palette for people who prefer it.
+ */
 export const AERO_THEMES: AeroThemeMeta[] = [
-  { id: 'light', name: 'Light', subtitle: 'Use the light theme', isLight: true, swatches: ['#F1F3F7', '#FFFFFF', '#3347D9'] },
-  { id: 'dark', name: 'Dark', subtitle: 'Use the dark theme', isLight: false, swatches: ['#0E121A', '#141924', '#8392FF'] },
-  { id: 'claude', name: 'Claude', subtitle: 'Rebrands the visible app as Claude with a warm cream layout', isLight: true, swatches: ['#FAF9F5', '#F0EEE6', '#C96442'] },
-  { id: 'system', name: 'System', subtitle: 'Follow your device setting', isLight: true, swatches: ['#F1F3F7', '#141924', '#3347D9'] },
+  { id: 'studio', name: 'Studio', subtitle: 'Ink and paper, one signal colour', isLight: false, swatches: ['#111110', '#F2F1EC', '#E2603C'] },
+  { id: 'light', name: 'Daylight', subtitle: 'The same two files on white paper', isLight: true, swatches: ['#F7F6F3', '#16150F', '#B23A1A'] },
+  { id: 'system', name: 'System', subtitle: 'Follow your device setting', isLight: false, swatches: ['#111110', '#F7F6F3', '#E2603C'] },
+  { id: 'claude', name: 'Claude', subtitle: 'Warm cream reading layout with a serif wordmark', isLight: true, swatches: ['#FAF9F5', '#F0EEE6', '#C96442'] },
+  { id: 'classic', name: 'Classic', subtitle: 'The original blue and graphite palette', isLight: true, swatches: ['#F1F3F7', '#0E121A', '#3347D9'] },
 ];
+
+/** Values persisted by older builds, mapped to the theme that matches them. */
+export const LEGACY_THEME_ALIASES: Record<string, ThemeId> = {
+  dark: 'studio',
+  'midnight-prism': 'studio',
+  'emerald-aurora': 'studio',
+  'amber-sunset': 'studio',
+  'aqua-sky': 'classic',
+  aero_prism: 'classic',
+};
+
+/** Normalises anything persisted by an older build into a theme that exists. */
+export function resolveThemeId(value: string | undefined | null): ThemeId {
+  if (!value) return 'studio';
+  if ((AERO_THEMES as { id: string }[]).some((theme) => theme.id === value)) {
+    return value as ThemeId;
+  }
+  return LEGACY_THEME_ALIASES[value] ?? 'studio';
+}
 
 export interface CuratedModel {
   id: string;
@@ -114,6 +145,33 @@ export interface AppSettings {
   ttsRate: number;
   ttsPitch: number;
   apiBridgePort: number;
+}
+
+/* ── Statistics ────────────────────────────────────────────────────────────── */
+
+export interface UsageDay {
+  startMs: number;
+  messages: number;
+  tokens: number;
+}
+
+export interface UsageModel {
+  model: string;
+  provider: string;
+  replies: number;
+  tokens: number;
+  workMs: number;
+}
+
+export interface UsageReport {
+  days: UsageDay[];
+  models: UsageModel[];
+  /** Every assistant reply timestamp, oldest first. */
+  activeDays: number[];
+  totalMessages: number;
+  totalTokens: number;
+  totalWorkMs: number;
+  firstDayMs: number | null;
 }
 
 export interface EngineStatus {

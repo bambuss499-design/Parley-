@@ -1,0 +1,314 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { api } from '../api';
+import type { NavTab, UsageReport } from '../types';
+import { formatUsd } from '../modelPricing';
+import { formatTokens } from '../spend';
+import {
+  RANGES,
+  busiestHour,
+  buckets,
+  dayStarts,
+  formatCompact,
+  formatDay,
+  formatDuration,
+  formatHour,
+  peak,
+  spend,
+  streaks,
+  type RangeId,
+} from '../stats';
+
+interface StatisticsViewProps {
+  onNavigate: (tab: NavTab) => void;
+}
+
+/**
+ * Statistics: what Parley has actually done, measured from the message table
+ * rather than guessed. Three readings — usage, spend, streaks — plus one
+ * honest statement of what is an estimate.
+ *
+ * The only place in the app where colour is allowed to carry meaning, and even
+ * here there is one colour: the signal accent marks the chosen range and marks
+ * the current streak. Bars are flat, squares, no gradients.
+ */
+export function StatisticsView({ onNavigate }: StatisticsViewProps) {
+  const [range, setRange] = useState<RangeId>('30d');
+  const [report, setReport] = useState<UsageReport | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const days = RANGES.find((r) => r.id === range)?.days ?? 30;
+  const starts = useMemo(() => dayStarts(days), [days]);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    // Ask for the widest window once; switching range only changes the view.
+    api.getUsageReport(dayStarts(90))
+      .then((next) => {
+        if (!alive) return;
+        setReport(next);
+        setError(null);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setError(String(e));
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const windowBuckets = useMemo(() => buckets(report, starts), [report, starts]);
+  const money = useMemo(() => spend(report), [report]);
+  const runs = useMemo(() => streaks(report?.activeDays ?? []), [report]);
+
+  const messages = windowBuckets.reduce((sum, d) => sum + d.messages, 0);
+  const tokens = windowBuckets.reduce((sum, d) => sum + d.tokens, 0);
+  const activeDays = windowBuckets.filter((d) => d.messages > 0).length;
+  const messagePeak = peak(windowBuckets, 'messages');
+  const hour = busiestHour(report?.activeDays ?? []);
+
+  // The streak strip is the last 26 weeks of real history, not the range.
+  const strip = useMemo(() => {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    start.setDate(start.getDate() - (26 * 7 - 1));
+    const cells: { ms: number; active: boolean }[] = [];
+    for (let i = 0; i < 26 * 7; i++) {
+      const d = new Date(start);
+      d.setDate(d.getDate() + i);
+      const ms = d.getTime();
+      cells.push({ ms, active: runs.days.has(ms) });
+    }
+    return cells;
+  }, [runs]);
+
+  const hasHistory = (report?.totalMessages ?? 0) > 0;
+
+  return (
+    <div className="stats-view">
+      <header className="stats-head">
+        <div>
+          <h1>Statistics</h1>
+          <p>
+            Measured from this machine&apos;s message history. Nothing leaves the app.
+          </p>
+        </div>
+        <div className="stats-range" role="group" aria-label="Date range">
+          {RANGES.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => setRange(r.id)}
+              aria-pressed={range === r.id}
+              className="stats-range-btn"
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {error && <p className="stats-error" role="alert">Could not read history: {error}</p>}
+
+      {loading && !report ? (
+        <p className="stats-loading" role="status">
+          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Reading history
+        </p>
+      ) : !hasHistory ? (
+        <Empty onNavigate={onNavigate} />
+      ) : (
+        <>
+          {/* ── Usage ─────────────────────────────────────────────────────── */}
+          <section className="stats-section" aria-labelledby="stats-usage">
+            <h2 id="stats-usage">Usage</h2>
+            <dl className="stats-figures">
+              <Figure label={`Answers, last ${days} days`} value={formatCompact(messages)} />
+              <Figure label="Tokens generated" value={formatTokens(tokens)} />
+              <Figure label="Active days" value={`${activeDays} of ${days}`} />
+              <Figure label="Time generating" value={formatDuration(report?.totalWorkMs ?? 0)} />
+            </dl>
+
+            <DailyBars buckets={windowBuckets} max={messagePeak} />
+
+            <div className="stats-split">
+              <p className="stats-note">
+                {hour === null
+                  ? 'No answers written yet.'
+                  : `Most answers are written around ${formatHour(hour)}.`}
+              </p>
+              <p className="stats-note">
+                {report?.firstDayMs
+                  ? `History starts ${formatDay(report.firstDayMs)}.`
+                  : 'No history yet.'}
+              </p>
+            </div>
+          </section>
+
+          {/* ── Spend ─────────────────────────────────────────────────────── */}
+          <section className="stats-section" aria-labelledby="stats-spend">
+            <h2 id="stats-spend">API spend</h2>
+            <p className="stats-lede">
+              {money.priced ? (
+                <>
+                  <strong>{formatUsd(money.totalUsd)}</strong> at list price, estimated from
+                  reported output tokens.
+                </>
+              ) : (
+                'No priced model has run in this window.'
+              )}
+              {money.unpricedModels > 0 && (
+                <> {money.unpricedModels} model{money.unpricedModels === 1 ? '' : 's'} run locally or
+                  at no list price and are not counted.</>
+              )}
+            </p>
+
+            <SpendTable
+              title="By provider"
+              rows={money.byProvider}
+              empty="No cloud model has run in this window."
+            />
+            <SpendTable
+              title="By model"
+              rows={money.byModel}
+              empty="No model has run in this window."
+            />
+          </section>
+
+          {/* ── Streaks ───────────────────────────────────────────────────── */}
+          <section className="stats-section" aria-labelledby="stats-streak">
+            <h2 id="stats-streak">Streaks</h2>
+            <dl className="stats-figures stats-figures-tight">
+              <Figure
+                label="Current streak"
+                value={runs.current === 1 ? '1 day' : `${runs.current} days`}
+                signal={runs.current > 0}
+              />
+              <Figure
+                label="Longest streak"
+                value={runs.longest === 1 ? '1 day' : `${runs.longest} days`}
+              />
+            </dl>
+
+            <div className="streak-strip" role="img" aria-label={`Activity for the last 26 weeks. ${runs.current} day streak.`}>
+              {strip.map((cell) => (
+                <span
+                  key={cell.ms}
+                  className="streak-cell"
+                  data-active={cell.active ? 'true' : 'false'}
+                  title={`${formatDay(cell.ms)}${cell.active ? ' — worked' : ''}`}
+                />
+              ))}
+            </div>
+            <p className="stats-legend">
+              <span className="streak-cell" data-active="true" aria-hidden="true" /> day with an answer
+              <span className="streak-cell" data-active="false" aria-hidden="true" /> quiet day
+            </p>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Figure({ label, value, signal = false }: { label: string; value: string; signal?: boolean }) {
+  return (
+    <div className="stats-figure">
+      <dt>{label}</dt>
+      <dd className="stats-value" data-signal={signal ? 'true' : undefined}>{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * One flat bar per day. Bars are 4px wide on a 4px rhythm; the tooltip carries
+ * the exact number, so nothing has to be read off a height.
+ */
+function DailyBars({ buckets: rows, max }: { buckets: ReturnType<typeof buckets>; max: number }) {
+  const busiest = rows.reduce((best, row) => (row.messages > best.messages ? row : best), rows[0]);
+  return (
+    <figure className="stats-chart">
+      <div className="stats-bars" aria-hidden="true">
+        {rows.map((row) => (
+          <span
+            key={row.startMs}
+            className="stats-bar"
+            style={{ height: `${Math.max(row.messages > 0 ? 6 : 1, (row.messages / max) * 100)}%` }}
+            data-empty={row.messages === 0 ? 'true' : undefined}
+          />
+        ))}
+      </div>
+      <figcaption>
+        <span>Answers per day</span>
+        <span>
+          {rows.length} days · busiest {formatDay(busiest.startMs)} at {busiest.messages}
+        </span>
+      </figcaption>
+      <table className="stats-table-sr">
+        <caption>Answers per day</caption>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.startMs}>
+              <th scope="row">{formatDay(row.startMs)}</th>
+              <td>{row.messages}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}
+
+function SpendTable({
+  title,
+  rows,
+  empty,
+}: {
+  title: string;
+  rows: ReturnType<typeof spend>['byProvider'];
+  empty: string;
+}) {
+  const max = Math.max(1, ...rows.map((r) => r.usd));
+  return (
+    <div className="stats-spend">
+      <h3>{title}</h3>
+      {rows.length === 0 ? (
+        <p className="stats-note">{empty}</p>
+      ) : (
+        <ul>
+          {rows.map((row) => (
+            <li key={row.key}>
+              <span className="stats-spend-label" title={row.label}>{row.label}</span>
+              <span className="stats-spend-bar" aria-hidden="true">
+                <span style={{ width: `${(row.usd / max) * 100}%` }} />
+              </span>
+              <span className="stats-spend-value">
+                {row.priced ? formatUsd(row.usd) : 'not priced'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Empty({ onNavigate }: { onNavigate: (tab: NavTab) => void }) {
+  return (
+    <div className="stats-empty">
+      <h2>Nothing measured yet</h2>
+      <p>
+        Statistics are built from answers already on this machine. Have one conversation and
+        this page fills in.
+      </p>
+      <button type="button" className="stats-primary" onClick={() => onNavigate('chat')}>
+        Start a chat
+      </button>
+    </div>
+  );
+}

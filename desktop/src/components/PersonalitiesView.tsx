@@ -12,15 +12,6 @@ interface PersonalitiesViewProps {
   onTestVoice: (text: string, rate: number, pitch: number) => void;
 }
 
-const ACCENT_OPTIONS = [
-  '#00D4FF',
-  '#00E5B0',
-  '#FF7AC6',
-  '#FFB347',
-  '#7D8BFF',
-  '#64F0C8',
-];
-
 export function PersonalitiesView({
   personalities,
   activePersonalityId,
@@ -36,8 +27,8 @@ export function PersonalitiesView({
       id: uid('persona'),
       name: 'Custom Studio Persona',
       tagline: 'Tailored behavior, tone & sampling dynamics.',
-      emoji: '⚡',
-      accentHex: '#00D4FF',
+      emoji: '',
+      accentHex: '',
       systemPrompt:
         'You are a sharp, candid, deeply knowledgeable assistant running 100% locally on the user PC. Answer clearly and directly without fluff.',
       temperature: 0.72,
@@ -103,29 +94,19 @@ export function PersonalitiesView({
               />
             </label>
             <label className="space-y-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Emoji</span>
+              <span style={{ color: 'var(--text-secondary)' }}>Tag</span>
+              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Two letters shown on the personality mark.
+              </span>
               <input
                 value={editing.emoji}
-                onChange={(e) => setEditing({ ...editing, emoji: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border bg-black/20 outline-none text-xs"
+                maxLength={2}
+                placeholder="AB"
+                onChange={(e) => setEditing({ ...editing, emoji: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 rounded-lg border bg-transparent outline-none text-xs font-mono"
                 style={{ borderColor: 'var(--glass-border)' }}
               />
             </label>
-            <div className="space-y-1 text-xs">
-              <span style={{ color: 'var(--text-secondary)' }}>Accent Glow</span>
-              <div className="flex items-center gap-2 pt-1">
-                {ACCENT_OPTIONS.map((hex) => (
-                  <button
-                    key={hex}
-                    onClick={() => setEditing({ ...editing, accentHex: hex })}
-                    className={`w-6 h-6 rounded-full cursor-pointer transition ${
-                      editing.accentHex === hex ? 'ring-2 ring-white scale-110' : 'opacity-75'
-                    }`}
-                    style={{ background: hex }}
-                  />
-                ))}
-              </div>
-            </div>
           </div>
 
           <label className="block space-y-1 text-xs">
@@ -245,23 +226,24 @@ export function PersonalitiesView({
           return (
             <div
               key={p.id}
-              className="rounded-2xl p-4 border aero-glass aero-gloss flex flex-col justify-between gap-3.5 transition"
+              className="rounded-xl p-4 border aero-glass flex flex-col justify-between gap-3.5"
               style={{
-                borderColor: active ? p.accentHex : 'var(--glass-border)',
-                boxShadow: active ? `0 0 24px ${p.accentHex}28` : undefined,
+                borderColor: active ? 'var(--accent)' : 'var(--glass-border)',
+                borderLeft: active ? '2px solid var(--accent)' : '2px solid transparent',
               }}
             >
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xl border"
+                      className="w-10 h-10 rounded-lg flex items-center justify-center font-mono text-sm border"
                       style={{
-                        borderColor: `${p.accentHex}55`,
-                        background: `${p.accentHex}22`,
+                        borderColor: 'var(--glass-border)',
+                        background: 'var(--glass-bg-soft)',
+                        color: 'var(--text-secondary)',
                       }}
                     >
-                      {p.emoji}
+                      {(p.emoji || p.name.slice(0, 2)).slice(0, 2).toUpperCase()}
                     </div>
                     <div>
                       <div className="font-bold text-sm flex items-center gap-1.5">

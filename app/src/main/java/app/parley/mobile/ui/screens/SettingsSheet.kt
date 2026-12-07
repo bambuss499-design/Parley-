@@ -10,21 +10,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -39,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -48,7 +44,7 @@ import app.parley.mobile.data.UserSettings
 import app.parley.mobile.model.ThemeStyle
 import app.parley.mobile.ui.theme.parleyMono
 import app.parley.mobile.ui.theme.LocalParleyPalette
-import app.parley.mobile.ui.theme.frutigerGlass
+import app.parley.mobile.ui.theme.parleySurface
 import app.parley.mobile.ui.theme.paletteFor
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -113,33 +109,26 @@ fun SettingsSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .frutigerGlass(
+                            .parleySurface(
                                 palette = palette,
-                                shape = RoundedCornerShape(18.dp),
-                                elevated = selected,
-                                prismBorder = selected
+                                shape = RoundedCornerShape(8.dp),
+                                elevated = selected
                             )
                             .clickable { onSelectTheme(style) }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
+                        // Three flat fields: ground, ink, signal. No ring, no gradient.
+                        Row(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(swatchPalette.accentPrimary)
-                                .border(2.dp, palette.glassBorder, CircleShape),
-                            contentAlignment = Alignment.Center
+                                .size(width = 44.dp, height = 22.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .border(1.dp, palette.glassBorder, RoundedCornerShape(4.dp))
                         ) {
-                            if (selected) {
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = if (swatchPalette.isDark) Color(0xFF0B1022) else Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Box(Modifier.weight(1f).fillMaxHeight().background(swatchPalette.bgMid))
+                            Box(Modifier.weight(1f).fillMaxHeight().background(swatchPalette.textPrimary))
+                            Box(Modifier.weight(1f).fillMaxHeight().background(swatchPalette.accentPrimary))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -162,7 +151,7 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .parleySurface(palette, RoundedCornerShape(8.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -184,7 +173,7 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .parleySurface(palette, RoundedCornerShape(8.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -203,7 +192,7 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .parleySurface(palette, RoundedCornerShape(8.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -223,7 +212,7 @@ fun SettingsSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .frutigerGlass(palette, RoundedCornerShape(22.dp), elevated = true)
+                    .parleySurface(palette, RoundedCornerShape(8.dp), elevated = true)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -364,7 +353,7 @@ fun SettingsSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                        .parleySurface(palette, RoundedCornerShape(8.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {

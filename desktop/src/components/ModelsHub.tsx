@@ -223,9 +223,9 @@ export function ModelsHub({
                   of {formatBytes(diskInfo.totalBytes)} ({diskInfo.mountPoint})
                 </span>
               </div>
-              <div className="h-2 rounded-full overflow-hidden bg-black/30">
+              <div className="h-1 overflow-hidden bg-black/25">
                 <div
-                  className="h-full rounded-full"
+                  className="h-full"
                   style={{
                     width: `${Math.min(100, Math.max(4, freePct))}%`,
                     background: 'var(--accent-gradient)',
@@ -304,7 +304,7 @@ export function ModelsHub({
                         </div>
                       </div>
                       <span
-                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 border"
+                        className="px-1.5 py-0.5 rounded-sm text-[11px] font-semibold shrink-0 border"
                         style={{
                           borderColor: 'var(--glass-border)',
                           background: 'var(--glass-bg-soft)',
@@ -420,7 +420,7 @@ export function ModelsHub({
               <button
                 key={id}
                 onClick={() => setFilter(id)}
-                className={`px-2.5 py-1 rounded-full text-xs border transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md text-xs border transition cursor-pointer ${
                   filter === id ? 'aero-btn-primary border-transparent' : 'hover:bg-white/10'
                 }`}
                 style={
@@ -465,7 +465,7 @@ export function ModelsHub({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-base">{m.name}</span>
                         <span
-                          className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm border"
                           style={{
                             borderColor: 'var(--glass-border-strong)',
                             background: 'var(--glass-bg-soft)',
@@ -546,9 +546,9 @@ export function ModelsHub({
                         {formatEta(dl.etaSeconds)}
                       </span>
                     </div>
-                    <div className="h-2 rounded-full overflow-hidden bg-black/35">
+                    <div className="h-1 overflow-hidden bg-black/25">
                       <div
-                        className="h-full rounded-full transition-all duration-150"
+                        className="h-full transition-[width] duration-150"
                         style={{
                           width: `${Math.max(3, dl.progress * 100)}%`,
                           background: 'var(--accent-gradient)',

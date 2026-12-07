@@ -1,4 +1,5 @@
 import { ModelBadge } from './ModelBadge';
+import { ParleyMark } from './ParleyMark';
 import { isValidElement, memo, useState, type ReactNode } from 'react';
 import { stripCommandBlocks } from '../chatDisplay';
 import { formatTokens } from '../spend';
@@ -37,11 +38,6 @@ interface MessageBubbleProps {
   usage?: MessageSpend;
 }
 
-function formatSpendLabel(usage: MessageSpend): string {
-  const prefix = usage.approximate ? '≈ ' : '';
-  const tokens = `${prefix}${formatTokens(usage.totalTokens)} tok`;
-  return usage.costUsd === null ? tokens : `${tokens} · ${prefix}${formatUsd(usage.costUsd)}`;
-}
 
 const expandedCards = new Map<string, boolean>();
 
@@ -218,7 +214,7 @@ function MessageBubbleImpl({
 
   if (isUser) {
     return (
-      <div className="flex items-start gap-3 group">
+      <div className="message-row flex items-start gap-3 group">
         <div className="message-avatar" aria-hidden="true">Y</div>
         <div className="min-w-0 flex-1 space-y-2">
           <div className="message-heading"><strong>You</strong><time dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></div>
@@ -229,7 +225,7 @@ function MessageBubbleImpl({
                   key={i}
                   src={src}
                   alt={`Attachment ${i + 1}`}
-                  className="max-h-56 max-w-xs rounded-2xl border object-cover shadow-lg"
+                  className="max-h-56 max-w-xs rounded-lg border object-cover"
                   style={{ borderColor: 'var(--glass-border-strong)' }}
                 />
               ))}
@@ -326,11 +322,8 @@ function MessageBubbleImpl({
   const accent = 'var(--accent-primary)';
 
   return (
-    <div className="flex items-start gap-3 group">
-      <svg className="message-avatar" viewBox="0 0 22 22" aria-hidden="true">
-        <rect width="22" height="22" rx="6" fill="var(--accent-primary)" />
-        <path d="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" fill="var(--on-accent)" />
-      </svg>
+    <div className="message-row flex items-start gap-3 group">
+      <ParleyMark size={26} className="message-avatar-mark" />
 
       <div className="min-w-0 flex-1 space-y-2">
         {/* Header Row */}
@@ -340,37 +333,16 @@ function MessageBubbleImpl({
           </span>
           {message.modelId && <ModelBadge id={message.modelId} />}
           {message.routingReason && <span className="route-pill" title={message.routingReason}>Routed</span>}
-          {usage && (
-            <span
-              className="usage-pill"
-              title={`${usage.approximate ? 'Estimated' : 'Reported'} prompt ${formatTokens(usage.promptTokens)} tok + reply ${formatTokens(usage.completionTokens)} tok${usage.costUsd === null ? '. No list price for this model.' : ` · estimated cost ${formatUsd(usage.costUsd)}`}`}
-            >
-              {formatSpendLabel(usage)}
-            </span>
-          )}
           <time style={{ color: 'var(--text-secondary)' }} dateTime={new Date(message.createdAt).toISOString()}>{new Date(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
           {isStreaming && (
             <span
-              className="px-2 py-0.5 rounded-full text-[10px] font-medium"
+              className="px-1.5 py-0.5 rounded-sm text-[10px] font-medium"
               style={{
                 background: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
               }}
             >
-              Generating…
-            </span>
-          )}
-          {!isStreaming && message.tokensPerSec !== null && (
-            <span
-              className="px-2 py-0.5 rounded-full text-[10px] font-medium border"
-              style={{
-                borderColor: 'var(--glass-border)',
-                background: 'var(--glass-bg-soft)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {message.tokensPerSec.toFixed(1)} tok/s
-              {message.tokenCount ? `, ${message.tokenCount} tok` : ''}
+              Generating
             </span>
           )}
         </div>
@@ -468,6 +440,23 @@ function MessageBubbleImpl({
           ) : null}
         </div>
 
+        {/* The reading line: what this answer cost, in one monospaced sentence. */}
+        {!isStreaming && displayContent && (usage || message.tokensPerSec !== null) && (
+          <p className="reading-line">
+            {typeof message.tokenCount === 'number' && message.tokenCount > 0 && (
+              <span>{formatTokens(message.tokenCount)} tok</span>
+            )}
+            {message.tokensPerSec !== null && (
+              <span>{message.tokensPerSec.toFixed(1)} tok/s</span>
+            )}
+            {usage?.costUsd != null && <span>{formatUsd(usage.costUsd)}</span>}
+            {usage && usage.costUsd === null && <span>no list price</span>}
+            {message.workDurationMs != null && (
+              <span>{Math.max(1, Math.round(message.workDurationMs / 1000))}s</span>
+            )}
+          </p>
+        )}
+
         {/* Message Actions */}
         {!isStreaming && displayContent && (
           <div className="flex items-center gap-1 pt-0.5">
@@ -482,8 +471,8 @@ function MessageBubbleImpl({
             >
               {copied ? (
                 <>
-                  <Check className="w-3 h-3 text-emerald-400" />
-                  <span className="text-emerald-400">Copied</span>
+                  <Check className="w-3 h-3" style={{ color: 'var(--ok)' }} />
+                  <span style={{ color: 'var(--ok)' }}>Copied</span>
                 </>
               ) : (
                 <>

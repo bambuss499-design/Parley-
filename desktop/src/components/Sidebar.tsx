@@ -6,6 +6,7 @@ import {
   FolderLock,
   HardDriveDownload,
   MessageSquare,
+  BarChart3,
   Pencil,
   Plus,
   Search,
@@ -116,6 +117,7 @@ export function Sidebar({
     badge?: string;
   }[] = [
     { id: 'chat', label: 'Chat', icon: MessageSquare },
+    { id: 'stats', label: 'Statistics', icon: BarChart3 },
     {
       id: 'models',
       label: 'Models & Folder',
@@ -156,7 +158,7 @@ export function Sidebar({
           <button
             onClick={onNewArenaChat}
             title={brand === 'Claude' ? 'New experimental browser Agent chat' : 'New experimental Arena browser Agent chat'}
-            className="p-2.5 rounded-xl border hover:bg-white/10 transition cursor-pointer shrink-0"
+            className="p-2.5 rounded-md border hover:bg-white/5 transition cursor-pointer shrink-0"
             style={{
               borderColor: 'var(--line)',
               background: 'var(--glass-bg-soft)',
@@ -168,7 +170,7 @@ export function Sidebar({
         </div>
 
         <div
-          className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs"
+          className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs"
           style={{
             borderColor: 'var(--glass-border)',
             background: 'var(--glass-bg-soft)',
@@ -233,7 +235,7 @@ export function Sidebar({
                     onClick={() => {
                       if (editingId !== conv.id) onSelectConversation(conv.id);
                     }}
-                    className={`group rounded-xl px-2.5 py-2 flex items-center gap-2 cursor-pointer transition border ${
+                    className={`group rounded-md px-2.5 py-1.5 flex items-center gap-2 cursor-pointer transition border ${
                       isActive ? 'aero-gloss' : 'border-transparent hover:bg-white/5'
                     }`}
                     style={
@@ -344,7 +346,7 @@ export function Sidebar({
       {(activeDownload || engineStatus.phase === 'loading') && (
         <div
           onClick={() => onSelectTab('models')}
-          className="mx-2.5 mb-2 p-2.5 rounded-xl border text-xs cursor-pointer aero-gloss"
+          className="mx-2.5 mb-2 p-2.5 rounded-lg border text-xs cursor-pointer"
           style={{
             borderColor: 'var(--glass-border-strong)',
             background: 'var(--glass-bg-elevated)',
@@ -360,9 +362,9 @@ export function Sidebar({
                   {Math.round(activeDownload.progress * 100)}%
                 </span>
               </div>
-              <div className="h-1.5 rounded-full overflow-hidden bg-black/30">
+              <div className="h-1 overflow-hidden bg-black/25">
                 <div
-                  className="h-full rounded-full transition-all duration-200"
+                  className="h-full transition-[width] duration-200"
                   style={{
                     width: `${Math.max(4, activeDownload.progress * 100)}%`,
                     background: 'var(--accent-gradient)',
@@ -397,14 +399,16 @@ export function Sidebar({
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-xs font-medium transition cursor-pointer ${
-                active ? 'aero-gloss border' : 'hover:bg-white/5 border border-transparent'
+              aria-current={active ? 'page' : undefined}
+              className={`nav-row w-full px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs font-medium transition cursor-pointer ${
+                active ? 'border' : 'hover:bg-white/5 border border-transparent'
               }`}
               style={
                 active
                   ? {
                       background: 'var(--glass-bg-elevated)',
-                      borderColor: 'var(--glass-border-strong)',
+                      borderColor: 'var(--glass-border)',
+                      borderLeft: '2px solid var(--accent)',
                       color: 'var(--text-primary)',
                     }
                   : { color: 'var(--text-secondary)' }
@@ -419,7 +423,7 @@ export function Sidebar({
               </span>
               {item.badge && (
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+                  className="px-1.5 py-0.5 rounded-sm text-[10px] font-semibold tabular"
                   style={{
                     background: 'var(--glass-bg-soft)',
                     color: 'var(--accent-secondary)',

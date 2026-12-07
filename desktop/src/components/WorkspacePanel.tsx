@@ -328,7 +328,7 @@ export function WorkspacePanel({
           style={{ borderColor: 'var(--glass-border-strong)' }}
         >
           <div
-            className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center shadow-lg"
+            className="w-14 h-14 mx-auto rounded-xl flex items-center justify-center"
             style={{ background: 'var(--accent-gradient)' }}
           >
             <FolderLock className="w-7 h-7 text-slate-950" />

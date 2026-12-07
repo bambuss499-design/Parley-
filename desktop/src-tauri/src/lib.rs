@@ -29,7 +29,7 @@ use crate::engine::{resolve_engine_dir, ChatDoneEvent, EngineManager, PromptTurn
 use crate::hardware::{detect_hardware, get_disk_space};
 use crate::models::{
     curated_pc_models, AppSettings, ChatMessage, Conversation, CuratedModel, DiskSpaceInfo,
-    EngineStatus, HardwareProfile, LocalModelEntry, PersonalityPreset,
+    EngineStatus, HardwareProfile, LocalModelEntry, PersonalityPreset, UsageReport,
 };
 use crate::voice::{list_offline_tts_voices, listen_offline_speech, SpeechListenResult};
 use crate::workspace::{
@@ -792,6 +792,13 @@ fn list_conversations(state: State<'_, AppState>) -> Result<Vec<Conversation>, S
     state.db.list_conversations()
 }
 
+/// Usage, spend and streaks for the Statistics screen. The front end sends the
+/// local-midnight boundaries so a "day" matches the user's clock, not UTC.
+#[tauri::command]
+fn get_usage_report(state: State<'_, AppState>, day_starts: Vec<i64>) -> Result<UsageReport, String> {
+    state.db.usage_report(&day_starts)
+}
+
 #[tauri::command]
 fn create_conversation(state: State<'_, AppState>, conv: Conversation) -> Result<(), String> {
     state.db.create_conversation(&conv)
@@ -1000,6 +1007,7 @@ pub fn run() {
             save_personality,
             delete_personality,
             list_conversations,
+            get_usage_report,
             create_conversation,
             update_conversation_meta,
             delete_conversation,
