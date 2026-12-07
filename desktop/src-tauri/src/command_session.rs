@@ -5,6 +5,26 @@ use crate::workspace::{execute_workspace_tool, ToolExecutionRecord};
 
 const MAX_COMMANDS: usize = 40;
 
+/// A consequential file change the model requested but the user has not yet
+/// approved. Nothing touches disk until `approve` runs, and approval revalidates
+/// the workspace, read-only mode and snapshots.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedWrite {
+    pub id: String,
+    pub stream_id: String,
+    pub command: Command,
+    pub target_path: String,
+    pub summary: String,
+    pub bytes: usize,
+    pub lines: usize,
+    #[serde(skip)]
+    pub root: std::path::PathBuf,
+    #[serde(skip)]
+    pub snapshot_base: Option<std::path::PathBuf>,
+    pub read_only: bool,
+}
+
 pub struct CommandSession {
     session_id: String,
     untrusted: UntrustedCommands,
@@ -12,11 +32,12 @@ pub struct CommandSession {
     sequence: usize,
     external_data_seen: bool,
     mutation_done: bool,
+    pub pending: Option<StagedWrite>,
 }
 
 impl Default for CommandSession {
     fn default() -> Self {
-        Self { session_id: uuid::Uuid::new_v4().to_string(), untrusted: UntrustedCommands::default(), seen: HashSet::new(), sequence: 0, external_data_seen: false, mutation_done: false }
+        Self { session_id: uuid::Uuid::new_v4().to_string(), untrusted: UntrustedCommands::default(), seen: HashSet::new(), sequence: 0, external_data_seen: false, mutation_done: false, pending: None }
     }
 }
 
@@ -63,6 +84,16 @@ impl CommandSession {
     }
 
     pub fn dispatch(&mut self, command: &Command, root: Option<&Path>, read_only: bool, snapshot_base: Option<&Path>) -> ToolExecutionRecord {
+        self.dispatch_inner(command, root, read_only, snapshot_base, false)
+    }
+
+    /// Runs a write the user explicitly approved in the UI. All safety checks
+    /// still run; only the size-based approval gate is bypassed.
+    pub fn dispatch_approved(&mut self, command: &Command, root: Option<&Path>, read_only: bool, snapshot_base: Option<&Path>) -> ToolExecutionRecord {
+        self.dispatch_inner(command, root, read_only, snapshot_base, true)
+    }
+
+    fn dispatch_inner(&mut self, command: &Command, root: Option<&Path>, read_only: bool, snapshot_base: Option<&Path>, approved_large: bool) -> ToolExecutionRecord {
         let id = format!("parley-command-{}-{}", self.session_id, self.sequence);
         self.sequence += 1;
         let failed = |message: &str| ToolExecutionRecord {
@@ -80,6 +111,33 @@ impl CommandSession {
         let modifies = matches!(tool, "create_file" | "edit_file" | "move_entry" | "delete_entry" | "create_dir");
         if modifies && read_only { return failed("Workspace is read-only. Switch to full access to modify files."); }
         if modifies && self.mutation_done { return failed("One file change is allowed per response. Confirm additional changes in a new message."); }
+        if modifies && !approved_large {
+            let body = command.body.as_deref().unwrap_or("");
+            let bytes = body.len();
+            let lines = body.lines().count();
+            let destructive = matches!(tool, "delete_entry" | "move_entry");
+            let large = destructive || bytes > 6_000 || lines > 120;
+            if large {
+                let target = command.args.get("path").or_else(|| command.args.get("from_path")).cloned().unwrap_or_default();
+                self.mutation_done = true;
+                self.pending = Some(StagedWrite {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    stream_id: String::new(),
+                    command: command.clone(),
+                    target_path: target.clone(),
+                    summary: format!("{} · {}", command.name, target),
+                    bytes, lines,
+                    root: root.to_path_buf(),
+                    snapshot_base: snapshot_base.map(|path| path.to_path_buf()),
+                    read_only,
+                });
+                return ToolExecutionRecord {
+                    id, tool_name: command.name.clone(), target_path: target,
+                    summary: "Waiting for your approval".into(), ok: false,
+                    output_preview: "This is a large or destructive change. Parley paused it and asked the user to approve or deny it. Do not retry it in this response; tell the user briefly that the change is waiting for their yes/no.".into(),
+                };
+            }
+        }
         if modifies {
             let Some(snapshot_base) = snapshot_base else { return failed("Snapshot storage is unavailable; no changes were made."); };
             if let Err(error) = crate::command_snapshots::before_mutation(root, snapshot_base, tool, &args) { return failed(&error); }
@@ -112,6 +170,38 @@ mod tests {
         let record = CommandSession::default().dispatch(&command, Some(&root), true, None);
         assert!(!record.ok);
         assert!(!record.output_preview.contains("secret"));
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn large_create_waits_for_approval_and_writes_nothing() {
+        let base = std::env::temp_dir().join(format!("parley-approval-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let body = "x".repeat(7_000);
+        let text = format!("parley_file_create path=big.txt\n<<<\n{body}\n>>>\n");
+        let command = Watchdog::default().feed(&text).remove(0);
+        let mut session = CommandSession::default();
+        let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(!record.ok);
+        assert!(!root.join("big.txt").exists());
+        let staged = session.pending.clone().expect("large write should be staged");
+        let approved = CommandSession::default().dispatch_approved(&staged.command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(approved.ok, "{}", approved.output_preview);
+        assert_eq!(std::fs::read_to_string(root.join("big.txt")).unwrap().len(), 7_000);
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn small_files_still_write_without_an_approval_prompt() {
+        let base = std::env::temp_dir().join(format!("parley-small-{}", uuid::Uuid::new_v4()));
+        let root = base.join("workspace");
+        std::fs::create_dir_all(&root).unwrap();
+        let command = Watchdog::default().feed("parley_file_create path=note.txt\n<<<\nhello\n>>>\n").remove(0);
+        let mut session = CommandSession::default();
+        let record = session.dispatch(&command, Some(&root), false, Some(&base.join("snapshots")));
+        assert!(record.ok);
+        assert!(session.pending.is_none());
         std::fs::remove_dir_all(base).unwrap();
     }
 

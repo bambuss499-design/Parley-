@@ -14,6 +14,7 @@ import { api, events, isImagePath, uid } from './api';
 import { API_PERSONALITY_KEY, behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt } from './behavior';
 import { autopilotStopReason, autopilotTurnDue, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
+import { SpaceAmbience } from './components/SpaceAmbience';
 import { ExperimentalView } from './components/ExperimentalView';
 import { ModelsHub } from './components/ModelsHub';
 import { PersonalitiesView } from './components/PersonalitiesView';
@@ -123,6 +124,8 @@ export function App() {
   const [listening, setListening] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [pendingApproval, setPendingApproval] = useState<{ id: string; targetPath: string; summary: string; bytes: number; lines: number; command: { name: string } } | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
 
   const [awayInviteStatus, setAwayInviteStatus] = useState('Off');
   const awayInvite = useRef<{ id: string; conversationId: string; startedAt: number; checking: boolean } | null>(null);
@@ -200,6 +203,23 @@ export function App() {
     const timer = window.setInterval(() => autoTickRef.current(), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Large/destructive file changes pause here until the user answers yes or no.
+  useEffect(() => {
+    let alive = true;
+    let stopApproval: (() => void) | undefined;
+    let stopResult: (() => void) | undefined;
+    listen<{ id: string; targetPath: string; summary: string; bytes: number; lines: number; command: { name: string } }>('workspace-approval', event => { if (alive) setPendingApproval(event.payload); })
+      .then(stop => { if (alive) stopApproval = stop; else stop(); })
+      .catch(() => {});
+    listen<{ ok: boolean; message: string }>('workspace-approval-result', event => {
+      if (!alive) return;
+      setPendingApproval(null);
+      setApprovalBusy(false);
+      pushToast(event.payload.ok ? 'success' : 'info', event.payload.message);
+    }).then(stop => { if (alive) stopResult = stop; else stop(); }).catch(() => {});
+    return () => { alive = false; stopApproval?.(); stopResult?.(); };
+  }, [pushToast]);
 
   // System follows changes to the operating system preference in CSS.
   useEffect(() => {
@@ -1121,6 +1141,7 @@ export function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col aero-canvas relative overflow-hidden">
+      <SpaceAmbience />
       {/* Custom Frameless Title Bar */}
       <TitleBar
         sidebarOpen={sidebarOpen}
@@ -1384,6 +1405,42 @@ export function App() {
         </main>
       </div>
 
+          {pendingApproval && (
+            <div className="approval-backdrop" role="dialog" aria-modal="true" aria-labelledby="approval-title">
+              <div className="approval-card">
+                <h2 id="approval-title">Approve this file change?</h2>
+                <p>Parley wants to make a large or destructive change in your connected folder. Nothing has been written yet.</p>
+                <dl>
+                  <div><dt>File</dt><dd>{pendingApproval.targetPath || 'Unknown path'}</dd></div>
+                  <div><dt>Action</dt><dd>{pendingApproval.command.name.replaceAll('_', ' ')}</dd></div>
+                  {pendingApproval.command.name !== 'parley_file_delete' && pendingApproval.command.name !== 'parley_file_move' && (
+                    <div><dt>Size</dt><dd>{pendingApproval.lines.toLocaleString()} lines · {pendingApproval.bytes.toLocaleString()} characters</dd></div>
+                  )}
+                </dl>
+                <p className="approval-note">A snapshot is taken first, so you can restore the previous version from Workspace history after approving.</p>
+                <div className="approval-actions">
+                  <button
+                    className="approval-approve"
+                    disabled={approvalBusy}
+                    onClick={async () => {
+                      setApprovalBusy(true);
+                      try { await invoke('approve_staged_write', { id: pendingApproval.id }); }
+                      catch (error) { setApprovalBusy(false); pushToast('error', String(error)); }
+                    }}
+                  >{approvalBusy ? 'Writing…' : 'Approve & write'}</button>
+                  <button
+                    className="approval-deny"
+                    disabled={approvalBusy}
+                    onClick={async () => {
+                      setApprovalBusy(true);
+                      try { await invoke('deny_staged_write', { id: pendingApproval.id }); }
+                      catch (error) { setApprovalBusy(false); pushToast('error', String(error)); }
+                    }}
+                  >No, deny</button>
+                </div>
+              </div>
+            </div>
+          )}
       {/* Floating Toast Notifications */}
       {toasts.length > 0 && (
         <div className="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm pointer-events-none">

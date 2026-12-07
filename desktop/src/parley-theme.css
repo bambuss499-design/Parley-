@@ -148,3 +148,77 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .provider-picker-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-top:1px solid var(--line); font-size:11px; }
 .provider-picker-foot button { display:flex; align-items:center; gap:5px; padding:5px 8px; border:1px solid var(--line); border-radius:7px; }
 .provider-picker-foot a { color:var(--accent); text-decoration:underline; }
+
+/* Cost preview inside the provider/model picker */
+.provider-cost-preview { margin: 8px 0 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); font-size: 12px; }
+.provider-cost-preview > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--fg-2); }
+.provider-cost-preview strong { color: var(--fg); font-variant-numeric: tabular-nums; }
+.provider-cost-preview p { margin: 7px 0 0; color: var(--fg-2); line-height: 1.45; }
+.provider-cost-preview code { font-family: 'Geist Mono', monospace; color: var(--accent); }
+.provider-picker-menu .provider-price { display: block; margin-top: 2px; color: var(--fg-2); font-size: 10.5px; }
+
+/* ── Claude theme ─────────────────────────────────────────────────────────────
+   A separate reading layout, not a recolour: warm paper, serif prose, an
+   unboxed assistant answer, a soft user bubble, and an Anthropic-style composer. */
+:root[data-theme="claude"] {
+  color-scheme: light;
+  --bg: #FAF9F5; --surface: #FFFFFF; --sunk: #F0EEE6; --line: #E5E1D5; --line-soft: #EDEAE0;
+  --fg: #1F1E1B; --fg-2: #57544D; --fg-3: #79746A; --accent: #C96442; --on-accent: #FFFFFF;
+  --accent-soft: #F7E8E1; --accent-line: #E7C7B8; --ok: #3F7A55; --bad: #B23A2C;
+}
+:root[data-theme="claude"] body { font-family: ui-sans-serif, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+:root[data-theme="claude"] h1, :root[data-theme="claude"] h2, :root[data-theme="claude"] h3,
+:root[data-theme="claude"] .parley-wordmark, :root[data-theme="claude"] .parley-prose h1,
+:root[data-theme="claude"] .parley-prose h2, :root[data-theme="claude"] .parley-prose h3,
+:root[data-theme="claude"] .assistant-response .parley-prose h1,
+:root[data-theme="claude"] .assistant-response .parley-prose h2,
+:root[data-theme="claude"] .assistant-response .parley-prose h3 {
+  font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  font-weight: 500; letter-spacing: -0.01em;
+}
+:root[data-theme="claude"] .parley-sidebar { background: #F0EEE6 !important; border-color: #E5E1D5 !important; }
+:root[data-theme="claude"] .parley-sidebar .aero-btn-primary,
+:root[data-theme="claude"] .aero-btn-primary { background: #C96442 !important; color: #fff !important; border-radius: 10px; box-shadow: none; }
+:root[data-theme="claude"] .aero-glass, :root[data-theme="claude"] .aero-glass-elevated,
+:root[data-theme="claude"] .aero-canvas { background-color: transparent; }
+:root[data-theme="claude"] .message-avatar { display: none; }
+:root[data-theme="claude"] .assistant-response {
+  background: transparent; border: 0; border-radius: 0; padding: 0;
+  max-width: 760px; margin: 0 auto;
+}
+:root[data-theme="claude"] .assistant-response .parley-prose,
+:root[data-theme="claude"] .message-text, :root[data-theme="claude"] .message-text .parley-prose { font-size: 16px; line-height: 1.72; }
+:root[data-theme="claude"] .assistant-response .parley-prose { max-width: 100%; }
+:root[data-theme="claude"] .user-message-text {
+  margin-left: auto; max-width: 620px; width: fit-content;
+  background: #F0EEE6; border: 1px solid #E8E4D8; border-radius: 14px; padding: 9px 14px;
+}
+:root[data-theme="claude"] .chat-title-bar { border-bottom-color: transparent; padding-left: 8px; }
+:root[data-theme="claude"] .composer-card {
+  background: #FFFFFF; border-color: #E3DFD3; border-radius: 16px;
+  box-shadow: 0 2px 14px #3B342A12;
+}
+:root[data-theme="claude"] .composer-hint { color: #8A857A; }
+:root[data-theme="claude"] .parley-prose pre,
+:root[data-theme="claude"] .parley-prose .code-card { background: #F5F3EC; border-color: #E5E1D5; }
+:root[data-theme="claude"] .parley-prose :not(pre) > code { background: #F0EEE6; border: 1px solid #E5E1D5; border-radius: 5px; padding: 1px 5px; }
+:root[data-theme="claude"] a { color: #A34C2E; }
+
+/* Ambient particle field (opt-in). Sits behind all app chrome. */
+.space-particles { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+
+/* Yes/no approval for large or destructive file changes */
+.approval-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: #14100C66; backdrop-filter: blur(3px); }
+.approval-card { width: min(560px, 100%); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--fg); padding: 20px; box-shadow: 0 24px 60px #00000033; }
+.approval-card h2 { margin: 0 0 8px; font-size: 18px; }
+.approval-card p { margin: 0 0 12px; color: var(--fg-2); line-height: 1.55; }
+.approval-card dl { margin: 0 0 12px; display: grid; gap: 7px; }
+.approval-card dl > div { display: grid; grid-template-columns: 70px 1fr; gap: 10px; font-size: 13px; }
+.approval-card dt { color: var(--fg-3); }
+.approval-card dd { margin: 0; overflow-wrap: anywhere; font-family: 'Geist Mono', monospace; }
+.approval-card .approval-note { font-size: 12px; color: var(--fg-3); }
+.approval-actions { display: flex; gap: 9px; justify-content: flex-end; }
+.approval-actions button { padding: 9px 15px; border-radius: 9px; border: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.approval-approve { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.approval-deny { background: var(--sunk); color: var(--fg); }
+.approval-actions button:disabled { opacity: .6; cursor: wait; }

@@ -249,7 +249,7 @@ export function ChatView({
         >
           <div className="flex items-center gap-2 min-w-0 flex-wrap">
             {isArenaApi ? (
-              <ProviderModelPicker provider={cloudProvider} model={arenaModel} onSelectProvider={onSelectCloudProvider} onSelectModel={onSelectArenaModel} onOpenKeys={() => onNavigate('settings')} />
+              <ProviderModelPicker provider={cloudProvider} model={arenaModel} onSelectProvider={onSelectCloudProvider} onSelectModel={onSelectArenaModel} onOpenKeys={() => onNavigate('settings')} contextChars={messages.reduce((total, message) => total + message.content.length, 0) + input.length + 6000} maxOutputTokens={settings?.maxTokens ?? 4096} />
             ) : isArenaChat ? (
               <button
                 onClick={() => onNavigate('experimental')}

@@ -1,5 +1,6 @@
 import { ModelBadge } from './ModelBadge';
 import { isValidElement, useState, type ReactNode } from 'react';
+import { stripCommandBlocks } from '../chatDisplay';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
@@ -190,6 +191,7 @@ export function MessageBubble({
   const [editText, setEditText] = useState(message.content);
 
   const isUser = message.role === 'user';
+  const displayContent = isUser ? message.content : stripCommandBlocks(message.content);
 
   if (isUser) {
     return (
@@ -252,7 +254,7 @@ export function MessageBubble({
               <div className="flex items-center gap-1 mb-1">
                 <button
                   onClick={() => {
-                    navigator.clipboard.writeText(message.content).catch(() => {});
+                    navigator.clipboard.writeText(displayContent).catch(() => {});
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
                   }}
@@ -282,7 +284,7 @@ export function MessageBubble({
               </div>
 
               <div
-                className="message-text whitespace-pre-wrap"
+                className="message-text user-message-text whitespace-pre-wrap"
                 style={{
                   color: 'var(--text-primary)',
                 }}
@@ -370,7 +372,7 @@ export function MessageBubble({
               <span className="flex items-center gap-1.5">
                 <Brain className="w-3.5 h-3.5" style={{ color: accent }} />
                 <span>
-                  {isStreaming && !message.content
+                  {isStreaming && !displayContent
                     ? 'Thinking deeply…'
                     : 'Reasoning'}
                 </span>
@@ -399,7 +401,7 @@ export function MessageBubble({
         <div
           className="message-text assistant-response"
         >
-          {message.content ? (
+          {displayContent ? (
             <div className="parley-prose">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
@@ -424,7 +426,7 @@ export function MessageBubble({
                   },
                 }}
               >
-                {message.content}
+                {displayContent}
               </ReactMarkdown>
             </div>
           ) : isStreaming ? (
@@ -433,11 +435,11 @@ export function MessageBubble({
         </div>
 
         {/* Message Actions */}
-        {!isStreaming && message.content && (
+        {!isStreaming && displayContent && (
           <div className="flex items-center gap-1 pt-0.5">
             <button
               onClick={() => {
-                navigator.clipboard.writeText(message.content).catch(() => {});
+                navigator.clipboard.writeText(displayContent).catch(() => {});
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1600);
               }}
@@ -459,7 +461,7 @@ export function MessageBubble({
 
             {onSpeak && <button
               onClick={() =>
-                isSpeaking ? onStopSpeak?.() : onSpeak(message.content)
+                isSpeaking ? onStopSpeak?.() : onSpeak(displayContent)
               }
               className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] hover:bg-white/10 cursor-pointer"
               style={{

@@ -220,6 +220,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setMechanicalKeys(enabled) }
     }
 
+    fun setSpaceTheme(enabled: Boolean) {
+        viewModelScope.launch { prefs.setSpaceTheme(enabled) }
+    }
+
+    fun setParticles(enabled: Boolean) {
+        viewModelScope.launch { prefs.setParticles(enabled) }
+    }
+
     fun setTheme(theme: ThemeStyle) {
         viewModelScope.launch { prefs.setTheme(theme) }
     }

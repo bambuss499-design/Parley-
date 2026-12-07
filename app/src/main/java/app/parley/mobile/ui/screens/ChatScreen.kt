@@ -3,6 +3,7 @@ package app.parley.mobile.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -134,6 +135,19 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    // Opt-in orbital loop. The WAV ships inside the APK; no streaming, no tracking.
+    DisposableEffect(settings.spaceTheme) {
+        if (!settings.spaceTheme) return@DisposableEffect onDispose { }
+        val player = MediaPlayer.create(context, app.parley.mobile.R.raw.space_theme)
+        player?.isLooping = true
+        player?.setVolume(0.30f, 0.30f)
+        player?.start()
+        onDispose {
+            runCatching { player?.stop() }
+            player?.release()
+        }
+    }
     val engineStatus by viewModel.engineStatus.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
@@ -384,7 +398,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
             }
         }
     ) {
-        AeroBackground {
+        AeroBackground(particles = settings.particles) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -849,6 +863,8 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
             systemInfo = systemInfo,
             onSelectTheme = { viewModel.setTheme(it) },
             onToggleMechanicalKeys = { viewModel.setMechanicalKeys(it) },
+            onToggleSpaceTheme = { viewModel.setSpaceTheme(it) },
+            onToggleParticles = { viewModel.setParticles(it) },
             onUpdateSettings = { ctx, thr, maxT, think, autoC, autoS ->
                 viewModel.updateRuntimeSettings(ctx, thr, maxT, think, autoC, autoS)
             },

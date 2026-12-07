@@ -18,6 +18,7 @@ import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSy
 import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
 import { mechanicalKeysEnabled, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
+import { particlesLevel, setParticles, setThemeSong, themeSongEnabled, type ParticleLevel } from '../spaceSettings';
 import { CLOUD_PROVIDERS, cloudProvider as getCloudProvider } from '../cloudProviders';
 import {
   AERO_THEMES,
@@ -120,6 +121,8 @@ export function SettingsView({
   const [providerId, setProviderId] = useState(cloudProvider);
   const [providerStatuses, setProviderStatuses] = useState<{ id: string; configured: boolean }[]>([]);
   const [keysOn, setKeysOn] = useState(mechanicalKeysEnabled);
+  const [spaceMusicOn, setSpaceMusicOn] = useState(themeSongEnabled);
+  const [particles, setParticleLevel] = useState<ParticleLevel>(particlesLevel);
   const cloudMeta = getCloudProvider(providerId);
   useEffect(() => subscribeMechanicalKeys(() => setKeysOn(mechanicalKeysEnabled())), []);
   useEffect(() => { if (category === 'general') void api.providerStatus().then(setProviderStatuses).catch(() => setProviderStatuses([])); }, [category, cloudNotice]);
@@ -538,21 +541,35 @@ export function SettingsView({
           </label>
 
           <label className="space-y-1.5">
-            <div className="flex justify-between">
+            <div className="flex justify-between items-center gap-3">
               <span>Max Generation Tokens</span>
-              <span className="font-semibold" style={{ color: 'var(--accent-primary)' }}>
-                {settings.maxTokens}
-              </span>
+              <input
+                type="number"
+                min={128}
+                max={32768}
+                step={128}
+                value={settings.maxTokens}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  if (Number.isFinite(next)) patch({ maxTokens: Math.min(32768, Math.max(128, Math.round(next))) });
+                }}
+                aria-label="Exact maximum generation tokens"
+                className="w-28 px-2 py-1 rounded-lg border bg-black/25 text-right font-semibold"
+                style={{ borderColor: 'var(--glass-border)', color: 'var(--accent-primary)' }}
+              />
             </div>
             <input
               type="range"
-              min={512}
-              max={8192}
-              step={256}
+              min={128}
+              max={32768}
+              step={128}
               value={settings.maxTokens}
               onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
               className="w-full accent-cyan-400"
             />
+            <span className="block text-xs" style={{ color: 'var(--fg-2)' }}>
+              Type any exact limit (128–32768) or drag. Cloud models may cap output lower than this; your provider bills per token actually generated. Parley auto-continues a truncated reply up to 3 times.
+            </span>
           </label>
         </div>
       </section>
@@ -640,6 +657,17 @@ export function SettingsView({
           <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
             <span><strong>Mechanical keys</strong><br /><small style={{ color: 'var(--fg-2)' }}>Play a synthesized keycap click while you type and while an answer streams. No sound files are downloaded.</small></span>
             <input type="checkbox" checked={keysOn} onChange={event => { setKeysOn(event.target.checked); setMechanicalKeys(event.target.checked); }} />
+          </label>
+
+          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+            <span><strong>Theme song</strong><br /><small style={{ color: 'var(--fg-2)' }}>Loop an original 32-second NASA-style orbital ambience while Parley is open. Generated on this PC; no audio is downloaded.</small></span>
+            <input type="checkbox" checked={spaceMusicOn} onChange={event => { setSpaceMusicOn(event.target.checked); setThemeSong(event.target.checked); }} />
+          </label>
+          <label className="flex items-start justify-between gap-3 rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--sunk)' }}>
+            <span><strong>Background particles</strong><br /><small style={{ color: 'var(--fg-2)' }}>A slow field of drifting stars behind the interface. Off, subtle or full density; motion is skipped when your system asks for reduced motion.</small></span>
+            <select value={particles} onChange={event => { const level = event.target.value as ParticleLevel; setParticleLevel(level); setParticles(level); }} className="rounded-lg border px-2 py-1" style={{ borderColor: 'var(--line)', background: 'var(--surface)', color: 'var(--fg)' }} aria-label="Background particle density">
+              <option value="off">Off</option><option value="low">Subtle</option><option value="high">Full</option>
+            </select>
           </label>
 
           <div className="grid grid-cols-2 gap-2.5">

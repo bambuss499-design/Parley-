@@ -44,6 +44,7 @@ struct AppState {
     bridge: Arc<ArenaBridge>,
     calls: Arc<calls::CallsManager>,
     default_model_dir: PathBuf,
+    pending_write: std::sync::Mutex<Option<command_session::StagedWrite>>,
 }
 
 #[tauri::command]
@@ -312,6 +313,48 @@ async fn load_model(
 async fn unload_model(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     state.engine.unload(&app).await;
     Ok(())
+}
+
+#[tauri::command]
+fn approve_staged_write(app: AppHandle, state: tauri::State<AppState>, id: String) -> Result<(), String> {
+    let staged = {
+        let mut slot = state.pending_write.lock().map_err(|_| "Approval state is unavailable.")?;
+        if slot.is_none() { return Err("No change is waiting for approval.".into()); }
+        if slot.as_ref().map_or(true, |item| item.id != id) {
+            return Err("A different change is waiting for approval. Review it first.".into());
+        }
+        slot.take().ok_or("No change is waiting for approval.")?
+    };
+    // Re-check that the user still has this exact folder connected with write access.
+    let settings = state.db.load_settings(&state.default_model_dir.to_string_lossy())?;
+    let current_root = settings.workspace_dir.as_deref().map(std::path::Path::new);
+    if current_root != Some(staged.root.as_path()) {
+        return Err("The connected workspace folder changed. Nothing was written; ask Parley again.".into());
+    }
+    if staged.read_only || settings.workspace_mode == "read_only" {
+        return Err("This folder is read-only. Switch to full access, then ask again.".into());
+    }
+    let mut session = command_session::CommandSession::default();
+    let record = session.dispatch_approved(&staged.command, Some(&staged.root), staged.read_only, staged.snapshot_base.as_deref());
+    let _ = app.emit("workspace-changed", true);
+    let _ = app.emit("workspace-approval-result", serde_json::json!({ "ok": record.ok, "message": record.output_preview }));
+    let _ = app.emit("chat-tool", engine::ChatToolEvent { stream_id: staged.stream_id, record });
+    Ok(())
+}
+
+#[tauri::command]
+fn deny_staged_write(app: AppHandle, state: tauri::State<AppState>, id: String) -> Result<(), String> {
+    let denied = {
+        let mut slot = state.pending_write.lock().map_err(|_| "Approval state is unavailable.")?;
+        let matches = slot.as_ref().map_or(false, |item| item.id == id);
+        if matches { slot.take().is_some() } else { false }
+    };
+    if denied {
+        let _ = app.emit("workspace-approval-result", serde_json::json!({ "ok": false, "message": "You denied the change. Nothing was written." }));
+        Ok(())
+    } else {
+        Err("No change is waiting for approval.".into())
+    }
 }
 
 #[tauri::command]
@@ -873,6 +916,7 @@ pub fn run() {
                 bridge,
                 calls: Arc::new(calls::CallsManager::default()),
                 default_model_dir,
+                pending_write: std::sync::Mutex::new(None),
             });
             Ok(())
         })
@@ -910,6 +954,8 @@ pub fn run() {
             send_chat_stream,
             send_arena_api_stream,
             get_command_reference,
+            approve_staged_write,
+            deny_staged_write,
             get_user_idle_seconds,
             cancel_chat_stream,
             set_workspace_directory,

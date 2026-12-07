@@ -12,5 +12,6 @@ class ConnectionFailureTest {
         assertFalse(refused.contains("private-secret"))
         assertTrue(connectionFailureHint(SocketTimeoutException(), null).contains("47822"))
         assertTrue(connectionFailureHint(Exception(), 403).contains("fresh QR"))
+        assertTrue(connectionFailureHint(Exception(), null, "192.168.56.1").contains("VirtualBox"))
     }
 }

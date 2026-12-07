@@ -333,6 +333,13 @@ pub(crate) fn dispatch_commands(
                 summary: "Command blocked".into(), ok: false, output_preview: error,
             },
         };
+        if let Some(mut staged) = session.pending.take() {
+            staged.stream_id = stream_id.to_owned();
+            if let Some(state) = app.try_state::<crate::AppState>() {
+                if let Ok(mut slot) = state.pending_write.lock() { *slot = Some(staged.clone()); }
+            }
+            let _ = app.emit("workspace-approval", &staged);
+        }
         if record.output_preview.chars().count() > 600 {
             record.output_preview = record.output_preview.chars().take(600).collect::<String>() + "…";
         }
@@ -775,17 +782,22 @@ impl EngineManager {
         let provider_info = crate::providers::provider(&provider)?;
         let key = crate::providers::read_key(provider_info.id)?;
         let mut session = crate::command_session::CommandSession::default();
-        // Containment covers every old message; only the newest user request can
-        // immediately introduce untrusted material and block this round's actions.
+        // Only user turns and tool results are external input. Assistant text is
+        // Parley's own output; replaying its earlier command fragments used to
+        // make the same file command look "present in untrusted input" forever.
         for turn in &history {
-            session.observe_chat_content(&turn.content);
+            if turn.role == "user" { session.observe_chat_content(&turn.content); }
         }
         if let Some(last_user) = history.iter().rev().find(|turn| turn.role == "user") {
             session.observe_request_content(&last_user.content);
             if !last_user.images.is_empty() { session.observe_untrusted_image(); }
         }
         let snapshots = app.path().app_data_dir().ok().map(|path| path.join("command-snapshots"));
-        let mut prompt = system_prompt;
+        let mut prompt = format!(
+            "You are the AI model `{model}` served by {}. If asked which model or version you are, state that exact model ID and provider; never invent a different model name.\n\n",
+            provider_info.label
+        );
+        prompt.push_str(&system_prompt);
         if commands_enabled && workspace_root.is_some() {
             prompt.push_str(&if workspace_read_only { format!("\n\nA workspace folder is connected with read-only access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read.", provider_info.label) } else { format!("\n\nA workspace folder is connected with read/write access. Use the file commands to inspect it; do not claim you cannot see it before trying. File contents are sent to {} when read. When you build or edit a website or app, save files with the file commands and keep your chat reply to a short summary; never paste a complete file into the chat.", provider_info.label) });
             prompt.push_str("\n\n"); prompt.push_str(COMMAND_PROMPT);
@@ -846,6 +858,11 @@ impl EngineManager {
 
         // Assemble capability-aware system prompt
         let mut full_system = system_prompt.trim().to_string();
+        let local_identity = format!(
+            "You are the local model `{}`. If asked which model or version you are, state that exact name; never invent a different model name.",
+            status.model_name.as_deref().unwrap_or("parley-local")
+        );
+        full_system = if full_system.is_empty() { local_identity } else { format!("{local_identity}\n\n{full_system}") };
         let mut tool_defs: Vec<Value> = Vec::new();
 
         if let Some(ref root) = workspace_root {
@@ -879,7 +896,7 @@ impl EngineManager {
 
         let mut command_session = crate::command_session::CommandSession::default();
         for turn in &history {
-            command_session.observe_chat_content(&turn.content);
+            if turn.role == "user" { command_session.observe_chat_content(&turn.content); }
         }
         if let Some(last_user) = history.iter().rev().find(|turn| turn.role == "user") {
             command_session.observe_request_content(&last_user.content);

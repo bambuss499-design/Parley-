@@ -138,7 +138,7 @@ export function Sidebar({
 
   return (
     <aside
-      className="w-[272px] shrink-0 h-full flex flex-col border-r z-20"
+      className="parley-sidebar w-[272px] shrink-0 h-full flex flex-col border-r z-20"
       style={{
         borderColor: 'var(--glass-border)',
         background: 'var(--bg)',

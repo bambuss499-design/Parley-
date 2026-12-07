@@ -5,10 +5,11 @@ import QRCode from 'qrcode';
 
 type Invitation = { id: string; code: string; room: string; lanUrl: string; expiresInSeconds: number };
 type PairEvent = { invitationId: string; state: string; message: string; fingerprint: string | null };
+type LanAddress = { address: string; adapter: string; virtualAdapter: boolean; preferred: boolean };
 
 export function CallsPairingPanel() {
   const [address, setAddress] = useState(() => localStorage.getItem('parley.calls.lanAddress') ?? '');
-  const [addresses, setAddresses] = useState<string[]>([]);
+  const [addresses, setAddresses] = useState<LanAddress[]>([]);
   const [relayUrl, setRelayUrl] = useState(() => localStorage.getItem('parley.calls.relayUrl') ?? '');
   const [invite, setInvite] = useState<Invitation | null>(null);
   const activeId = useRef<string | null>(null);
@@ -41,10 +42,13 @@ export function CallsPairingPanel() {
   }, []);
   useEffect(() => {
     let alive = true;
-    invoke<string[]>('calls_detect_lan_addresses').then(found => {
+    invoke<LanAddress[]>('calls_detect_lan_addresses').then(found => {
       if (!alive) return;
       setAddresses(found);
-      setAddress(current => current || (found.length === 1 ? found[0] : ''));
+      const best = found.find(item => item.preferred && !item.virtualAdapter)
+        ?? found.find(item => !item.virtualAdapter)
+        ?? found[0];
+      setAddress(current => current || best?.address || '');
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -99,7 +103,19 @@ export function CallsPairingPanel() {
       <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Experimental pairing with ParleyCalls. Start here, scan the QR in the phone app, tap Pair, then compare and approve the confirmation string on both devices. Keep the invitation private. Reconnect requires starting the listener again after restarting Parley.</p>
       <p className="text-sm" style={{ color: 'var(--fg-2)' }}>Connect both devices to the same Wi-Fi. Select the computer’s Wi-Fi IPv4 below (not a VPN or virtual adapter). Allow Parley on a private network in Windows Firewall if prompted; port TCP 47822 must be reachable. Guest networks may isolate devices.</p>
       <label className="block text-sm" htmlFor="calls-address">This computer’s private IPv4 address</label>
-      {addresses.length > 0 && <label className="block text-xs" style={{color:'var(--fg-2)'}}>Detected local addresses <select aria-label="Detected computer addresses" value={addresses.includes(address) ? address : ''} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} disabled={!!invite || busy} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}><option value="" disabled>Select the address for your Wi-Fi</option>{addresses.map(ip => <option value={ip} key={ip}>{ip}</option>)}</select></label>}
+      {addresses.length > 0 && <label className="block text-xs" style={{color:'var(--fg-2)'}}>Detected local addresses
+        <select aria-label="Detected computer addresses" value={addresses.some(item => item.address === address) ? address : ''} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} disabled={!!invite || busy} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
+          <option value="" disabled>Select the address for your Wi-Fi</option>
+          {addresses.map(item => <option value={item.address} key={item.address}>{item.address} · {item.adapter}{item.preferred ? ' · recommended' : ''}{item.virtualAdapter ? ' · virtual adapter, phone cannot reach' : ''}</option>)}
+        </select>
+      </label>}
+      {(() => {
+        const chosen = addresses.find(item => item.address === address);
+        if (!chosen) return null;
+        return chosen.virtualAdapter
+          ? <p role="alert" className="rounded-lg border p-2 text-sm" style={{ borderColor: 'var(--bad)', color: 'var(--fg)' }}>{chosen.address} belongs to {chosen.adapter}, which is a virtual/VPN adapter. A phone on Wi-Fi cannot reach it. Choose the Wi-Fi address instead (usually 192.168.0.x or 192.168.1.x).</p>
+          : chosen.preferred ? <p className="text-xs" style={{ color: 'var(--ok)' }}>This is the address Windows uses for internet traffic. It is normally the right choice.</p> : null;
+      })()}
       <input id="calls-address" value={address} onChange={event => { setAddress(event.target.value); localStorage.setItem('parley.calls.lanAddress', event.target.value); }} placeholder="192.168.1.10" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
       <label className="block text-sm" htmlFor="calls-relay">Relay URL (optional)</label>
       <input id="calls-relay" value={relayUrl} onChange={event => { setRelayUrl(event.target.value); localStorage.setItem('parley.calls.relayUrl', event.target.value); }} placeholder="https://your-relay.example" disabled={!!invite || busy} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />

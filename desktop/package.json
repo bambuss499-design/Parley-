@@ -9,7 +9,7 @@
     "tauri": "tauri",
     "check:extension": "node scripts/check-extension.mjs",
     "check:brand": "node scripts/check-brand-resources.mjs",
-    "test:behavior": "node --test test/behavior.test.mjs test/autopilot.test.mjs test/streamLifecycle.test.mjs test/awayInvitation.test.mjs test/chatDefaultsTeam.test.mjs test/modelAndClose.test.mjs test/windowGeometry.test.mjs test/providers.test.mjs"
+    "test:behavior": "node --test test/behavior.test.mjs test/autopilot.test.mjs test/streamLifecycle.test.mjs test/awayInvitation.test.mjs test/chatDefaultsTeam.test.mjs test/modelAndClose.test.mjs test/windowGeometry.test.mjs test/providers.test.mjs test/chatDisplay.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",

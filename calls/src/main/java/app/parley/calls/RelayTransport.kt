@@ -26,12 +26,14 @@ class RelayTransport(private val events: Events) {
     private var generation = 0L
     private var socket: WebSocket? = null
     private var open = false
+    private var directHost: String? = null
 
     @Synchronized fun connect(directBase: String?, relayBase: String?, room: String, deviceId: String) {
         require(validDeviceId(deviceId)) { "Invalid device ID" }
         val direct = directBase?.takeIf { it.isNotBlank() }?.let { requireNotNull(directSocketUrl(it, room)) { "Enter a private LAN WebSocket address." } }
         val relay = relayBase?.takeIf { it.isNotBlank() }?.let { requireNotNull(relaySocketUrl(it, room)) { "Enter a valid HTTPS relay URL." } }
         require(direct != null || relay != null) { "Add a LAN address or relay URL." }
+        directHost = direct?.substringAfter("://")?.substringBefore(':')?.substringBefore('/')
         generation++
         val token = generation
         socket?.cancel(); socket = null; open = false
@@ -72,7 +74,7 @@ class RelayTransport(private val events: Events) {
             override fun onMessage(webSocket: WebSocket, text: String) { webSocket.close(1003, "Binary frames only") }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, "Closed") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket, "The computer closed the connection. Generate a new invitation and retry.") }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket, connectionFailureHint(t, response?.code)) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { lost(webSocket, connectionFailureHint(t, response?.code, directHost)) }
             private fun lost(webSocket: WebSocket, hint: String) {
                 val retry: Boolean
                 synchronized(this@RelayTransport) {
@@ -95,9 +97,10 @@ class RelayTransport(private val events: Events) {
 }
 
 /** Explain common failures without exposing addresses, tokens, or server bodies. */
-internal fun connectionFailureHint(error: Throwable, httpStatus: Int?): String = when {
+internal fun connectionFailureHint(error: Throwable, httpStatus: Int?, lanHost: String? = null): String = when {
     httpStatus == 403 || httpStatus == 404 -> "The computer rejected the invitation. Generate a fresh QR code and scan it again."
     httpStatus != null -> "The connection was rejected. Check the invitation or relay and try again."
+    lanHost != null && lanHost.startsWith("192.168.56.") -> "That address is a VirtualBox host-only adapter, which your phone cannot reach. On Windows, choose the Wi-Fi address (usually 192.168.1.x or 192.168.0.x) and generate a new invitation."
     error is java.net.SocketTimeoutException -> "The computer did not respond. Check same Wi-Fi, private network firewall, and TCP port 47822."
     error is java.net.ConnectException || error is java.net.NoRouteToHostException -> "Cannot reach the computer. Check its Wi-Fi IPv4 address, Windows Firewall, and that Parley is listening."
     error is java.net.UnknownHostException -> "The relay address could not be resolved. Check the configured relay URL."

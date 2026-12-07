@@ -52,6 +52,8 @@ fun SettingsSheet(
     systemInfo: String,
     onSelectTheme: (ThemeStyle) -> Unit,
     onToggleMechanicalKeys: (Boolean) -> Unit,
+    onToggleSpaceTheme: (Boolean) -> Unit,
+    onToggleParticles: (Boolean) -> Unit,
     onUpdateSettings: (
         contextSize: Int?,
         threadCount: Int?,
@@ -165,6 +167,44 @@ fun SettingsSheet(
                 )
             }
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Theme song", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                    Text(
+                        "Loop an original 32-second NASA-style orbital ambience while Parley is open. Generated on your phone; nothing is downloaded.",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(checked = settings.spaceTheme, onCheckedChange = onToggleSpaceTheme)
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .frutigerGlass(palette, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Background particles", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                    Text(
+                        "Slow drifting stars behind the chat. Off by default and skipped when Android asks for reduced motion.",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(checked = settings.particles, onCheckedChange = onToggleParticles)
+            }
+
             // Galaxy A56 / Device Tuning
             Column(
                 modifier = Modifier
@@ -210,7 +250,7 @@ fun SettingsSheet(
 
                 Text("Max Tokens per Reply", color = palette.textSecondary, fontSize = 12.5.sp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(384, 768, 1280, 2048).forEach { tok ->
+                    listOf(384, 768, 1280, 2048, 4096).forEach { tok ->
                         FilterChip(
                             selected = settings.maxTokens == tok,
                             onClick = { onUpdateSettings(null, null, tok, null, null, null) },

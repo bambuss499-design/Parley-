@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 const MAX_LINE: usize = 16 * 1024;
 const MAX_BODY: usize = 256 * 1024;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Command {
     pub name: String,
     pub args: BTreeMap<String, String>,

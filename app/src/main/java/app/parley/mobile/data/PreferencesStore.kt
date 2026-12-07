@@ -28,7 +28,9 @@ data class UserSettings(
     val enableThinking: Boolean = false,
     val voiceAutoContinue: Boolean = true,
     val voiceAutoSpeak: Boolean = true,
-    val mechanicalKeys: Boolean = false
+    val mechanicalKeys: Boolean = false,
+    val spaceTheme: Boolean = false,
+    val particles: Boolean = false
 )
 
 class PreferencesStore(context: Context) {
@@ -47,7 +49,9 @@ class PreferencesStore(context: Context) {
             enableThinking = prefs[KEY_ENABLE_THINKING] ?: false,
             voiceAutoContinue = prefs[KEY_VOICE_AUTO_CONTINUE] ?: true,
             voiceAutoSpeak = prefs[KEY_VOICE_AUTO_SPEAK] ?: true,
-            mechanicalKeys = prefs[KEY_MECHANICAL_KEYS] ?: false
+            mechanicalKeys = prefs[KEY_MECHANICAL_KEYS] ?: false,
+            spaceTheme = prefs[KEY_SPACE_THEME] ?: false,
+            particles = prefs[KEY_PARTICLES] ?: false
         )
     }
 
@@ -76,7 +80,7 @@ class PreferencesStore(context: Context) {
     }
 
     suspend fun setMaxTokens(maxTokens: Int) {
-        dataStore.edit { it[KEY_MAX_TOKENS] = maxTokens.coerceIn(128, 2048) }
+        dataStore.edit { it[KEY_MAX_TOKENS] = maxTokens.coerceIn(128, 4096) }
     }
 
     suspend fun setEnableThinking(enabled: Boolean) {
@@ -95,6 +99,14 @@ class PreferencesStore(context: Context) {
         dataStore.edit { it[KEY_MECHANICAL_KEYS] = enabled }
     }
 
+    suspend fun setSpaceTheme(enabled: Boolean) {
+        dataStore.edit { it[KEY_SPACE_THEME] = enabled }
+    }
+
+    suspend fun setParticles(enabled: Boolean) {
+        dataStore.edit { it[KEY_PARTICLES] = enabled }
+    }
+
     companion object {
         private val KEY_THEME = stringPreferencesKey("theme_id")
         private val KEY_ACTIVE_MODEL_ID = stringPreferencesKey("active_model_id")
@@ -107,5 +119,7 @@ class PreferencesStore(context: Context) {
         private val KEY_VOICE_AUTO_CONTINUE = booleanPreferencesKey("voice_auto_continue")
         private val KEY_VOICE_AUTO_SPEAK = booleanPreferencesKey("voice_auto_speak")
         private val KEY_MECHANICAL_KEYS = booleanPreferencesKey("mechanical_keys")
+        private val KEY_SPACE_THEME = booleanPreferencesKey("space_theme")
+        private val KEY_PARTICLES = booleanPreferencesKey("particles")
     }
 }

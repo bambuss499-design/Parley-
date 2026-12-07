@@ -162,37 +162,109 @@ async fn next_peer(listener: &TcpListener, path: &str, relay: Option<&str>, desk
     }
 }
 
-/// List only local, bindable private IPv4 addresses. No packets are sent.
-#[tauri::command]
-pub async fn calls_detect_lan_addresses() -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let mut addresses = Vec::<Ipv4Addr>::new();
-        let mut add = |candidate: Ipv4Addr| {
-            if (candidate.is_private() || candidate.is_link_local()) && !addresses.contains(&candidate)
-                && std::net::UdpSocket::bind(SocketAddrV4::new(candidate, 0)).is_ok() { addresses.push(candidate); }
-        };
-        // UDP connect only asks the OS to select a route; it sends no packets.
-        for target in ["192.168.1.1:9", "10.0.0.1:9", "172.16.0.1:9", "1.1.1.1:9"] {
-            if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
-                if socket.connect(target).is_ok() {
-                    if let Ok(std::net::SocketAddr::V4(addr)) = socket.local_addr() { add(*addr.ip()); }
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanAddress {
+    pub address: String,
+    pub adapter: String,
+    pub virtual_adapter: bool,
+    pub preferred: bool,
+}
+
+/// Virtual-machine, container and VPN adapters usually cannot be reached by a
+/// phone. Recognising them prevents inviting a phone to 192.168.56.1 (VirtualBox)
+/// or a VPN address and then failing with "cannot reach the computer".
+fn looks_virtual(adapter: &str, ip: Ipv4Addr) -> bool {
+    let name = adapter.to_ascii_lowercase();
+    if ["virtual", "vbox", "vmware", "hyper-v", "hyperv", "vethernet", "docker", "wsl", "tailscale", "zerotier", "vpn", "wireguard", "loopback", "bluetooth", "teredo", "isatap", "npcap"]
+        .iter().any(|keyword| name.contains(keyword)) { return true; }
+    let octets = ip.octets();
+    (octets[0] == 192 && octets[1] == 168 && octets[2] == 56)
+        || (octets[0] == 172 && (17..=31).contains(&octets[1]))
+        || (octets[0] == 10 && octets[1] == 0 && octets[2] == 2)
+        || ip.is_link_local()
+}
+
+/// Ask the OS which local address it would use for outbound traffic. A UDP
+/// connect sends no packets; it only selects a route.
+fn route_addresses() -> Vec<Ipv4Addr> {
+    let mut found = Vec::new();
+    for target in ["1.1.1.1:9", "192.168.1.1:9", "10.0.0.1:9", "172.16.0.1:9"] {
+        if let Ok(socket) = std::net::UdpSocket::bind("0.0.0.0:0") {
+            if socket.connect(target).is_ok() {
+                if let Ok(std::net::SocketAddr::V4(address)) = socket.local_addr() {
+                    let ip = *address.ip();
+                    if !found.contains(&ip) { found.push(ip); }
                 }
             }
         }
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            let executable = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).map(|path| path.join("System32").join("ipconfig.exe"));
-            if let Some(executable) = executable {
-                if let Ok(output) = std::process::Command::new(executable).creation_flags(0x08000000).output() {
-                    for token in String::from_utf8_lossy(&output.stdout).split(|ch: char| !(ch.is_ascii_digit() || ch == '.')) {
-                        if let Ok(ip) = token.parse::<Ipv4Addr>() { add(ip); }
+    }
+    found
+}
+
+#[cfg(target_os = "windows")]
+fn adapter_addresses() -> Vec<(String, Ipv4Addr)> {
+    use std::os::windows::process::CommandExt;
+    let mut found = Vec::new();
+    let Some(executable) = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).map(|path| path.join("System32").join("ipconfig.exe")) else { return found };
+    let Ok(output) = std::process::Command::new(executable).creation_flags(0x08000000).output() else { return found };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut adapter = String::from("Network adapter");
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() { continue; }
+        // Interface headers end with ':' and are not the IPv4 value line.
+        if line.ends_with(':') && !line.to_ascii_lowercase().contains("ipv4") {
+            adapter = line.trim_end_matches(':').to_string();
+            continue;
+        }
+        // "IPv4" is printed in Latin letters even in localised Windows builds.
+        if line.to_ascii_lowercase().contains("ipv4") {
+            for token in line.split_whitespace() {
+                let token = token.trim_end_matches(|ch: char| !ch.is_ascii_digit() && ch != '.');
+                if let Ok(ip) = token.parse::<Ipv4Addr>() {
+                    if ip.is_private() || ip.is_link_local() {
+                        found.push((adapter.clone(), ip));
+                        break;
                     }
                 }
             }
         }
-        Ok(addresses.into_iter().map(|ip| ip.to_string()).collect())
-    }).await.map_err(|_| "Could not detect local addresses. Enter the computer's IPv4 address manually.".to_string())?
+    }
+    found
+}
+
+/// List only local, bindable private IPv4 addresses. No packets are sent.
+#[tauri::command]
+pub async fn calls_detect_lan_addresses() -> Result<Vec<LanAddress>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let routes = route_addresses();
+        let mut candidates: Vec<(String, Ipv4Addr)> = Vec::new();
+        #[cfg(target_os = "windows")]
+        { candidates.extend(adapter_addresses()); }
+        for ip in &routes {
+            if !candidates.iter().any(|(_, existing)| existing == ip) {
+                candidates.push(("Default route".to_string(), *ip));
+            }
+        }
+        if candidates.is_empty() {
+            for ip in ["192.168.1.2", "192.168.0.2", "10.0.0.2"] {
+                if let Ok(ip) = ip.parse::<Ipv4Addr>() {
+                    if std::net::UdpSocket::bind(SocketAddrV4::new(ip, 0)).is_ok() { candidates.push(("Local network".into(), ip)); }
+                }
+            }
+        }
+        let mut list: Vec<LanAddress> = candidates.into_iter()
+            .filter(|(_, ip)| (ip.is_private() || ip.is_link_local()) && std::net::UdpSocket::bind(SocketAddrV4::new(*ip, 0)).is_ok())
+            .map(|(adapter, ip)| {
+                let virtual_adapter = looks_virtual(&adapter, ip);
+                let preferred = !virtual_adapter && routes.contains(&ip);
+                LanAddress { address: ip.to_string(), adapter, virtual_adapter, preferred }
+            })
+            .collect();
+        list.sort_by_key(|item| (!item.preferred, item.virtual_adapter, item.address.clone()));
+        Ok::<Vec<LanAddress>, String>(list)
+    }).await.map_err(|_| "Could not detect local addresses. Enter the computer's Wi-Fi IPv4 address manually.".to_string())?
 }
 
 #[tauri::command]
