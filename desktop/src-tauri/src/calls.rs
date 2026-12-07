@@ -95,6 +95,9 @@ impl CallsManager {
 
 type BoxedSocket = Box<dyn parley_calls_transport::Socket>;
 struct Peer { socket: BoxedSocket, initial: Option<Vec<u8>>, direct_device: Option<String> }
+fn valid_autopilot_request(action: &str, prompt: &str, turns: u64, minutes: u64, errors: u64) -> bool {
+    action == "stop" || (action == "start" && !prompt.trim().is_empty() && prompt.len() <= 4000 && (1..=40).contains(&turns) && (1..=120).contains(&minutes) && (1..=3).contains(&errors))
+}
 fn valid_device(value: &str) -> bool { value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
 fn relay_endpoint(base: Option<String>, room: &str) -> Result<Option<String>, String> {
     let Some(base) = base.filter(|v| !v.trim().is_empty()) else { return Ok(None) };
@@ -338,7 +341,7 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
                 let minutes = value.as_ref().and_then(|v| v.get("minutes")).and_then(|v| v.as_u64()).unwrap_or(0);
                 let errors = value.as_ref().and_then(|v| v.get("errors")).and_then(|v| v.as_u64()).unwrap_or(0);
                 match (id, action) {
-                    (Some(id), Some(action)) if action == "stop" || (!prompt.trim().is_empty() && prompt.len() <= 4000 && (1..=40).contains(&turns) && (1..=120).contains(&minutes) && (1..=3).contains(&errors)) => {
+                    (Some(id), Some(action)) if valid_autopilot_request(action, prompt, turns, minutes, errors) => {
                         let request_id = uuid::Uuid::new_v4().to_string();
                         let (sender, receiver) = oneshot::channel();
                         let inserted = manager.submissions.lock().map(|mut pending| { pending.insert(request_id.clone(), sender); }).is_ok();
@@ -437,6 +440,17 @@ mod companion_validation_tests {
             assert!(relay_endpoint(Some(value.into()), &room).is_err());
         }
         assert_eq!(relay_endpoint(Some("  ".into()), &room).unwrap(), None);
+    }
+    #[test]
+    fn remote_autopilot_requests_are_bounded() {
+        assert!(valid_autopilot_request("start", "continue", 40, 120, 3));
+        assert!(valid_autopilot_request("stop", "", 0, 0, 0));
+        assert!(!valid_autopilot_request("start", " ", 40, 120, 3));
+        assert!(!valid_autopilot_request("start", "continue", 41, 120, 3));
+        assert!(!valid_autopilot_request("start", "continue", 40, 121, 3));
+        assert!(!valid_autopilot_request("start", "continue", 40, 120, 4));
+        assert!(!valid_autopilot_request("start", &"😀".repeat(1001), 1, 1, 1));
+        assert!(!valid_autopilot_request("other", "continue", 1, 1, 1));
     }
     #[test]
     fn device_ids_are_strict_lowercase_random_id_shapes() {
