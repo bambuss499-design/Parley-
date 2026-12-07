@@ -14,6 +14,8 @@ internal object ConnectionHub : PairClient.Events {
     var activityVisible: Boolean = false
     var pendingInvitation: String? = null
         private set
+    var acceptedInvitation = false
+        private set
     var invitationAt: Long = 0
         private set
     var lastStatus: String = "Disconnected"
@@ -26,7 +28,9 @@ internal object ConnectionHub : PairClient.Events {
         if (android.os.SystemClock.elapsedRealtime() - invitationAt >= 60_000) pendingInvitation = null
         return pendingInvitation
     }
-    fun clearInvitation() { pendingInvitation = null; invitationAt = 0; CallListenerService.dismissInvitation() }
+    fun clearInvitation() { pendingInvitation = null; invitationAt = 0; acceptedInvitation = false; CallListenerService.dismissInvitation() }
+    fun acceptInvitation() { if (pending() != null) acceptedInvitation = true }
+    fun redeliverPending() { pending()?.let { observer?.received(JSONObject().put("type", "voice_invitation").put("conversationId", it).toString()) } }
     override fun status(message: String) {
         lastStatus = message
         if (message.contains("ended", true)) {
@@ -43,7 +47,7 @@ internal object ConnectionHub : PairClient.Events {
         if (data?.optString("type") == "voice_invitation") {
             val id = data.optString("conversationId")
             if (id.isEmpty() || id.length > 128 || !connected) return
-            pendingInvitation = id; invitationAt = android.os.SystemClock.elapsedRealtime()
+            pendingInvitation = id; acceptedInvitation = false; invitationAt = android.os.SystemClock.elapsedRealtime()
             if (!activityVisible && serviceActive) CallListenerService.notifyInvitation()
         }
         observer?.received(json)

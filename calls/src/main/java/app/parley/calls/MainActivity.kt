@@ -43,18 +43,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { CallsTheme { CallsApp() } }
     }
-    override fun onStart() {
-        super.onStart(); ConnectionHub.activityVisible = true
-        val incoming = ConnectionHub.pending() != null
-        setShowWhenLocked(incoming); setTurnScreenOn(incoming)
-        if (incoming) CallListenerService.dismissInvitation()
-    }
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent); setIntent(intent)
-        val incoming = ConnectionHub.pending() != null
-        setShowWhenLocked(incoming); setTurnScreenOn(incoming)
-        if (incoming) CallListenerService.dismissInvitation()
-    }
+    override fun onStart() { super.onStart(); ConnectionHub.activityVisible = true; ConnectionHub.redeliverPending() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); ConnectionHub.redeliverPending() }
     override fun onStop() { ConnectionHub.activityVisible = false; super.onStop() }
 }
 
@@ -126,6 +116,7 @@ private fun CallsApp() {
     var unpairDialog by remember { mutableStateOf(false) }
     var keepListening by remember { mutableStateOf(ConnectionHub.serviceActive) }
     var incomingVoiceChat by remember { mutableStateOf<String?>(null) }
+    var incomingAccepted by remember { mutableStateOf(false) }
     val secureStore = remember { SecureStore(context) }
     val deviceId = remember {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
@@ -159,7 +150,7 @@ private fun CallsApp() {
                     }
                     "voice_invitation" -> {
                         val id = data.optString("conversationId")
-                        if (id.isNotEmpty() && id.length <= 128) incomingVoiceChat = id
+                        if (id.isNotEmpty() && id.length <= 128) { incomingAccepted = ConnectionHub.acceptedInvitation; incomingVoiceChat = id }
                     }
                     "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
@@ -197,6 +188,15 @@ private fun CallsApp() {
     }
     LaunchedEffect(incomingVoiceChat) {
         if (incomingVoiceChat != null) { kotlinx.coroutines.delay(60_000); incomingVoiceChat = null }
+    }
+    LaunchedEffect(incomingVoiceChat, incomingAccepted) {
+        val id = incomingVoiceChat
+        if (id != null && incomingAccepted && ConnectionHub.acceptedInvitation && ConnectionHub.activityVisible && connected && !sending) {
+            incomingVoiceChat = null; ConnectionHub.clearInvitation()
+            selectedChat = chats.firstOrNull { it.id == id } ?: ChatSummary(id, "Computer chat")
+            chatLines = emptyList(); voiceWaiting = false; autoVoice = true; page = Page.VoiceChat
+            if (!client.requestChat(id)) pairNotice = "The connection ended. Reconnect to continue."
+        }
     }
     incomingVoiceChat?.let { id ->
         AlertDialog(onDismissRequest = { incomingVoiceChat = null; ConnectionHub.clearInvitation() },
