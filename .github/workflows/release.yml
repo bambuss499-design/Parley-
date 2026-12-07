@@ -88,7 +88,7 @@ jobs:
           for f in release/assets/*; do [ -s "$f" ] || { echo "Empty asset: $f"; exit 1; }; done
           printf 'Build from commit %s.\n\n' "$GITHUB_SHA" > release/notes.txt
           if [ -n "$missing" ]; then printf 'Missing build groups:%s.\n\n' "$missing" >> release/notes.txt; fi
-          printf '%s\n' 'Android upgrades require the same application ID and signing certificate as the installed app. Review project documentation and test on your devices before relying on migration or companion features.' >> release/notes.txt
+          printf '%s\n' 'Android upgrades require the same application ID and signing certificate as the installed app. Test migration with backups first.' '' 'Companion pairing, encrypted chat, relay and foreground push-to-talk are experimental and unaudited. Background/full-screen calls, away mode and automatic undo are not implemented. No physical Android device, Galaxy A56, deployed relay, live voice session or Arena browser tab has been verified.' '' 'See docs/companion.md and docs/android-signing.md in the source for setup and limitations.' >> release/notes.txt
       - name: Create a single prerelease
         env:
           GH_TOKEN: ${{ github.token }}
