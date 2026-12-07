@@ -1,3 +1,4 @@
+import { awayInvitationDue } from './awayInvitation';
 import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -106,6 +107,9 @@ export function App() {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const [awayInviteStatus, setAwayInviteStatus] = useState('Off');
+  const awayInvite = useRef<{ id: string; conversationId: string; startedAt: number; checking: boolean } | null>(null);
+  const currentConversationForInvite = useRef<string | null>(null);
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoStatus, setAutoStatus] = useState('Not running');
   const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number; away: boolean; awayStarted: boolean; idleAllowed: boolean; idleCheckedAt: number; idleCheckPending: boolean }) | null>(null);
@@ -796,6 +800,34 @@ export function App() {
     return () => { disposed = true; unlisten?.(); };
   }, [pushToast]);
 
+  currentConversationForInvite.current = activeConversation?.id ?? null;
+  const startAwayInvitation = () => {
+    if (!activeConversation) { setAwayInviteStatus('Open a chat first.'); return; }
+    awayInvite.current = { id: uid('invite'), conversationId: activeConversation.id, startedAt: Date.now(), checking: false };
+    setAwayInviteStatus('Armed for this chat; waiting for ten minutes of inactivity.');
+  };
+  const stopAwayInvitation = () => { awayInvite.current = null; setAwayInviteStatus('Off'); };
+  const inviteTick = useRef<() => void>(() => {});
+  inviteTick.current = () => {
+    const run = awayInvite.current;
+    if (!run || run.checking) return;
+    const now = Date.now();
+    if (now < run.startedAt || !activeConversation || activeConversation.id !== run.conversationId) { awayInvite.current = null; setAwayInviteStatus('Disarmed because the clock or active chat changed.'); return; }
+    run.checking = true;
+    void api.getUserIdleSeconds().then(async seconds => {
+      if (awayInvite.current?.id !== run.id) return;
+      if (currentConversationForInvite.current !== run.conversationId || Date.now() < run.startedAt) { awayInvite.current = null; setAwayInviteStatus('Disarmed because the clock or active chat changed.'); return; }
+      if (!awayInvitationDue(run.startedAt, Date.now(), seconds)) { run.checking = false; return; }
+      // One shot: never retry automatically, including after an uncertain send.
+      awayInvite.current = null;
+      try {
+        await invoke('calls_invite_voice_chat', { conversationId: run.conversationId });
+        setAwayInviteStatus('Invitation queued for the connected phone; delivery is not guaranteed.');
+      } catch (error) { setAwayInviteStatus(`Invitation not sent: ${String(error)}`); }
+    }).catch(() => { if (awayInvite.current?.id === run.id) { awayInvite.current = null; setAwayInviteStatus('Disarmed: Windows idle detection failed.'); } });
+  };
+  useEffect(() => { const timer = window.setInterval(() => inviteTick.current(), 10_000); return () => window.clearInterval(timer); }, []);
+
   const startAutopilot = (prompt: string, limits: AutopilotLimits, away: boolean) => {
     const reject = (message: string) => { setAutoStatus(message); return message; };
     if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response to be saved first.');
@@ -1282,6 +1314,9 @@ export function App() {
 
           {activeTab === 'settings' && settings && (
             <SettingsView
+              awayInviteStatus={awayInviteStatus}
+              onArmAwayInvitation={startAwayInvitation}
+              onDisarmAwayInvitation={stopAwayInvitation}
               autoRunning={autoRunning}
               autoStatus={autoStatus}
               onStartAutopilot={startAutopilot}

@@ -5,12 +5,12 @@ use futures_util::StreamExt;
 use parley_calls_crypto::{Invitation, PairedKey, Role};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
-use tokio::{net::TcpListener, sync::{oneshot, watch}, time::timeout};
+use tokio::{net::TcpListener, sync::{mpsc, oneshot, watch}, time::timeout};
 use tokio_tungstenite::{accept_hdr_async_with_config, connect_async_with_config, tungstenite::{client::IntoClientRequest, handshake::server::{ErrorResponse, Request, Response}, http::StatusCode, protocol::{Message, WebSocketConfig}}};
 use zeroize::Zeroizing;
 
 #[derive(Default)]
-pub struct CallsManager { inner: Mutex<Inner>, submissions: Mutex<HashMap<String, oneshot::Sender<String>>> }
+pub struct CallsManager { inner: Mutex<Inner>, submissions: Mutex<HashMap<String, oneshot::Sender<String>>>, outgoing: Mutex<Option<(String, mpsc::Sender<String>)>> }
 #[derive(Default)]
 struct Inner { active_id: Option<String>, cancel: Option<watch::Sender<bool>>, approval: Option<oneshot::Sender<bool>> }
 
@@ -83,6 +83,7 @@ impl CallsManager {
             inner.approval = None;
             inner.active_id = None;
         }
+        if let Ok(mut outgoing) = self.outgoing.lock() { *outgoing = None; }
         // Fail outstanding submissions if the listener is stopped or unpaired.
         if let Ok(mut pending) = self.submissions.lock() { pending.clear(); }
     }
@@ -302,8 +303,19 @@ pub async fn calls_resume_connection(app: AppHandle, state: State<'_, crate::App
 async fn serve_companion<S: parley_calls_transport::Socket>(
     mut connection: parley_calls_transport::SecureConnection<S>, db: Arc<crate::db::Database>, app: AppHandle, manager: Arc<CallsManager>, cancelled: &mut watch::Receiver<bool>,
 ) {
+    let (outgoing, mut queued) = mpsc::channel::<String>(1);
+    let session_id = uuid::Uuid::new_v4().to_string();
+    if let Ok(mut slot) = manager.outgoing.lock() { *slot = Some((session_id.clone(), outgoing)); }
     loop {
-        let request = tokio::select! { _ = cancelled.changed() => break, result = connection.receive() => result };
+        let request = tokio::select! {
+            _ = cancelled.changed() => break,
+            message = queued.recv() => {
+                let Some(message) = message else { break };
+                if connection.send(message.as_bytes()).await.is_err() { break; }
+                continue;
+            },
+            result = connection.receive() => result,
+        };
         let Ok(mut bytes) = request else { break };
         let value: Option<serde_json::Value> = serde_json::from_slice(&bytes).ok();
         zeroize::Zeroize::zeroize(&mut bytes);
@@ -396,7 +408,20 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
         zeroize::Zeroize::zeroize(&mut encoded);
         if sent.is_err() { break; }
     }
+    if let Ok(mut slot) = manager.outgoing.lock() {
+        if slot.as_ref().map(|(id, _)| id.as_str()) == Some(session_id.as_str()) { *slot = None; }
+    }
     connection.close().await;
+}
+
+/// Send only over an already authenticated live session; there is no offline queue.
+#[tauri::command]
+pub fn calls_invite_voice_chat(state: State<'_, crate::AppState>, conversation_id: String) -> Result<(), String> {
+    if conversation_id.is_empty() || conversation_id.len() > 128 { return Err("Invalid chat.".into()); }
+    if !state.db.list_conversations().map_err(|_| "Could not check chat.")?.iter().any(|chat| chat.id == conversation_id) { return Err("Chat not found.".into()); }
+    let message = serde_json::json!({"type":"voice_invitation", "conversationId":conversation_id}).to_string();
+    let outgoing = state.calls.outgoing.lock().map_err(|_| "Companion connection unavailable.")?;
+    outgoing.as_ref().ok_or("The paired phone is not connected.")?.1.try_send(message).map_err(|_| "The phone is busy or disconnected.")
 }
 
 #[tauri::command]

@@ -25,6 +25,9 @@ import {
 } from '../types';
 
 interface SettingsViewProps {
+  awayInviteStatus: string;
+  onArmAwayInvitation: () => void;
+  onDisarmAwayInvitation: () => void;
   autoRunning: boolean;
   autoStatus: string;
   onStartAutopilot: (prompt: string, limits: AutopilotLimits, away: boolean) => void;
@@ -69,6 +72,9 @@ const PROFILES: {
 ];
 
 export function SettingsView({
+  awayInviteStatus,
+  onArmAwayInvitation,
+  onDisarmAwayInvitation,
   autoRunning,
   autoStatus,
   onStartAutopilot,
@@ -129,6 +135,12 @@ export function SettingsView({
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
       <CallsPairingPanel />
+      <div className="space-y-2 rounded-xl border p-4" style={{borderColor:'var(--glass-border)'}}>
+        <h3 className="font-semibold">Ten-minute away invitation (experimental)</h3>
+        <p className="text-xs">Arm for the current chat. After ten minutes of Windows inactivity, send one invitation to the connected phone. The phone must remain open; this is a push-to-talk invitation, not a background call. Idle detection is approximate and delivery is not guaranteed.</p>
+        <p className="text-xs" role="status">{awayInviteStatus}</p>
+        <div className="flex gap-2"><button className="rounded-lg border px-3 py-2" onClick={onArmAwayInvitation}>Arm for this chat</button><button className="rounded-lg border px-3 py-2" onClick={onDisarmAwayInvitation}>Disarm</button></div>
+      </div>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Read-only autopilot</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>Explicitly start repeated prompts in the current local or Arena API chat, at most once a minute. Folder tools are forced read-only for these turns. The app must remain open; API usage may incur charges. This does not provide background calls or undo.</p>

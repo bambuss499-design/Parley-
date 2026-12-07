@@ -108,6 +108,7 @@ private fun CallsApp() {
     var partialChats by remember { mutableStateOf(false) }
     var partialMessages by remember { mutableStateOf(false) }
     var unpairDialog by remember { mutableStateOf(false) }
+    var incomingVoiceChat by remember { mutableStateOf<String?>(null) }
     val secureStore = remember { SecureStore(context) }
     val deviceId = remember {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
@@ -117,11 +118,11 @@ private fun CallsApp() {
             pairNotice = if (sending && message.contains("ended", true)) "$message The last request may have been accepted. Check the computer and refresh before retrying." else message
             if (message.contains("ended", true)) {
                 pairing = message.contains("Trying the relay", true)
-                connected = false; sending = false; voicePending = false; voiceWaiting = false
+                connected = false; sending = false; voicePending = false; voiceWaiting = false; incomingVoiceChat = null
             }
         }
         override fun compareFingerprint(value: String) { fingerprint = value }
-        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = "" }
+        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = ""; incomingVoiceChat = null }
         override fun received(json: String) {
             runCatching {
                 val data = org.json.JSONObject(json)
@@ -137,6 +138,10 @@ private fun CallsApp() {
                             chatLines = (0 until minOf(items.length(), 40)).map { index -> items.getJSONObject(index).let { ChatLine(it.optString("id"), it.optString("role"), it.optString("content"), it.optBoolean("partial"), it.optBoolean("hasAttachments")) } }
                             partialMessages = data.optBoolean("partial")
                         }
+                    }
+                    "voice_invitation" -> {
+                        val id = data.optString("conversationId")
+                        if (id.isNotEmpty() && id.length <= 128) incomingVoiceChat = id
                     }
                     "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
@@ -157,6 +162,23 @@ private fun CallsApp() {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
     }
     DisposableEffect(client) { onDispose { client.cancel() } }
+    LaunchedEffect(incomingVoiceChat) {
+        if (incomingVoiceChat != null) { kotlinx.coroutines.delay(60_000); incomingVoiceChat = null }
+    }
+    incomingVoiceChat?.let { id ->
+        AlertDialog(onDismissRequest = { incomingVoiceChat = null },
+            title = { Text("Voice conversation invitation") },
+            text = { Text("Your paired computer invited you to a foreground push-to-talk chat. This is not a phone call. Microphone use starts only when you tap Speak.") },
+            confirmButton = { TextButton(onClick = {
+                incomingVoiceChat = null
+                if (connected && !sending) {
+                    selectedChat = chats.firstOrNull { it.id == id } ?: ChatSummary(id, "Computer chat")
+                    chatLines = emptyList(); voiceWaiting = false; page = Page.VoiceChat
+                    if (!client.requestChat(id)) pairNotice = "The connection ended. Reconnect to continue."
+                } else pairNotice = "The phone is busy or disconnected. Reconnect and open the chat manually."
+            }) { Text("Open voice chat") } },
+            dismissButton = { TextButton(onClick = { incomingVoiceChat = null }) { Text("Dismiss") } })
+    }
     LaunchedEffect(connected) { if (connected && !client.requestChats()) pairNotice = "Could not request chats." }
     LaunchedEffect(page, selectedChat?.id, connected, sending) {
         if ((page == Page.Chat || page == Page.VoiceChat) && connected && !sending) {
