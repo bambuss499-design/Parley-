@@ -108,7 +108,7 @@ jobs:
         working-directory: desktop\src-tauri
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo test 2>&1 | Tee-Object -FilePath ..\..\tauri-build.log
+          cargo test --locked 2>&1 | Tee-Object -FilePath ..\..\tauri-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build Tauri Windows Desktop Installer (.exe)

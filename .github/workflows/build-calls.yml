@@ -41,7 +41,7 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android31-clang"
           export CC_aarch64_linux_android="$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
           export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
-          cargo build --release --target aarch64-linux-android --manifest-path calls-crypto/Cargo.toml 2>&1 | tee calls-native.log
+          cargo build --locked --release --target aarch64-linux-android --manifest-path calls-crypto/Cargo.toml 2>&1 | tee calls-native.log
           mkdir -p calls/src/main/jniLibs/arm64-v8a
           cp calls-crypto/target/aarch64-linux-android/release/libparley_calls_crypto.so calls/src/main/jniLibs/arm64-v8a/
       - name: Configure optional persistent release signing
