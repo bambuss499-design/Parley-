@@ -16,20 +16,32 @@ pub struct Database {
 /// local models. The Statistics screen groups spend by provider, so resolve it
 /// here once rather than guessing in three places on the front end.
 fn provider_of(model: &str) -> String {
-    let id = model.to_ascii_lowercase();
-    let prefixes: [(&str, &str); 12] = [
+    let id = model.trim().to_ascii_lowercase();
+    // Local files are checked first and on purpose. A downloaded model is
+    // named after its architecture ("qwen2.5-72b-...gguf", "llama-3.2-3b.gguf"),
+    // so prefix matching below would bill it to Alibaba or Meta even though it
+    // runs on this machine and costs nothing. Must agree with isLocalModel() in
+    // src/modelPricing.ts, which decides the same question for spending.
+    if is_local_model(&id) {
+        return "Local".to_string();
+    }
+    // Provider-prefixed routes ("anthropic/claude-opus-4") arrive as the vendor
+    // name, so match that spelling as well as the bare model prefix.
+    let prefixes: [(&str, &str); 14] = [
         ("claude", "Anthropic"),
+        ("anthropic", "Anthropic"),
         ("gpt", "OpenAI"),
+        ("openai", "OpenAI"),
         ("o1", "OpenAI"),
         ("o3", "OpenAI"),
         ("o4", "OpenAI"),
         ("gemini", "Google"),
+        ("google", "Google"),
         ("grok", "xAI"),
         ("deepseek", "DeepSeek"),
         ("mistral", "Mistral"),
         ("sonar", "Perplexity"),
-        ("llama", "Meta"),
-        ("qwen", "Alibaba"),
+        ("perplexity", "Perplexity"),
     ];
     for (prefix, provider) in prefixes {
         let path_form = format!("/{prefix}");
@@ -37,10 +49,12 @@ fn provider_of(model: &str) -> String {
             return provider.to_string();
         }
     }
-    if id.ends_with(".gguf") || id.starts_with("local") {
-        return "Local".to_string();
-    }
     "Other".to_string()
+}
+
+/// A model that runs on this machine: no provider, no list price.
+fn is_local_model(id: &str) -> bool {
+    id.ends_with(".gguf") || id == "local model" || id.starts_with("local/")
 }
 
 impl Database {
@@ -799,12 +813,36 @@ mod command_settings_tests {
     fn provider_of_covers_cloud_prefixes_and_local_files() {
         use super::provider_of;
         assert_eq!(provider_of("anthropic/claude-opus-4"), "Anthropic");
+        assert_eq!(provider_of("claude-sonnet-4"), "Anthropic");
         assert_eq!(provider_of("gpt-4o-mini"), "OpenAI");
+        assert_eq!(provider_of("openai/o3-mini"), "OpenAI");
         assert_eq!(provider_of("gemini-2.5-pro"), "Google");
         assert_eq!(provider_of("deepseek/deepseek-r1"), "DeepSeek");
-        assert_eq!(provider_of("qwen2.5-72b-instruct-q4_k_m.gguf"), "Alibaba");
+        assert_eq!(provider_of("perplexity/sonar-pro"), "Perplexity");
+        // A local file is billed to nobody, whatever its architecture is called.
+        // This is the regression: prefix matching put these under Alibaba/Meta.
+        assert_eq!(provider_of("qwen2.5-72b-instruct-q4_k_m.gguf"), "Local");
+        assert_eq!(provider_of("llama-3.2-3b-instruct-q4_k_m.gguf"), "Local");
+        assert_eq!(provider_of("mistral-7b-instruct-v0.3.gguf"), "Local");
+        assert_eq!(provider_of("claude-distilled.gguf"), "Local");
         assert_eq!(provider_of("local model"), "Local");
+        assert_eq!(provider_of("local/qwen2.5-7b"), "Local");
         assert_eq!(provider_of("some-gguf-file.gguf"), "Local");
+        assert_eq!(provider_of("mystery-model"), "Other");
+    }
+
+    #[test]
+    fn local_model_rule_matches_the_front_end() {
+        // src/modelPricing.ts decides spend with the same three cases; if these
+        // drift, the Statistics screen and the database disagree about what is
+        // free.
+        use super::is_local_model;
+        assert!(is_local_model("model.gguf"));
+        assert!(is_local_model("local model"));
+        assert!(is_local_model("local/qwen2.5-7b"));
+        assert!(!is_local_model("gpt-4o"));
+        assert!(!is_local_model("anthropic/claude-opus-4"));
+        assert!(!is_local_model(""));
     }
 
     #[test]
