@@ -100,6 +100,11 @@ private fun CallsApp() {
     var voicePending by remember { mutableStateOf(false) }
     var voiceWaiting by remember { mutableStateOf(false) }
     var voiceBaseline by remember { mutableStateOf<String?>(null) }
+    var showAuto by remember { mutableStateOf(false) }
+    var autoPrompt by remember { mutableStateOf("Continue the previous task. If it is complete, say what remains or state that it is complete.") }
+    var autoTurns by remember { mutableStateOf("40") }
+    var autoMinutes by remember { mutableStateOf("120") }
+    var autoErrors by remember { mutableStateOf("3") }
     var partialChats by remember { mutableStateOf(false) }
     var partialMessages by remember { mutableStateOf(false) }
     var unpairDialog by remember { mutableStateOf(false) }
@@ -133,6 +138,7 @@ private fun CallsApp() {
                             partialMessages = data.optBoolean("partial")
                         }
                     }
+                    "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
@@ -233,6 +239,28 @@ private fun CallsApp() {
                         }
                     }
                     OutlinedButton(onClick = { voiceWaiting = false; page = Page.VoiceChat }, enabled = connected && !sending) { Text("Voice conversation") }
+                    OutlinedButton(onClick = { showAuto = !showAuto }, enabled = connected && !sending) { Text(if (showAuto) "Hide autopilot" else "Autopilot controls") }
+                    if (showAuto) {
+                        Text("Read-only, foreground autopilot on the computer. The same chat must be open there. API use may incur charges; no file changes or background calls.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(value = autoPrompt, onValueChange = { autoPrompt = it.take(4000) }, label = { Text("Repeated instruction") }, enabled = !sending, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = autoTurns, onValueChange = { autoTurns = it.filter(Char::isDigit).take(2) }, label = { Text("Turns") }, singleLine = true, enabled = !sending, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = autoMinutes, onValueChange = { autoMinutes = it.filter(Char::isDigit).take(3) }, label = { Text("Minutes") }, singleLine = true, enabled = !sending, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = autoErrors, onValueChange = { autoErrors = it.filter(Char::isDigit).take(1) }, label = { Text("Errors") }, singleLine = true, enabled = !sending, modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = {
+                                val target = selectedChat
+                                if (target != null && client.controlAutopilot(target.id, true, autoPrompt.trim(), autoTurns.toIntOrNull() ?: 0, autoMinutes.toIntOrNull() ?: 0, autoErrors.toIntOrNull() ?: 0)) { sending = true; pairNotice = "Starting read-only autopilot…" }
+                                else pairNotice = "Enter an instruction and limits up to 40 turns, 120 minutes and 3 errors."
+                            }, enabled = connected && !sending) { Text("Start") }
+                            OutlinedButton(onClick = {
+                                val target = selectedChat
+                                if (target != null && client.controlAutopilot(target.id, false, "", 0, 0, 0)) { sending = true; pairNotice = "Stopping autopilot…" }
+                                else pairNotice = "Could not send the stop request. Check the connection."
+                            }, enabled = connected && !sending) { Text("Stop") }
+                        }
+                    }
                     OutlinedTextField(value = chatDraft, onValueChange = { value -> chatDraft = value; selectedChat?.let { drafts[it.id] = value } }, label = { Text("Message") }, enabled = connected && !sending, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {

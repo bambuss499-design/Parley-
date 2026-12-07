@@ -168,6 +168,11 @@ class PairClient(context: Context, private val events: Events) : RelayTransport.
         code = ""; stage = Stage.PAIRED
         main.post { events.paired() }
     }
+    @Synchronized fun controlAutopilot(id: String, start: Boolean, prompt: String, turns: Int, minutes: Int, errors: Int): Boolean {
+        if (id.isEmpty() || id.length > 128) return false
+        if (start && (prompt.isBlank() || prompt.toByteArray(Charsets.UTF_8).size > 4000 || turns !in 1..40 || minutes !in 1..120 || errors !in 1..3)) return false
+        return sendRequest(org.json.JSONObject().put("type", "autopilot_control").put("id", id).put("action", if (start) "start" else "stop").put("prompt", prompt).put("turns", turns).put("minutes", minutes).put("errors", errors))
+    }
     @Synchronized fun sendMessage(id: String, text: String): Boolean {
         if (id.isEmpty() || id.length > 128 || text.isBlank() || text.toByteArray(Charsets.UTF_8).size > 8192) return false
         return sendRequest(org.json.JSONObject().put("type", "send_message").put("id", id).put("text", text))
