@@ -4,7 +4,7 @@
 
 Cloud chats use one provider at a time. Arena remains the default; the model
 picker and **Settings → General → AI providers** also support OpenAI, Anthropic,
-Google Gemini, OpenRouter, Groq, DeepSeek, xAI, Mistral and Together AI.
+Google Gemini, Perplexity, OpenRouter, Groq, DeepSeek, xAI, Mistral and Together AI.
 
 - Every provider has its own API key. Keys are written to Windows Credential
   Manager (`app.parley.desktop.providers`) and are never stored in the SQLite

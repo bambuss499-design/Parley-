@@ -10,6 +10,7 @@ export const CLOUD_PROVIDERS: CloudProvider[] = [
   { id: 'xai', label: 'xAI Grok', hint: 'Grok models from xAI.', keyUrl: 'https://console.x.ai', fallbackModels: ['grok-4', 'grok-3'], keyHint: 'xAI API key' },
   { id: 'mistral', label: 'Mistral', hint: 'Mistral and Codestral hosted models.', keyUrl: 'https://console.mistral.ai/api-keys', fallbackModels: ['mistral-large-latest'], keyHint: 'Mistral API key' },
   { id: 'together', label: 'Together AI', hint: 'Open models hosted by Together AI.', keyUrl: 'https://api.together.ai/settings/api-keys', fallbackModels: ['meta-llama/Llama-3.3-70B-Instruct-Turbo'], keyHint: 'Together API key' },
+  { id: 'perplexity', label: 'Perplexity', hint: 'Search-grounded Sonar models.', keyUrl: 'https://www.perplexity.ai/settings/api', fallbackModels: ['sonar-pro', 'sonar'], keyHint: 'Perplexity API key (pplx-…)' },
 ];
 export function cloudProvider(id: string): CloudProvider {
   return CLOUD_PROVIDERS.find(provider => provider.id === id) ?? CLOUD_PROVIDERS[0];

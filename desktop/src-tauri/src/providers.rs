@@ -47,6 +47,8 @@ pub const PROVIDERS: &[Provider] = &[
         fallback_models: &["mistral-large-latest"], key_url: "https://console.mistral.ai/api-keys" },
     Provider { id: "together", label: "Together AI", base: "https://api.together.xyz/v1", protocol: Protocol::OpenAi,
         fallback_models: &["meta-llama/Llama-3.3-70B-Instruct-Turbo"], key_url: "https://api.together.ai/settings/api-keys" },
+    Provider { id: "perplexity", label: "Perplexity", base: "https://api.perplexity.ai", protocol: Protocol::OpenAi,
+        fallback_models: &["sonar-pro", "sonar"], key_url: "https://www.perplexity.ai/settings/api" },
 ];
 
 pub fn provider(id: &str) -> Result<&'static Provider, String> {
