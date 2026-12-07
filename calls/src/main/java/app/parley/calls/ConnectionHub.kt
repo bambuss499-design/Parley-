@@ -25,7 +25,7 @@ internal object ConnectionHub : PairClient.Events {
     fun attach(events: PairClient.Events) { observer = events; if (connected) events.paired() else events.status(lastStatus); pending()?.let { events.received(JSONObject().put("type", "voice_invitation").put("conversationId", it).toString()) } }
     fun detach(events: PairClient.Events) { if (observer === events) observer = null }
     fun pending(): String? {
-        if (android.os.SystemClock.elapsedRealtime() - invitationAt >= 60_000) pendingInvitation = null
+        if (!invitationIsLive(invitationAt, android.os.SystemClock.elapsedRealtime())) { pendingInvitation = null; acceptedInvitation = false }
         return pendingInvitation
     }
     fun clearInvitation() { pendingInvitation = null; invitationAt = 0; acceptedInvitation = false; CallListenerService.dismissInvitation() }
