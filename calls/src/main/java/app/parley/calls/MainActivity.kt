@@ -135,7 +135,9 @@ private fun CallsApp() {
                     "send_result" -> {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
-                        if (data.optBoolean("ok")) { chatDraft = ""; if (voicePending) voiceWaiting = true }
+                        if (data.optBoolean("ok")) {
+                            if (voicePending) voiceWaiting = true else chatDraft = ""
+                        }
                         voicePending = false
                     }
                     "error" -> pairNotice = data.optString("message", "Could not load chats.")
