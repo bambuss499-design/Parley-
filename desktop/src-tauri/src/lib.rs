@@ -955,7 +955,11 @@ pub fn run() {
         .run(|app_handle, event| {
             if let RunEvent::Exit = event {
                 let state = app_handle.state::<AppState>();
-                tauri::async_runtime::block_on(state.engine.shutdown_blocking());
+                // Never leave a windowless Parley process holding the installed
+                // executable indefinitely if a model process or mutex stalls.
+                tauri::async_runtime::block_on(async {
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), state.engine.shutdown_blocking()).await;
+                });
             }
         });
 }

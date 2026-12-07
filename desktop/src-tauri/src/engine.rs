@@ -508,6 +508,8 @@ impl EngineManager {
         };
 
         let mut cmd = Command::new(&bin);
+        // If Parley exits unexpectedly, do not leave its private engine behind.
+        cmd.kill_on_drop(true);
         cmd.current_dir(engine_dir)
             .arg("--model")
             .arg(model_path)

@@ -103,6 +103,10 @@ jobs:
           }
           Write-Host "Verified extension manifest & icons cleanly."
 
+      - name: Test installer process detection
+        shell: pwsh
+        run: ./scripts/test-windows-installer.ps1
+
       - name: Run Rust unit tests (workspace containment & backend)
         shell: pwsh
         working-directory: desktop\src-tauri
@@ -118,6 +122,13 @@ jobs:
           $ErrorActionPreference = 'Continue'
           npx tauri build --bundles nsis 2>&1 | Tee-Object -FilePath ..\tauri-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify installer fails safely with a running app
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -Path "desktop\src-tauri\target\release\bundle\nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "NSIS installer not found" }
+          ./scripts/test-windows-installer.ps1 -InstallerPath $setup.FullName
 
       - name: Annotate build failure tail
         if: failure()
