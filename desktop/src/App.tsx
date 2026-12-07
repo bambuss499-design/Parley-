@@ -871,6 +871,7 @@ export function App() {
     if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
     const idx = messages.findIndex((m) => m.id === assistantMsg.id);
     if (idx <= 0) return;
+    if (idx < messages.length - 1 && !window.confirm('Regenerating this answer removes all later messages in this chat. Continue?')) return;
 
     const retained = messages.slice(0, idx);
     remoteBusy.current = true;
@@ -886,6 +887,7 @@ export function App() {
     if (!activeConvId || streamingMsgId || activeStreamRef.current || remoteBusy.current) return;
     const idx = messages.findIndex((m) => m.id === userMsg.id);
     if (idx < 0) return;
+    if (idx < messages.length - 1 && !window.confirm('Editing this message removes all later messages in this chat. Continue?')) return;
 
     const updatedUser: ChatMessage = { ...userMsg, content: newText };
     const retained = [...messages.slice(0, idx), updatedUser];
