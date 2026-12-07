@@ -78,6 +78,7 @@ fun SettingsSheet(
 ) {
     val palette = LocalParleyPalette.current
     var apiKeyInput by remember { mutableStateOf("") }
+    var apiModelInput by remember(settings.arenaApiModel) { mutableStateOf(settings.arenaApiModel) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -314,8 +315,11 @@ fun SettingsSheet(
                     onCheckedChange = onToggleArenaApi
                 )
                 OutlinedTextField(
-                    value = settings.arenaApiModel,
-                    onValueChange = onSetArenaModel,
+                    value = apiModelInput,
+                    onValueChange = {
+                        apiModelInput = it
+                        onSetArenaModel(it)
+                    },
                     label = { Text("Model ID") },
                     placeholder = { Text("coding-router-preview") },
                     singleLine = true,
