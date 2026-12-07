@@ -73,7 +73,11 @@ client isolation on the router usually prevents pairing.
 5. Manually pick another model. Expected: the manual selection wins for that
    chat from then on.
 6. Attach an image. Expected: Strong tier, with the reason mentioning vision.
-7. Start a local-model chat with routing enabled. Expected: it stays local.
+7. Send an ambiguous medium-length request (160–1200 characters, no code)
+   with the Cheap tier configured to a reachable provider. Expected: either a
+   reason that names the 1–5 score, or an explicit "difficulty check
+   unavailable; kept Standard" note. The send must never hang on the check.
+8. Start a local-model chat with routing enabled. Expected: it stays local.
 
 ## Desktop: local CI terminal
 
