@@ -17,7 +17,8 @@
     Pop $1
     ${If} $0 == 2
       IfSilent parley_abort
-      MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "Parley or its local model process is still running from this installation, even if no window is visible.$\r$\n$\r$\nAllow Setup to close only those processes? Unsaved work in Parley may be lost.$\r$\n$\r$\nChoose No to close them yourself, then retry; Cancel stops installation." IDYES parley_stop IDNO parley_retry_process IDCANCEL parley_abort
+      MessageBox MB_YESNOCANCEL|MB_ICONEXCLAMATION "Parley or its local model process is still running from this installation, even if no window is visible.$\r$\n$\r$\nAllow Setup to close only those processes? Unsaved work in Parley may be lost.$\r$\n$\r$\nChoose No to close them yourself, then retry; Cancel stops installation." IDYES parley_stop IDNO parley_retry_process
+      Goto parley_abort
       parley_stop:
         nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\parley-close-existing.ps1" -Action Stop'
         Pop $0

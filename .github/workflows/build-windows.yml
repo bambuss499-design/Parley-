@@ -137,7 +137,7 @@ jobs:
           if (Test-Path "tauri-build.log") {
             # Include the lines preceding the final error; makensis reports the
             # actual script and line number before Tauri's generic bundle error.
-            $snippet = Get-Content "tauri-build.log" | Select-Object -Last 100
+            $snippet = Get-Content "tauri-build.log" | Select-Object -Last 20
             $msg = ($snippet -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
             Write-Output "::error title=tauri-build.log::$msg"
           } else {
