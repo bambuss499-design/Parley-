@@ -17,6 +17,8 @@ jobs:
         run: |
           (cd desktop && node scripts/check-extension.mjs)
           node desktop/scripts/check-brand-resources.mjs
+      - name: Test release safety gates with mocked GitHub
+        run: scripts/test-release.sh
       - name: Package extension
         run: |
           mkdir -p release
