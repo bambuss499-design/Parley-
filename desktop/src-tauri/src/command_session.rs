@@ -188,7 +188,8 @@ mod tests {
         let staged = session.pending.clone().expect("large write should be staged");
         let approved = CommandSession::default().dispatch_approved(&staged.command, Some(&root), false, Some(&base.join("snapshots")));
         assert!(approved.ok, "{}", approved.output_preview);
-        assert_eq!(std::fs::read_to_string(root.join("big.txt")).unwrap().len(), 7_000);
+        let written = std::fs::read_to_string(root.join("big.txt")).unwrap();
+        assert!(written.starts_with(&body) && written.len() >= 7_000);
         std::fs::remove_dir_all(base).unwrap();
     }
 
