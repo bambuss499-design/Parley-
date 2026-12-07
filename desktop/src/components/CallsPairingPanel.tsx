@@ -15,6 +15,7 @@ export function CallsPairingPanel() {
   const [expires, setExpires] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [qr, setQr] = useState('');
+  const [showManual, setShowManual] = useState(false);
   const [notice, setNotice] = useState('');
   const [fingerprint, setFingerprint] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,7 +64,7 @@ export function CallsPairingPanel() {
       const timestamp = Date.now(); setNow(timestamp); setExpires(timestamp + next.expiresInSeconds * 1000);
       // The QR is rendered locally. It contains the one-time code and must be kept private.
       const payload = `parleycalls://pair?code=${encodeURIComponent(next.code)}&room=${encodeURIComponent(next.room)}&lan=${encodeURIComponent(next.lanUrl)}`;
-      setQr(await QRCode.toDataURL(payload, { margin: 2, width: 220, errorCorrectionLevel: 'M' }));
+      setQr(await QRCode.toDataURL(payload, { margin: 4, width: 480, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } }));
       setNotice('Waiting for the phone. Share this code and QR only with your own device.');
     } catch (error) { setNotice(String(error)); }
     finally { setBusy(false); }
@@ -98,7 +99,17 @@ export function CallsPairingPanel() {
       </div>
       {invite && <div className="space-y-2">
         <p>Code: <strong className="font-mono">{invite.code}</strong> <span style={{ color: 'var(--fg-2)' }}>Expires in {Math.max(0, Math.ceil((expires - now) / 1000))} seconds</span></p>
-        {qr && <img src={qr} width={220} height={220} alt="Private pairing QR code" />}
+        {qr && <img src={qr} width={320} height={320} alt="Private pairing QR code" className="max-w-full rounded-lg" style={{ background: '#fff', imageRendering: 'pixelated' }} />}
+        <p className="text-xs" style={{ color: 'var(--fg-2)' }}>If scanning fails, increase screen brightness or use the manual details below. On the phone, open ParleyCalls (not the main Parley app).</p>
+        <button className="rounded-lg border px-3 py-2 text-sm" onClick={() => setShowManual(!showManual)}>{showManual ? 'Hide manual pairing' : 'Show manual pairing'}</button>
+        {showManual && <div className="space-y-2 text-sm">
+          <p>Enter the code, room ID and LAN address shown below in ParleyCalls, or copy the complete invitation and paste it into the phone app. Keep it private.</p>
+          <button className="rounded-lg border px-3 py-2" onClick={async () => {
+            const payload = `parleycalls://pair?code=${encodeURIComponent(invite.code)}&room=${encodeURIComponent(invite.room)}&lan=${encodeURIComponent(invite.lanUrl)}`;
+            try { await navigator.clipboard.writeText(payload); setNotice('Private invitation copied. Transfer it securely to your phone and clear the clipboard afterward.'); }
+            catch { setNotice('Could not copy. Enter the code, room ID and LAN address shown below.'); }
+          }}>Copy complete invitation</button>
+        </div>}
         <p className="text-sm break-all">Room ID: <span className="font-mono">{invite.room}</span></p>
         <p className="text-sm">LAN address: {invite.lanUrl}</p>
       </div>}

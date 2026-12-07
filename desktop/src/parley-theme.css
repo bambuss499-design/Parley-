@@ -71,3 +71,13 @@ code, pre { font-family: 'Geist Mono', monospace; }
 .work-disclosure > summary { cursor: pointer; font-weight: 500; }
 .parley-prose a.citation-chip { display: inline; border: 1px solid var(--accent-line); border-radius: 999px; padding: 1px 7px; background: var(--accent-soft); color: var(--accent); overflow-wrap: anywhere; text-decoration: none; }
 .parley-prose a.citation-chip:hover { text-decoration: underline; }
+
+/* Assistant answers share the same quiet surfaces and typography as the rest of Parley. */
+.assistant-response { width: 100%; min-width: 0; padding: 15px 18px; border: 1px solid var(--line); border-radius: 4px 16px 16px 16px; background: var(--surface); }
+.assistant-response .parley-prose { max-width: none; }
+.assistant-response .parley-prose h1, .assistant-response .parley-prose h2, .assistant-response .parley-prose h3 { font-family: 'Bricolage Grotesque Variable', sans-serif; letter-spacing: -0.02em; }
+.assistant-response .parley-prose > :first-child { margin-top: 0; }
+.assistant-response .parley-prose > :last-child { margin-bottom: 0; }
+.response-table-wrap { width: 100%; overflow-x: auto; margin: .8rem 0; border: 1px solid var(--line); border-radius: 10px; }
+.parley-prose .response-table-wrap table { margin: 0; min-width: 24rem; }
+.parley-prose .response-table-wrap th, .parley-prose .response-table-wrap td { border-color: var(--line); }

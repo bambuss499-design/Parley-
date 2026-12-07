@@ -25,6 +25,7 @@ import {
 } from '../types';
 
 interface SettingsViewProps {
+  onNewArenaApiChat: () => void;
   awayInviteStatus: string;
   onArmAwayInvitation: () => void;
   onDisarmAwayInvitation: () => void;
@@ -72,6 +73,7 @@ const PROFILES: {
 ];
 
 export function SettingsView({
+  onNewArenaApiChat,
   awayInviteStatus,
   onArmAwayInvitation,
   onDisarmAwayInvitation,
@@ -156,7 +158,8 @@ export function SettingsView({
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{ borderColor: 'var(--glass-border-strong)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-bold">Arena API</h2>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>The key is stored in Windows Credential Manager. Model discovery checks your account connection. API chats send your messages and attachments to Arena and may incur charges. If folder access is enabled, requested file contents can also be sent to Arena.</p>
+        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>1. Paste an Arena API dashboard key and save it. 2. Test the connection and choose an available model. 3. Open a new Arena API chat below. The browser Agent bridge is separate and does not use this key.</p>
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Test chat request sends a short fixed prompt and may incur charges. Keys are stored in Windows Credential Manager. API requests may incur charges and send messages, attachments and requested workspace content to Arena. Never share your key.</p>
         <label className="block text-sm" htmlFor="arena-model">Model ID</label>
         <input id="arena-model" list="arena-models" value={arenaModel} onChange={(e) => { setArenaModel(e.target.value); localStorage.setItem('parley.arena.model', e.target.value); }} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
         <datalist id="arena-models">{arenaModels.map((id) => <option key={id} value={id} />)}</datalist>
@@ -164,11 +167,17 @@ export function SettingsView({
         <input id="arena-api-key" type="password" autoComplete="off" value={arenaKey} onChange={(e) => setArenaKey(e.target.value)} className="w-full rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: 'var(--sunk)', color: 'var(--fg)' }} />
         <div className="flex flex-wrap gap-2">
           <button disabled={arenaBusy || !arenaKey.trim()} onClick={async () => { setArenaBusy(true); try { await api.saveArenaApiKey(arenaKey); setArenaKey(''); setArenaNotice('Key saved.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Save key</button>
-          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { setArenaModels(await api.listArenaApiModels()); setArenaNotice('Connected to Arena.'); } catch (e) { setArenaModels([]); setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test connection</button>
+          <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { setArenaModels(await api.listArenaApiModels()); setArenaNotice('Key accepted. Choose a model, then open an Arena API chat. This checks the model list, not a chat response.'); } catch (e) { setArenaModels([]); setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test connection</button>
+          <button disabled={arenaBusy || !arenaModel.trim()} onClick={async () => { setArenaBusy(true); setArenaNotice('Sending a short test message to Arena…'); try { setArenaNotice(await api.testArenaApiChat(arenaModel)); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Test chat request</button>
           <button disabled={arenaBusy} onClick={async () => { setArenaBusy(true); try { await api.deleteArenaApiKey(); setArenaKey(''); setArenaModels([]); setArenaNotice('Key removed.'); } catch (e) { setArenaNotice(String(e)); } finally { setArenaBusy(false); } }} className="rounded-lg border px-3 py-2">Remove key</button>
         </div>
         {arenaNotice && <p role="status" className="text-sm">{arenaNotice}</p>}
-        {arenaModels.length > 0 && <details><summary>Available models ({arenaModels.length})</summary><ul className="text-sm mt-2 max-h-48 overflow-auto">{arenaModels.map((id) => <li key={id}>{id}</li>)}</ul></details>}
+        {arenaModels.length > 0 && <label className="block text-sm">Available models
+          <select value={arenaModels.includes(arenaModel) ? arenaModel : ''} onChange={event => { setArenaModel(event.target.value); localStorage.setItem('parley.arena.model', event.target.value); }} className="w-full rounded-lg border p-2 mt-1" style={{borderColor:'var(--line)', background:'var(--sunk)', color:'var(--fg)'}}>
+            <option value="" disabled>Select an available model</option>
+            {arenaModels.map(id => <option key={id} value={id}>{id}</option>)}
+          </select></label>}
+        <button onClick={onNewArenaApiChat} className="rounded-lg px-4 py-2 text-sm aero-btn-primary">Open new Arena API chat</button>
       </section>
       <section className="rounded-3xl p-5 border space-y-3" style={{borderColor:'var(--line)', background:'var(--surface)'}}>
         <h2 className="text-lg font-bold">Behavior instructions</h2>

@@ -1314,6 +1314,7 @@ export function App() {
 
           {activeTab === 'settings' && settings && (
             <SettingsView
+              onNewArenaApiChat={() => void handleNewChat('arena_api')}
               awayInviteStatus={awayInviteStatus}
               onArmAwayInvitation={startAwayInvitation}
               onDisarmAwayInvitation={stopAwayInvitation}

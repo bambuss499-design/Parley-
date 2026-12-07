@@ -90,6 +90,8 @@ private fun CallsApp() {
     var page by remember { mutableStateOf(Page.Pair) }
     var code by remember { mutableStateOf("") }
     var room by remember { mutableStateOf("") }
+    var pastedInvite by remember { mutableStateOf("") }
+    var showManualPairing by remember { mutableStateOf(false) }
     var lan by remember { mutableStateOf(preferences.getString("lan_url", "") ?: "") }
     var fingerprint by remember { mutableStateOf("") }
     var pairNotice by remember { mutableStateOf("") }
@@ -229,6 +231,10 @@ private fun CallsApp() {
             else { code = parsed.code; room = parsed.room; lan = parsed.lan; pairNotice = "Invitation scanned. Verify the details, then tap Pair." }
         }
     }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR code on your computer").setBeepEnabled(false).setOrientationLocked(false))
+        else { showManualPairing = true; pairNotice = "Camera permission was denied. Use the manual pairing details instead." }
+    }
     var relay by remember { mutableStateOf(preferences.getString("relay_url", "") ?: "") }
     var notice by remember { mutableStateOf("") }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -249,10 +255,23 @@ private fun CallsApp() {
                     Text("Pair with your computer", style = MaterialTheme.typography.headlineMedium)
                     Text("Experimental pairing. Compare the confirmation string before approving.")
                     if (paired) Text("A computer is paired. Unpair it in Settings before pairing another.")
-                    OutlinedButton(onClick = { qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the code on your computer").setBeepEnabled(false).setOrientationLocked(false)) }, enabled = !paired && !pairing) { Text("Scan QR code") }
+                    OutlinedButton(onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR code on your computer").setBeepEnabled(false).setOrientationLocked(false))
+                        else cameraPermission.launch(Manifest.permission.CAMERA)
+                    }, enabled = !paired && !pairing) { Text("Scan QR code in app") }
+                    OutlinedButton(onClick = { showManualPairing = !showManualPairing }, enabled = !paired && !pairing) { Text(if (showManualPairing) "Hide manual pairing" else "Enter pairing details instead") }
+                    if (showManualPairing && !paired) {
+                        Text("On your computer choose Show manual pairing. Enter all three details below, or paste the complete private invitation here. The eight-character code alone is not enough.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(value = pastedInvite, onValueChange = { pastedInvite = it.take(1024) }, label = { Text("Paste complete invitation (optional)") }, enabled = !pairing, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = {
+                            val parsed = parsePairInvite(pastedInvite.trim())
+                            if (parsed == null) pairNotice = "Invalid invitation. Copy the complete invitation from your computer, or enter all three fields below."
+                            else { code = parsed.code; room = parsed.room; lan = parsed.lan; pastedInvite = ""; pairNotice = "Invitation loaded. Tap Pair, then compare the confirmation strings." }
+                        }, enabled = !pairing && pastedInvite.isNotBlank()) { Text("Use invitation") }
+                    }
                     OutlinedTextField(value = code, onValueChange = { code = it.uppercase().filter { c -> c in "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" }.take(8) }, label = { Text("Pairing code") }, enabled = !paired && !pairing, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = room, onValueChange = { room = it.lowercase().filter { c -> c in "0123456789abcdef" }.take(64) }, label = { Text("Room ID") }, enabled = !paired && !pairing, textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Mono), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = lan, onValueChange = { lan = it }, label = { Text("Computer LAN address") }, enabled = !paired && !pairing, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = lan, onValueChange = { lan = it }, label = { Text("Computer LAN address (ws://…:47822)") }, enabled = !paired && !pairing, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             try { client.begin(code, room, deviceId, lan, relay); pairing = true; fingerprint = "" }

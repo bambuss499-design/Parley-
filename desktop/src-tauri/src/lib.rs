@@ -885,6 +885,7 @@ pub fn run() {
             arena_api::arena_save_api_key,
             arena_api::arena_delete_api_key,
             arena_api::arena_list_api_models,
+            arena_api::arena_test_api_chat,
             get_curated_models,
             get_hardware_profile,
             get_disk_info,

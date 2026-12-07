@@ -42,6 +42,53 @@ pub(crate) fn api_key() -> Result<Zeroizing<String>, String> {
     { Err("Arena API key storage is currently supported only on Windows.".into()) }
 }
 
+/// Only expose known, non-sensitive gateway codes. Never echo arbitrary
+/// upstream error bodies, which may contain request data or credentials.
+fn arena_error(status: u16, code: Option<&str>, retry_after: Option<u64>) -> String {
+    match (status, code) {
+        (401, _) => "Arena rejected the API key. Create or copy an active key from the Arena API dashboard, save it, then test again.".into(),
+        (403, _) => "Arena accepted the key but denied access. Check your workspace and model permissions.".into(),
+        (402, Some("paid_credits_required")) => "This direct model needs eligible paid or all-model promotional funds. Try coding-router-preview or check your Arena balance.".into(),
+        (402, _) => "Arena reports insufficient eligible funds for this request. Check your workspace balance.".into(),
+        (429, _) => retry_after.map(|seconds| format!("Arena rate limit reached. Wait {seconds} seconds before retrying.")).unwrap_or_else(|| "Arena rate limit reached. Wait before retrying.".into()),
+        (400 | 422, Some("unsupported_model" | "model_not_allowed" | "missing_model")) => "Arena does not allow the selected model. Test the connection and choose an available model ID.".into(),
+        (400 | 422, Some("billing_unbounded_request")) => "Arena requires an output-token limit for this request. Check the maximum tokens setting.".into(),
+        (413, _) => "The message or attachments are too large for Arena. Remove an attachment or shorten the conversation.".into(),
+        (400 | 422, _) => format!("Arena rejected the request (HTTP {status}). Check the model ID and try a new chat without attachments."),
+        (500..=599, _) => format!("Arena or the model provider is unavailable (HTTP {status}). Retry later or choose another model."),
+        _ => format!("Arena returned HTTP {status}. Check account access and try again."),
+    }
+}
+
+async fn describe_arena_error(response: reqwest::Response) -> String {
+    use futures_util::StreamExt;
+    let status = response.status().as_u16();
+    let retry = response.headers().get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let mut stream = response.bytes_stream();
+    let mut body = Vec::new();
+    while let Some(Ok(chunk)) = stream.next().await {
+        if body.len() + chunk.len() > 16 * 1024 { break; }
+        body.extend_from_slice(&chunk);
+    }
+    let parsed: Option<serde_json::Value> = serde_json::from_slice(&body).ok();
+    let code = parsed.as_ref().and_then(|value| value.get("error")).and_then(|value| value.get("code")).and_then(|value| value.as_str());
+    arena_error(status, code, retry)
+}
+
+#[cfg(test)]
+mod diagnostics_tests {
+    use super::arena_error;
+    #[test]
+    fn useful_errors_do_not_echo_untrusted_codes() {
+        assert!(arena_error(401, None, None).contains("API key"));
+        assert!(arena_error(403, None, None).contains("permissions"));
+        assert!(arena_error(402, Some("paid_credits_required"), None).contains("coding-router-preview"));
+        assert!(arena_error(429, None, Some(7)).contains("7 seconds"));
+        assert!(arena_error(422, Some("model_not_allowed"), None).contains("model"));
+        assert!(!arena_error(400, Some("secret-user-content"), None).contains("secret-user-content"));
+    }
+}
+
 #[derive(Deserialize)]
 struct Model { id: String }
 #[derive(Deserialize)]
@@ -57,26 +104,37 @@ pub async fn arena_list_api_models() -> Result<Vec<String>, String> {
     let response = client.get("https://api.arena.ai/v1/models")
         .bearer_auth(key.as_str())
         .send().await.map_err(|_| "Could not reach Arena. Check your internet connection and retry.".to_string())?;
-    let status = response.status();
-    if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        return Err("Arena rejected the key. Check the key and account access.".into());
-    }
-    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        let wait = response.headers().get(reqwest::header::RETRY_AFTER)
-            .and_then(|h| h.to_str().ok()).and_then(|s| s.parse::<u64>().ok());
-        return Err(match wait {
-            Some(seconds) => format!("Arena rate limit reached. Retry after {seconds} seconds."),
-            None => "Arena rate limit reached. Wait and retry.".into(),
-        });
-    }
-    if status == reqwest::StatusCode::PAYMENT_REQUIRED { return Err("Arena requires available account funds. Check your balance or choose an eligible model.".into()); }
-    if !status.is_success() {
-        return Err(format!("Arena model discovery returned HTTP {}. Retry later.", status.as_u16()));
-    }
+    if !response.status().is_success() { return Err(describe_arena_error(response).await); }
     let list: ModelList = response.json().await.map_err(|_| "Arena returned an invalid model list. Retry later.".to_string())?;
     Ok(list.data.into_iter().map(|model| model.id).collect())
 }
 
+
+/// A deliberate, low-token, user-triggered test of the actual chat endpoint.
+/// The fixed prompt contains no conversation or workspace data; Arena may charge.
+#[tauri::command]
+pub async fn arena_test_api_chat(model: String) -> Result<String, String> {
+    let model = model.trim();
+    if model.is_empty() || model.len() > 256 || model.chars().any(char::is_control) { return Err("Choose an Arena model first.".into()); }
+    let key = api_key()?;
+    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(60)).build().map_err(|_| "Could not initialize the Arena connection.")?;
+    let response = client.post("https://api.arena.ai/v1/chat/completions").bearer_auth(key.as_str())
+        .json(&serde_json::json!({"model": model, "messages": [{"role":"user","content":"Reply with the single word OK."}], "max_tokens": 32}))
+        .send().await.map_err(|_| "Could not reach Arena. Check your connection and retry.")?;
+    if !response.status().is_success() { return Err(describe_arena_error(response).await); }
+    use futures_util::StreamExt;
+    let mut stream = response.bytes_stream();
+    let mut body = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| "Arena test response was interrupted.")?;
+        if body.len() + chunk.len() > 64 * 1024 { return Err("Arena test response was too large.".into()); }
+        body.extend_from_slice(&chunk);
+    }
+    let value: serde_json::Value = serde_json::from_slice(&body).map_err(|_| "Arena returned an invalid test response.")?;
+    if value["choices"][0]["message"]["content"].as_str().map_or(false, |text| !text.trim().is_empty()) {
+        Ok("Chat response received. Open a new Arena API chat to start talking.".into())
+    } else { Err("Arena returned no text for the test. Try another model or check your account access.".into()) }
+}
 
 /// Streams the official OpenAI-compatible chat endpoint. No server response body
 /// is placed in errors because it may contain sensitive request information.
@@ -104,22 +162,7 @@ pub(crate) async fn stream_chat(
             .bearer_auth(key.as_str())
             .json(&serde_json::json!({"model": model, "messages": messages, "stream": true, "max_tokens": max_tokens}))
             .send().await.map_err(|_| "Could not reach Arena. Check your connection and retry.".to_string())?;
-        let status = response.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-            return Err("Arena rejected the key. Check the key and account access.".into());
-        }
-        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            let wait = response.headers().get(reqwest::header::RETRY_AFTER)
-                .and_then(|h| h.to_str().ok()).and_then(|s| s.parse::<u64>().ok());
-            return Err(match wait {
-                Some(seconds) => format!("Arena rate limit reached. Retry after {seconds} seconds."),
-                None => "Arena rate limit reached. Wait and retry.".into(),
-            });
-        }
-        if status == reqwest::StatusCode::PAYMENT_REQUIRED { return Err("Arena requires available account funds. Check your balance or choose an eligible model.".into()); }
-        if !status.is_success() {
-            return Err(format!("Arena returned HTTP {}. Check the selected model and retry.", status.as_u16()));
-        }
+        if !response.status().is_success() { return Err(describe_arena_error(response).await); }
         let mut bytes = response.bytes_stream();
         let mut pending = Vec::new();
         let mut done = false;

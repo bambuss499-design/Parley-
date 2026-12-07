@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { isValidElement, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js/lib/common';
@@ -385,7 +385,7 @@ export function MessageBubble({
 
         {/* Main Markdown Response Card */}
         <div
-          className="message-text"
+          className="message-text assistant-response"
         >
           {message.content ? (
             <div className="parley-prose">
@@ -396,17 +396,19 @@ export function MessageBubble({
                     if (!href || !/^https?:\/\//i.test(href)) return <span>{children}</span>;
                     return <a className="citation-chip" href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
                   },
-                  code({ className, children, ...props }) {
-                    const isBlock =
-                      Boolean(className) || String(children).includes('\n');
-                    if (isBlock) {
-                      return <CodeCard className={className}>{children}</CodeCard>;
+                  pre({ children }) {
+                    // Markdown renders fenced blocks as pre > code. Render the
+                    // card at the pre level rather than nesting a div inside pre.
+                    if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
+                      return <CodeCard className={children.props.className}>{children.props.children}</CodeCard>;
                     }
-                    return (
-                      <code className={className} {...props}>
-                        {children}
-                      </code>
-                    );
+                    return <pre>{children}</pre>;
+                  },
+                  code({ className, children, ...props }) {
+                    return <code className={className} {...props}>{children}</code>;
+                  },
+                  table({ children }) {
+                    return <div className="response-table-wrap"><table>{children}</table></div>;
                   },
                 }}
               >
