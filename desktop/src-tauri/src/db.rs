@@ -536,6 +536,9 @@ impl Database {
             )
             .map_err(|e| e.to_string())?;
 
+        // Read the first stamp before the vector is moved into the report.
+        let first_day_ms = stamps.first().copied();
+
         Ok(UsageReport {
             days,
             models,
@@ -543,7 +546,7 @@ impl Database {
             total_messages: total_messages.max(0) as u32,
             total_tokens: total_tokens.max(0) as u64,
             total_work_ms: total_work_ms.max(0) as u64,
-            first_day_ms: stamps.first().copied(),
+            first_day_ms,
         })
     }
 
