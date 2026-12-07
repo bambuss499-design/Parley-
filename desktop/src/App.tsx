@@ -107,7 +107,7 @@ export function App() {
 
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoStatus, setAutoStatus] = useState('Not running');
-  const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number }) | null>(null);
+  const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number }) | null>(null);
   const autoTickRef = useRef<() => void>(() => {});
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
@@ -806,7 +806,7 @@ export function App() {
     const text = prompt.trim();
     if (!text || text.length > 4000 || !validAutopilotLimits(limits)) { setAutoStatus('Enter instructions and valid limits.'); return; }
     const now = Date.now();
-    autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, turns: 0, errors: 0, limits: { ...limits } };
+    autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, observedAt: now, turns: 0, errors: 0, limits: { ...limits } };
     setAutoRunning(true);
     setAutoStatus('Running: 0 turns, 0 errors');
   };
@@ -814,6 +814,8 @@ export function App() {
     const run = autoRef.current;
     if (!run) return;
     const now = Date.now();
+    if (now < run.observedAt) { stopAutopilot('Clock changed; restart autopilot if needed'); return; }
+    run.observedAt = now;
     const reason = autopilotStopReason(run, now);
     const isOwnStream = activeStreamRef.current?.autoId === run.id;
     if (reason && (reason !== 'Turn limit reached' || (!isOwnStream && !remoteBusy.current))) { stopAutopilot(reason); return; }
