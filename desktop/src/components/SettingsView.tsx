@@ -158,7 +158,7 @@ export function SettingsView({
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-10">
       <header className="settings-header"><p>PARLEY PREFERENCES</p><h1>Settings</h1><span>Choose what to configure, without losing your place.</span></header>
-      <nav className="settings-categories" aria-label="Settings categories">{([['general','General & Arena'],['workspace','Workspace'],['hardware','Local model'],['appearance','Appearance & voice'],['calls','Phone pairing'],['automation','Automation']] as const).map(([id, label]) => <button key={id} aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>)}</nav>
+      <nav className="settings-categories" aria-label="Settings categories">{([['general','General & AI'],['workspace','Workspace'],['hardware','Local model'],['appearance','Appearance & voice'],['calls','Phone pairing'],['automation','Automation']] as const).map(([id, label]) => <button key={id} aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>)}</nav>
       <div hidden={category !== 'calls'} className="space-y-6">
       <CallsPairingPanel />
       <div className="space-y-2 rounded-xl border p-4" style={{borderColor:'var(--glass-border)'}}>
