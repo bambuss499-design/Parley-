@@ -135,12 +135,9 @@ jobs:
         shell: pwsh
         run: |
           if (Test-Path "tauri-build.log") {
-            $matches = Select-String -Path "tauri-build.log" -Pattern "^error(\[.*\])?:|FAILED|panicked|fatal error|failures:" -Context 0,10
-            if (-not $matches -or $matches.Count -eq 0) {
-              $snippet = Get-Content "tauri-build.log" | Select-Object -Last 50
-            } else {
-              $snippet = $matches | Select-Object -First 8 | ForEach-Object { @($_.Line) + $_.Context.PostContext }
-            }
+            # Include the lines preceding the final error; makensis reports the
+            # actual script and line number before Tauri's generic bundle error.
+            $snippet = Get-Content "tauri-build.log" | Select-Object -Last 100
             $msg = ($snippet -join "`n") -replace "%","%25" -replace "`r","" -replace "`n","%0A"
             Write-Output "::error title=tauri-build.log::$msg"
           } else {
