@@ -311,7 +311,10 @@ export function App() {
 
           const finished = next.find((m) => m.id === cur.msgId);
           if (finished) {
-            api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
+            api.saveMessage(finished).catch(() => {
+              pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
+              if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
+            });
             const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
             const now = Date.now();
             api
@@ -386,7 +389,10 @@ export function App() {
           );
           const finished = next.find((m) => m.id === cur.msgId);
           if (finished) {
-            api.saveMessage(finished).catch(() => pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'));
+            api.saveMessage(finished).catch(() => {
+              pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');
+              if (cur.autoId && autoRef.current?.id === cur.autoId) stopAutopilot('Stopped because an answer could not be saved');
+            });
             const preview = finished.content.slice(0, 90).replace(/\s+/g, ' ');
             const now = Date.now();
             api
@@ -416,7 +422,7 @@ export function App() {
     return () => {
       for (const u of cleanups) u();
     };
-  }, [pushToast]);
+  }, [pushToast, stopAutopilot]);
 
   // Global Keyboard Shortcuts & Hold-'A' Detection for Arena Agent Mode Chats
   useEffect(() => {
