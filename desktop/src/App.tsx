@@ -109,6 +109,7 @@ export function App() {
   const [autoStatus, setAutoStatus] = useState('Not running');
   const autoRef = useRef<(AutopilotRun & { id: string; conversationId: string; prompt: string; lastAt: number; observedAt: number; away: boolean; awayStarted: boolean; idleAllowed: boolean; idleCheckedAt: number; idleCheckPending: boolean }) | null>(null);
   const autoTickRef = useRef<() => void>(() => {});
+  const remoteAutoRef = useRef<(request: { conversationId: string; action: string; prompt: string; limits: AutopilotLimits }) => string>(() => 'Desktop is still starting.');
   const remoteBusy = useRef(false);
   const conversationLoad = useRef(0);
   const remoteHandler = useRef<(request: { conversationId: string; text: string }) => Promise<string>>(async () => 'Desktop is still starting.');
@@ -800,16 +801,40 @@ export function App() {
   }, [pushToast]);
 
   const startAutopilot = (prompt: string, limits: AutopilotLimits, away: boolean) => {
-    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) { setAutoStatus('Wait for the current response first.'); return; }
-    if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') { setAutoStatus('Open a local or Arena API chat first.'); return; }
-    if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') { setAutoStatus('Load a local model first.'); return; }
+    const reject = (message: string) => { setAutoStatus(message); return message; };
+    if (autoRef.current || remoteBusy.current || activeStreamRef.current || streamingMsgId) return reject('Wait for the current response first.');
+    if (!activeConversation || !settings || activeConversation.kind === 'arena_agent') return reject('Open a local or Arena API chat first.');
+    if (activeConversation.kind === 'local' && engineStatus.phase !== 'ready') return reject('Load a local model first.');
     const text = prompt.trim();
-    if (!text || text.length > 4000 || !validAutopilotLimits(limits)) { setAutoStatus('Enter instructions and valid limits.'); return; }
+    if (!text || text.length > 4000 || !validAutopilotLimits(limits)) return reject('Enter instructions and valid limits.');
     const now = Date.now();
     autoRef.current = { id: uid('auto'), conversationId: activeConversation.id, prompt: text, startedAt: now, lastAt: now - 60_000, observedAt: now, turns: 0, errors: 0, limits: { ...limits }, away, awayStarted: false, idleAllowed: !away, idleCheckedAt: 0, idleCheckPending: false };
     setAutoRunning(true);
     setAutoStatus(away ? 'Waiting for one minute of Windows inactivity' : 'Running: 0 turns, 0 errors');
+    return '';
   };
+  remoteAutoRef.current = request => {
+    if (!activeConversation || activeConversation.id !== request.conversationId) return 'Open this chat on the computer first.';
+    if (request.action === 'stop') {
+      if (!autoRef.current || autoRef.current.conversationId !== request.conversationId) return 'No autopilot run is active for this chat.';
+      stopAutopilot('Stopped from the paired phone'); return '';
+    }
+    if (request.action !== 'start') return 'Unsupported autopilot request.';
+    return startAutopilot(request.prompt, request.limits, false);
+  };
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<{ requestId: string; conversationId: string; action: string; prompt: string; limits: AutopilotLimits }>('calls-autopilot-request', event => {
+      void (async () => {
+        const active = await invoke<boolean>('calls_message_active', { requestId: event.payload.requestId }).catch(() => false);
+        if (!active) return;
+        const error = remoteAutoRef.current(event.payload);
+        await invoke('calls_message_result', { requestId: event.payload.requestId, error: error || null }).catch(() => {});
+      })();
+    }).then(stop => { if (disposed) stop(); else unlisten = stop; }).catch(() => pushToast('error', 'Companion autopilot controls are unavailable.'));
+    return () => { disposed = true; unlisten?.(); };
+  }, [pushToast]);
   autoTickRef.current = () => {
     const run = autoRef.current;
     if (!run) return;
