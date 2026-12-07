@@ -73,7 +73,13 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
         if (!ttsReady || closed) { status("Text to speech is not ready."); return false }
         recognizer?.cancel()
         tts?.stop()
-        sentenceChunks(text).forEach { sentence -> tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) }
+        val chunks = sentenceChunks(text)
+        if (chunks.isEmpty()) { status("There is no text to read."); return false }
+        for (sentence in chunks) {
+            if (tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) != TextToSpeech.SUCCESS) {
+                tts?.stop(); status("Could not read the answer. Check your device voice settings."); return false
+            }
+        }
         return true
     }
     fun mute() { recognizer?.cancel(); tts?.stop(); status("Muted") }
