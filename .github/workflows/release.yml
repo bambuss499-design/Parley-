@@ -18,6 +18,10 @@ on:
         description: 'Successful ParleyCalls workflow run ID for this commit'
         required: false
         type: string
+      extension_run:
+        description: 'Successful browser extension workflow run ID for this commit'
+        required: false
+        type: string
       allow_partial:
         description: 'Allow missing artifacts only after they have failed twice'
         required: true
@@ -37,11 +41,12 @@ jobs:
           WINDOWS_RUN: ${{ inputs.windows_run }}
           ANDROID_RUN: ${{ inputs.android_run }}
           CALLS_RUN: ${{ inputs.calls_run }}
+          EXTENSION_RUN: ${{ inputs.extension_run }}
           ALLOW_PARTIAL: ${{ inputs.allow_partial }}
         run: |
           set -eu
           missing=''
-          for item in "windows:$WINDOWS_RUN" "android:$ANDROID_RUN" "calls:$CALLS_RUN"; do
+          for item in "windows:$WINDOWS_RUN" "android:$ANDROID_RUN" "calls:$CALLS_RUN" "extension:$EXTENSION_RUN"; do
             name=${item%%:*}; id=${item#*:}
             if [ -z "$id" ]; then missing="$missing $name"; continue; fi
             case "$id" in *[!0-9]*) echo 'Invalid run ID'; exit 1;; esac
@@ -50,6 +55,7 @@ jobs:
               windows) expected='Build Parley Windows Desktop (.exe)' ;;
               android) expected='Build Parley Android APK' ;;
               calls) expected='Build ParleyCalls Android APK' ;;
+              extension) expected='Build Parley browser extension' ;;
             esac
             [ "$(printf '%s' "$run" | jq -r .workflowName)" = "$expected" ] || { echo "Run $id is not the expected build workflow"; exit 1; }
             [ "$(printf '%s' "$run" | jq -r .headSha)" = "$GITHUB_SHA" ] || { echo "Run $id is for a different commit"; exit 1; }
@@ -57,12 +63,11 @@ jobs:
             [ "$(printf '%s' "$run" | jq -r .conclusion)" = success ] || { echo "Run $id did not succeed"; exit 1; }
           done
           [ -z "$missing" ] || [ "$ALLOW_PARTIAL" = true ] || { echo "Missing builds:$missing"; exit 1; }
-          mkdir -p release/windows release/app release/calls release/assets
+          mkdir -p release/windows release/app release/calls release/extension release/assets
           if [ -n "$WINDOWS_RUN" ]; then
             gh run download "$WINDOWS_RUN" --name Parley-Desktop-v1.0.0-Windows-x64 --dir release/windows
             cp release/windows/Parley-Desktop-v1.0.0-x64-Setup.exe release/assets/
             cp release/windows/Parley-Desktop-v1.0.0-x64-Portable.zip release/assets/
-            cp release/windows/Parley-Bridge.zip release/assets/
           fi
           if [ -n "$ANDROID_RUN" ]; then
             gh run download "$ANDROID_RUN" --name Parley-v1.0.0-arm64-apk --dir release/app
@@ -73,6 +78,10 @@ jobs:
             gh run download "$CALLS_RUN" --name ParleyCalls-Android-apk --dir release/calls
             [ "$(cat release/calls/calls-release.apk.signing)" = stable ] || { echo 'ParleyCalls APK is not stably signed'; exit 1; }
             cp release/calls/calls-release.apk release/assets/ParleyCalls-v1.0.0-arm64.apk
+          fi
+          if [ -n "$EXTENSION_RUN" ]; then
+            gh run download "$EXTENSION_RUN" --name Parley-browser-extension --dir release/extension
+            cp release/extension/Parley-Bridge.zip release/assets/
           fi
           [ -n "$(ls -A release/assets)" ] || { echo 'No deliverables were provided'; exit 1; }
           for f in release/assets/*; do [ -s "$f" ] || { echo "Empty asset: $f"; exit 1; }; done

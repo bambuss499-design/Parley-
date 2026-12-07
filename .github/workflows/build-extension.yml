@@ -1,0 +1,30 @@
+name: Build Parley browser extension
+on:
+  push:
+    branches: [main, 'arena/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Verify extension and launcher resources
+        run: |
+          (cd desktop && node scripts/check-extension.mjs)
+          node desktop/scripts/check-brand-resources.mjs
+      - name: Package extension
+        run: |
+          mkdir -p release
+          (cd desktop/extension && zip -q -r ../../release/Parley-Bridge.zip .)
+          unzip -t release/Parley-Bridge.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Parley-browser-extension
+          path: release/Parley-Bridge.zip
+          if-no-files-found: error
+          retention-days: 30
