@@ -137,7 +137,7 @@ export function SettingsView({
       <CallsPairingPanel />
       <div className="space-y-2 rounded-xl border p-4" style={{borderColor:'var(--glass-border)'}}>
         <h3 className="font-semibold">Ten-minute away invitation (experimental)</h3>
-        <p className="text-xs">Arm for the current chat. After ten minutes of Windows inactivity, send one invitation to the connected phone. The phone must remain open; this is a push-to-talk invitation, not a background call. Idle detection is approximate and delivery is not guaranteed.</p>
+        <p className="text-xs">Arm for the current chat. After ten minutes of Windows inactivity, send one invitation to the connected phone. Enable background listening on the phone for a notification; accepting opens a speech conversation, not a cellular call. Idle detection is approximate and delivery is not guaranteed.</p>
         <p className="text-xs" role="status">{awayInviteStatus}</p>
         <div className="flex gap-2"><button className="rounded-lg border px-3 py-2" onClick={onArmAwayInvitation}>Arm for this chat</button><button className="rounded-lg border px-3 py-2" onClick={onDisarmAwayInvitation}>Disarm</button></div>
       </div>

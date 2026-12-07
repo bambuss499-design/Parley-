@@ -1,6 +1,8 @@
 package app.parley.calls
 
 import android.os.Bundle
+import android.content.Intent
+import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,6 +43,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { CallsTheme { CallsApp() } }
     }
+    override fun onStart() {
+        super.onStart(); ConnectionHub.activityVisible = true
+        val incoming = ConnectionHub.pending() != null
+        setShowWhenLocked(incoming); setTurnScreenOn(incoming)
+        if (incoming) CallListenerService.dismissInvitation()
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent); setIntent(intent)
+        val incoming = ConnectionHub.pending() != null
+        setShowWhenLocked(incoming); setTurnScreenOn(incoming)
+        if (incoming) CallListenerService.dismissInvitation()
+    }
+    override fun onStop() { ConnectionHub.activityVisible = false; super.onStop() }
 }
 
 @Composable
@@ -98,6 +113,7 @@ private fun CallsApp() {
     val drafts = remember { mutableStateMapOf<String, String>() }
     var sending by remember { mutableStateOf(false) }
     var voicePending by remember { mutableStateOf(false) }
+    var autoVoice by remember { mutableStateOf(false) }
     var voiceWaiting by remember { mutableStateOf(false) }
     var voiceBaseline by remember { mutableStateOf<String?>(null) }
     var showAuto by remember { mutableStateOf(false) }
@@ -108,21 +124,23 @@ private fun CallsApp() {
     var partialChats by remember { mutableStateOf(false) }
     var partialMessages by remember { mutableStateOf(false) }
     var unpairDialog by remember { mutableStateOf(false) }
+    var keepListening by remember { mutableStateOf(ConnectionHub.serviceActive) }
     var incomingVoiceChat by remember { mutableStateOf<String?>(null) }
     val secureStore = remember { SecureStore(context) }
     val deviceId = remember {
         preferences.getString("device_id", null) ?: randomDeviceId().also { preferences.edit().putString("device_id", it).commit() }
     }
-    val client = remember { PairClient(context, object : PairClient.Events {
+    val uiEvents = remember { object : PairClient.Events {
         override fun status(message: String) {
             pairNotice = if (sending && message.contains("ended", true)) "$message The last request may have been accepted. Check the computer and refresh before retrying." else message
             if (message.contains("ended", true)) {
                 pairing = message.contains("Trying the relay", true)
+                if (!pairing) keepListening = false
                 connected = false; sending = false; voicePending = false; voiceWaiting = false; incomingVoiceChat = null
             }
         }
         override fun compareFingerprint(value: String) { fingerprint = value }
-        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = ""; incomingVoiceChat = null }
+        override fun failed(message: String) { keepListening = false; pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = ""; incomingVoiceChat = null }
         override fun received(json: String) {
             runCatching {
                 val data = org.json.JSONObject(json)
@@ -157,27 +175,42 @@ private fun CallsApp() {
             }.onFailure { pairNotice = "The computer sent an invalid response." }
         }
         override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; preferences.edit().putString("lan_url", lan).apply(); pairNotice = "Connected. Open the same chat on your computer to send a message." }
-    }) }
+    } }
+    val client = remember { ConnectionHub.client(context) }
     LaunchedEffect(Unit) {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
     }
-    DisposableEffect(client) { onDispose { client.cancel() } }
+    DisposableEffect(uiEvents) {
+        ConnectionHub.attach(uiEvents)
+        onDispose { ConnectionHub.detach(uiEvents); if (!ConnectionHub.serviceActive) ConnectionHub.disconnect() }
+    }
+    fun startListeningService() {
+        if (!ConnectionHub.connected) { pairNotice = "Connect to the computer first."; return }
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, CallListenerService::class.java))
+            keepListening = true
+            pairNotice = "Background listening enabled. Android may still stop the connection."
+        } catch (error: Exception) { keepListening = false; pairNotice = "Could not start background listening: ${error.message}" }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startListeningService() else pairNotice = "Notifications are required for background invitations."
+    }
     LaunchedEffect(incomingVoiceChat) {
         if (incomingVoiceChat != null) { kotlinx.coroutines.delay(60_000); incomingVoiceChat = null }
     }
     incomingVoiceChat?.let { id ->
-        AlertDialog(onDismissRequest = { incomingVoiceChat = null },
+        AlertDialog(onDismissRequest = { incomingVoiceChat = null; ConnectionHub.clearInvitation() },
             title = { Text("Voice conversation invitation") },
-            text = { Text("Your paired computer invited you to a foreground push-to-talk chat. This is not a phone call. Microphone use starts only when you tap Speak.") },
+            text = { Text("Answer to start an automated voice conversation with your computer. Your spoken words are transcribed and sent automatically; speech services may use the network. The microphone requires permission and works only while this screen is open. This is not a cellular or emergency call.") },
             confirmButton = { TextButton(onClick = {
-                incomingVoiceChat = null
+                incomingVoiceChat = null; ConnectionHub.clearInvitation()
                 if (connected && !sending) {
                     selectedChat = chats.firstOrNull { it.id == id } ?: ChatSummary(id, "Computer chat")
-                    chatLines = emptyList(); voiceWaiting = false; page = Page.VoiceChat
+                    chatLines = emptyList(); voiceWaiting = false; autoVoice = true; page = Page.VoiceChat
                     if (!client.requestChat(id)) pairNotice = "The connection ended. Reconnect to continue."
                 } else pairNotice = "The phone is busy or disconnected. Reconnect and open the chat manually."
             }) { Text("Open voice chat") } },
-            dismissButton = { TextButton(onClick = { incomingVoiceChat = null }) { Text("Dismiss") } })
+            dismissButton = { TextButton(onClick = { incomingVoiceChat = null; ConnectionHub.clearInvitation() }) { Text("Dismiss") } })
     }
     LaunchedEffect(connected) { if (connected && !client.requestChats()) pairNotice = "Could not request chats." }
     LaunchedEffect(page, selectedChat?.id, connected, sending) {
@@ -260,7 +293,7 @@ private fun CallsApp() {
                             if (line.partial || line.attachments) Text(if (line.partial && line.attachments) "Text shortened; attachments omitted." else if (line.partial) "Text shortened." else "Attachments omitted.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    OutlinedButton(onClick = { voiceWaiting = false; page = Page.VoiceChat }, enabled = connected && !sending) { Text("Voice conversation") }
+                    OutlinedButton(onClick = { voiceWaiting = false; autoVoice = false; page = Page.VoiceChat }, enabled = connected && !sending) { Text("Voice conversation") }
                     OutlinedButton(onClick = { showAuto = !showAuto }, enabled = connected && !sending) { Text(if (showAuto) "Hide autopilot" else "Autopilot controls") }
                     if (showAuto) {
                         Text("Read-only, foreground autopilot on the computer. The same chat must be open there. API use may incur charges; no file changes or background calls.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -296,7 +329,7 @@ private fun CallsApp() {
                     OutlinedButton(onClick = { page = Page.Chats }, enabled = !sending) { Text("Back to chats") }
                 }
                 Page.VoiceChat -> VoiceConversation(
-                    connected = connected, sending = sending, waiting = voiceWaiting,
+                    connected = connected, sending = sending, waiting = voiceWaiting, automatic = autoVoice,
                     latestAnswer = chatLines.lastOrNull { it.role == "assistant" }, baseline = voiceBaseline,
                     notice = pairNotice,
                     onSubmit = { text ->
@@ -327,11 +360,28 @@ private fun CallsApp() {
                     Text("Voice", style = MaterialTheme.typography.titleMedium)
                     Text("Test speech on this device. This does not start a call or send a transcript.")
                     OutlinedButton(onClick = { page = Page.Call }) { Text("Check voice") }
+                    Text("Background invitations", style = MaterialTheme.typography.titleMedium)
+                    Text("Keep the encrypted connection open with a persistent notification. Voice invitations can vibrate and appear on the lock screen. Android can still suspend or stop the service; keep the computer connected. Audio begins only in the opened voice screen.")
+                    if (!keepListening) Button(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else startListeningService()
+                    }, enabled = connected) { Text("Enable background listening") }
+                    else OutlinedButton(onClick = {
+                        context.stopService(Intent(context, CallListenerService::class.java)); keepListening = false
+                        pairNotice = "Background listening stopped; reconnect if needed."
+                    }) { Text("Stop background listening") }
+                    Text("Allow notification and full-screen permissions in Android settings if prompted. The device controls sound and vibration.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (Build.VERSION.SDK_INT >= 34 && !context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) {
+                        OutlinedButton(onClick = {
+                            runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:${context.packageName}"))) }
+                                .onFailure { pairNotice = "Open Android settings to allow full-screen notifications." }
+                        }) { Text("Full-screen notification settings") }
+                    }
                     Text("Paired computer", style = MaterialTheme.typography.titleMedium)
                     Text(if (paired) "Paired. Text chats are available while connected." else "Not paired")
                     OutlinedButton(onClick = { unpairDialog = true }, enabled = paired) { Text("Unpair") }
                     if (unpairDialog) AlertDialog(onDismissRequest = { unpairDialog = false }, title = { Text("Unpair computer?") }, text = { Text("Remove the stored key from this phone. Also unpair on your computer.") }, confirmButton = {
-                        TextButton(onClick = { client.cancel(); runCatching { secureStore.clear() }.onSuccess { paired = false; connected = false; chats = emptyList(); chatLines = emptyList(); drafts.clear(); chatDraft = ""; pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
+                        TextButton(onClick = { context.stopService(Intent(context, CallListenerService::class.java)); keepListening = false; ConnectionHub.disconnect(); runCatching { secureStore.clear() }.onSuccess { paired = false; connected = false; chats = emptyList(); chatLines = emptyList(); drafts.clear(); chatDraft = ""; pairNotice = "Unpaired on this phone. Also unpair on the computer." }.onFailure { pairNotice = "Could not remove the saved pairing." }; unpairDialog = false; page = Page.Pair }) { Text("Unpair") }
                     }, dismissButton = { TextButton(onClick = { unpairDialog = false }) { Text("Cancel") } })
                 }
             }
@@ -376,14 +426,18 @@ private fun VoiceCheck(onEnd: () -> Unit) {
 
 /** Foreground push-to-talk chat, not an Android phone call or background service. */
 @Composable
-private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boolean, latestAnswer: ChatLine?, baseline: String?, notice: String, onSubmit: (String) -> Unit, onAnswerSpoken: () -> Unit, onEnd: () -> Unit) {
+private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boolean, automatic: Boolean, latestAnswer: ChatLine?, baseline: String?, notice: String, onSubmit: (String) -> Unit, onAnswerSpoken: () -> Unit, onEnd: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var caption by remember { mutableStateOf("") }
     var finalCaption by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Tap Speak to dictate a message.") }
     var voice by remember { mutableStateOf<VoiceSession?>(null) }
+    var autoActive by remember { mutableStateOf(automatic) }
+    val canAutoListen = rememberUpdatedState(autoActive && connected && !sending)
     DisposableEffect(context) {
-        val session = VoiceSession(context, { text, final -> caption = text; finalCaption = final }, { status = it })
+        val session = VoiceSession(context, { text, final -> caption = text; finalCaption = final }, { status = it }, {
+            if (canAutoListen.value && ConnectionHub.activityVisible) voice?.listen()
+        })
         voice = session
         onDispose { session.close(); voice = null }
     }
@@ -395,8 +449,27 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voice?.listen() else status = "Microphone permission is required."
     }
+    LaunchedEffect(voice, automatic) {
+        if (automatic && voice != null && connected) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
+            else microphone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(finalCaption, caption, autoActive, sending, waiting, connected) {
+        if (autoActive && finalCaption && caption.isNotBlank() && !sending && !waiting && connected) {
+            val text = caption.trim(); finalCaption = false; caption = ""; onSubmit(text)
+        }
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, voice) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { autoActive = false; voice?.mute() }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     Text("Voice conversation", style = MaterialTheme.typography.headlineMedium)
-    Text("Keep this screen open and the same chat open on your computer. Speech recognition or the selected voice may use a network. Long responses are shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(if (automatic) "Voice conversation: recognized speech is sent automatically. Audio pauses when you leave this screen. Not a cellular or emergency call. Speech services may use a network; long responses are shortened." else "Keep this screen open and the same chat open on your computer. Speech recognition or the selected voice may use a network. Long responses are shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(112.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp)
             .background(MaterialTheme.colorScheme.primary, CircleShape).clickable(enabled = connected && !sending) {
@@ -413,7 +486,7 @@ private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boo
     if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSubmit(caption.trim()); finalCaption = false }, enabled = connected && !sending && !waiting && finalCaption && caption.isNotBlank()) { Text("Send transcript") }
-        OutlinedButton(onClick = { voice?.mute() }) { Text("Mute") }
+        OutlinedButton(onClick = { autoActive = false; voice?.mute() }) { Text("Mute") }
         OutlinedButton(onClick = onEnd, enabled = !sending) { Text("End") }
     }
 }

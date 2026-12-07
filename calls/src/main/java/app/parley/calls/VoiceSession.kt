@@ -9,17 +9,19 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.text.BreakIterator
 import java.util.Locale
 import java.util.UUID
 
 /** Local voice primitives for a future authenticated call. Own on the main thread. */
-class VoiceSession(context: Context, private val onCaption: (String, Boolean) -> Unit, private val onStatus: (String) -> Unit) {
+class VoiceSession(context: Context, private val onCaption: (String, Boolean) -> Unit, private val onStatus: (String) -> Unit, private val onPlaybackComplete: () -> Unit = {}) {
     private val app = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var closed = false
+    @Volatile private var lastUtterance: String? = null
     private val main = Handler(Looper.getMainLooper())
     private fun status(message: String) {
         if (Looper.myLooper() == Looper.getMainLooper()) onStatus(message)
@@ -32,6 +34,16 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
                 val engine = tts
                 val local = engine?.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == Locale.getDefault().language }
                 if (local != null) engine?.voice = local else engine?.language = Locale.getDefault()
+                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onError(utteranceId: String?) { lastUtterance = null; status("Voice playback failed.") }
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId != null && utteranceId == lastUtterance) {
+                            lastUtterance = null
+                            main.post { if (!closed) onPlaybackComplete() }
+                        }
+                    }
+                })
                 ttsReady = engine != null
                 status(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
             } else if (!closed) status("Text to speech is unavailable. Check your device voice settings.")
@@ -41,6 +53,7 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
     fun listen() {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (closed) return
+        lastUtterance = null
         tts?.stop() // Explicit barge-in cancels queued speech.
         recognizer?.destroy()
         recognizer = null
@@ -75,15 +88,17 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
         tts?.stop()
         val chunks = sentenceChunks(text)
         if (chunks.isEmpty()) { status("There is no text to read."); return false }
-        for (sentence in chunks) {
-            if (tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, UUID.randomUUID().toString()) != TextToSpeech.SUCCESS) {
-                tts?.stop(); status("Could not read the answer. Check your device voice settings."); return false
+        val ids = chunks.map { UUID.randomUUID().toString() }
+        lastUtterance = ids.last()
+        for ((index, sentence) in chunks.withIndex()) {
+            if (tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, ids[index]) != TextToSpeech.SUCCESS) {
+                lastUtterance = null; tts?.stop(); status("Could not read the answer. Check your device voice settings."); return false
             }
         }
         return true
     }
-    fun mute() { recognizer?.cancel(); tts?.stop(); status("Muted") }
-    fun close() { closed = true; recognizer?.destroy(); recognizer = null; tts?.stop(); tts?.shutdown(); tts = null }
+    fun mute() { lastUtterance = null; recognizer?.cancel(); tts?.stop(); status("Muted") }
+    fun close() { closed = true; lastUtterance = null; recognizer?.destroy(); recognizer = null; tts?.stop(); tts?.shutdown(); tts = null }
 }
 
 internal fun sentenceChunks(text: String): List<String> {
