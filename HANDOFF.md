@@ -474,3 +474,44 @@ Tests: mobile asserts absent-when-off, appended-when-on, never-the-default;
 Rust covers seed/list/delete around the flag and the three migration cases.
 Gates: build, 79/79 behaviour, 44+28 contrast, unslop clean (14 rules, 106
 files), all eight workflows green.
+
+## Statistics: real prices, less copy (2026-12-06)
+
+The spend section had nothing to show because nothing wrote the numbers. Cloud
+replies emit `chat-done` with `token_count: None` unconditionally, and the SSE
+parser threw away the `usage` block every provider sends. `SUM(token_count)` was
+therefore zero for every cloud model, so the only thing Statistics could price
+was local runs, which have no list price. That is why the panel said "no priced
+model" no matter how much work had gone through it.
+
+The provider stream now keeps what it is told: OpenAI's `prompt_tokens` and
+`completion_tokens` from its final chunk (after requesting
+`stream_options.include_usage`), Anthropic's split across `message_start` and
+`message_delta`, Gemini's `usageMetadata`. Rounds add up because a continuation is
+billed separately. The counts reach the message row in `input_tokens` and
+`output_tokens`, then the usage report, then the pricer. Where the provider
+reported nothing, the old character estimate is still used and the screen says
+so, instead of presenting a guess as a bill.
+
+Two bugs were found by the tests added with the fix:
+
+- Anthropic sends `output_tokens: 1` on `message_start` before the real count.
+  `merge` used `or`, so the placeholder won and every Claude reply would have
+  been priced as a single output token. Later readings now win; input still falls
+  back, since `message_delta` omits it.
+- The merge was also wrong for cross-round totals until `add_opt` was kept
+  separate from `merge`. Adding must sum; merging within a response must replace.
+
+The Arena router is unpriced on purpose and now says so. It picks a model per
+request and does not report which one, so any figure would be invented. The
+picker labels it "routed, price depends on the model picked", and Statistics
+explains the gap per group: ran locally, went through the router, or has no list
+price on file.
+
+Copy that restated itself is gone: the two-swatch streak legend, and the
+separate hour/history notes, now one line.
+
+Measured on a sample report: the old estimate was 16% low, and produced no figure
+at all for the router. Tests: four Rust cases (three usage shapes, absent staying
+absent, cross-round addition, later-reading-wins) and three spend tests.
+Gates: build, 82/82 behaviour, 44+28 contrast, unslop clean.
