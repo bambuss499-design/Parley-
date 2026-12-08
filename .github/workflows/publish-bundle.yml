@@ -41,7 +41,9 @@ jobs:
           fi
           case "$run" in ''|*[!0-9]*) echo 'A numeric combined-build run ID is required.'; exit 1;; esac
           tag='${{ inputs.tag }}'
-          # Default when the workflow runs from a .release/publish-bundle push.
+          # On a .release/publish-bundle push, line 2 names the release. The literal
+          # fallback is only for the first ever run of this workflow.
+          [ -n "$tag" ] || tag=$(sed -n '2p' .release/publish-bundle | sed -n 's/.*[Rr]elease \([A-Za-z0-9._-]*[A-Za-z0-9_-]\).*/\1/p')
           [ -n "$tag" ] || tag='v1.0.0-studio-paper-3'
           case "$tag" in ''|*[!a-zA-Z0-9._-]*|-*) echo 'Invalid release tag.'; exit 1;; esac
           sha=$(gh run view "$run" --json headSha --jq .headSha)
@@ -91,6 +93,11 @@ jobs:
           # Idempotent: a release that already exists gets the asset uploaded
           # rather than causing the whole run to fail on a duplicate tag.
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            # An existing release may be a hand-made placeholder with no asset.
+            # Fill in its notes once, then upload; never clobber a hand-written body.
+            if [ -z "$(gh release view "$RELEASE_TAG" --json body --jq .body)" ]; then
+              gh release edit "$RELEASE_TAG" --notes-file notes.txt || true
+            fi
             publish=(release upload "$RELEASE_TAG" Parley-Windows-and-Android.zip --clobber)
           else
             publish=(release create "$RELEASE_TAG" Parley-Windows-and-Android.zip
