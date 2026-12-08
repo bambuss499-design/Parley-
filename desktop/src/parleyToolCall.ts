@@ -1,0 +1,81 @@
+/**
+ * The small tool protocol Parley speaks to models.
+ *
+ * Models cannot call into the app. What they can do is end an answer with a
+ * fenced JSON block asking for something, and the app acts on it. That is how
+ * Roblox Studio tools work, and it is the only mechanism that does not require
+ * a paid tool-use API on every provider.
+ *
+ *   ```json
+ *   {"tool": "parley_call", "arguments": {"action": "invite"}}
+ *   ```
+ *
+ * Kept separate from robloxToolCall.ts because these tools belong to Parley
+ * itself, have no approval step, and carry no arguments that need validating by
+ * a server.
+ */
+export type ParleyTool = 'parley_call';
+
+export type ParleyAction = { tool: ParleyTool; action: 'invite' };
+
+/** The command protocol block, stated the same way everywhere it is offered. */
+export const PARLEY_CALL_PROTOCOL = `Parley tools are available. To use one, end your reply with a fenced json block:
+\`\`\`json
+{"tool": "parley_call", "arguments": {"action": "invite"}}
+\`\`\`
+parley_call with action "invite" rings the paired phone and opens a voice call with the person who owns it. Use it when they ask to be called, to talk, or to have the app ring them. Do not claim you have called until this block has run.`;
+
+/**
+ * Find a parley_call request in an answer.
+ *
+ * Accepts the same shapes models actually emit: a fenced block, a bare object,
+ * `name`/`parameters` instead of `tool`/`arguments`, and the action either as
+ * an argument or as the tool name's suffix.
+ */
+export function parseParleyToolCall(answer: string): ParleyAction | null {
+  const candidates: string[] = [];
+  for (const match of answer.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) candidates.push(match[1]);
+  const inline = answer.match(/(\{\s*"(?:tool|name)"\s*:\s*"parley_call"[\s\S]*?\})/)?.[1];
+  if (inline) candidates.push(inline);
+  // A model that strips the fence still gets understood.
+  candidates.push(answer);
+
+  for (const raw of candidates) {
+    // The bare-answer candidate may contain the object inside prose; pull it out.
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start === -1 || end <= start) continue;
+    let value: { tool?: unknown; name?: unknown; arguments?: unknown; parameters?: unknown; action?: unknown };
+    try {
+      value = JSON.parse(raw.slice(start, end + 1));
+    } catch {
+      continue;
+    }
+    const name = typeof value.tool === 'string' ? value.tool : typeof value.name === 'string' ? value.name : null;
+    if (name !== 'parley_call') continue;
+    const args = value.arguments && typeof value.arguments === 'object' && !Array.isArray(value.arguments)
+      ? (value.arguments as Record<string, unknown>)
+      : value.parameters && typeof value.parameters === 'object' && !Array.isArray(value.parameters)
+        ? (value.parameters as Record<string, unknown>)
+        : {};
+    const action = typeof args.action === 'string' ? args.action : typeof value.action === 'string' ? value.action : 'invite';
+    // invite is the only action today. An unknown one is ignored rather than
+    // treated as invite, so a model cannot invent its way into ringing a phone.
+    if (action !== 'invite') continue;
+    return { tool: 'parley_call', action: 'invite' };
+  }
+  return null;
+}
+
+/**
+ * Remove the tool block from an answer before it is stored or read aloud.
+ *
+ * The block is a request, not prose. Leaving it in the bubble shows the reader
+ * raw JSON and makes the spoken version read punctuation aloud.
+ */
+export function stripParleyToolCall(answer: string): string {
+  return answer
+    .replace(/```(?:json)?\s*\{[\s\S]*?"parley_call"[\s\S]*?\}\s*```/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

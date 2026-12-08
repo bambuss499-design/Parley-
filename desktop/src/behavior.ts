@@ -16,6 +16,16 @@ export function composeSystemPrompt(personality: string, conversationId: string)
   return joinInstructions(SAFETY_INSTRUCTION, personality, effectiveBehavior(conversationId));
 }
 
+/**
+ * Add the Parley tool protocol, but only when a phone is actually paired.
+ *
+ * Offering it with no phone teaches the model to promise a call it cannot
+ * make, which is worse than saying nothing about calling at all.
+ */
+export function withParleyTools(prompt: string, phonePaired: boolean, protocol: string): string {
+  return phonePaired ? joinInstructions(prompt, protocol) : prompt;
+}
+
 /** Cloud chats must not inherit the local "you are Parley" persona silently. */
 export const API_PERSONALITY_KEY = 'parley.arena.usePersonality';
 /**

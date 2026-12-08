@@ -1,8 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  The launcher foreground on the 108dp adaptive canvas.
+
+  The launcher crops whatever sits outside the middle 66dp, so the mark has to
+  live there and be centred on the canvas. The previous version filled the safe
+  zone top to bottom and sat 8dp left of centre, which is why the icon read as
+  broken: the shape was cut off at the edges and pushed to one side.
+
+  Now it covers just over half the safe zone and is centred on 54,54.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="-14.7" android:translateY="-15" android:scaleX="6" android:scaleY="6">
-        <path android:fillColor="#F2F1EC" android:fillType="nonZero" android:pathData="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" />
+    <group
+        android:translateX="20.945"
+        android:translateY="16.364"
+        android:scaleX="3.2727"
+        android:scaleY="3.2727">
+        <path
+            android:fillColor="#F2F1EC"
+            android:fillType="nonZero"
+            android:pathData="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" />
     </group>
 </vector>

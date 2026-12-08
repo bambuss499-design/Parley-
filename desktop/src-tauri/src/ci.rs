@@ -64,11 +64,30 @@ fn allowed(root: &Path) -> Vec<String> {
         commands.push(format!("{gradle} test"));
         commands.push(format!("{gradle} assembleDebug"));
     }
-    commands.extend([
-        "git status --short".to_string(),
-        "git diff --stat".to_string(),
-    ]);
+    // Git steps only where git applies. `git status` walks up to find a
+    // repository, so inside a subdirectory of one it works and stays useful.
+    if is_git_work_tree(root) {
+        commands.extend([
+            "git status --short".to_string(),
+            "git diff --stat".to_string(),
+        ]);
+    }
     commands.sort(); commands.dedup(); commands
+}
+
+/// True when git has a work tree at or above this folder.
+///
+/// Offering `git status` outside one was the whole of the reported failure: the
+/// connected folder was a plain Documents directory, so the plan listed two git
+/// commands and nothing else, and both exited 128. A command that cannot work
+/// here is not a step, it is a broken button.
+fn is_git_work_tree(root: &Path) -> bool {
+    let mut cursor = Some(root);
+    while let Some(dir) = cursor {
+        if dir.join(".git").exists() { return true; }
+        cursor = dir.parent();
+    }
+    false
 }
 
 fn split_command(command: &str) -> Option<(String, Vec<String>)> {
@@ -146,4 +165,57 @@ pub async fn ci_run(app: tauri::AppHandle, command: String) -> Result<CiResult, 
     }
     let code = output.status.code();
     Ok(CiResult { ok: output.status.success(), command: requested, code, output: text })
+}
+
+#[cfg(test)]
+mod ci_tests {
+    use super::*;
+
+    #[test]
+    fn a_plain_folder_gets_no_git_steps() {
+        // The reported failure: a Documents folder with no repository, where the
+        // only plan on offer was two git commands that both exit 128.
+        let dir = std::env::temp_dir().join("parley-ci-plain-folder");
+        std::fs::create_dir_all(&dir).unwrap();
+        let plan = allowed(&dir);
+        assert!(!plan.iter().any(|c| c.starts_with("git ")), "got {plan:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_repository_gets_its_git_steps() {
+        let dir = std::env::temp_dir().join("parley-ci-repo-folder");
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        let plan = allowed(&dir);
+        assert!(plan.contains(&"git status --short".to_string()), "got {plan:?}");
+        assert!(plan.contains(&"cargo check".to_string()), "got {plan:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_subdirectory_of_a_repository_still_offers_git() {
+        // Git walks up to the work tree, so a project folder picked inside a
+        // bigger checkout can still be inspected.
+        let outer = std::env::temp_dir().join("parley-ci-outer-repo");
+        let inner = outer.join("project");
+        std::fs::create_dir_all(outer.join(".git")).unwrap();
+        std::fs::create_dir_all(&inner).unwrap();
+        let plan = allowed(&inner);
+        assert!(plan.contains(&"git status --short".to_string()), "got {plan:?}");
+        std::fs::remove_dir_all(&outer).ok();
+    }
+
+    #[test]
+    fn package_scripts_are_allow_listed_by_name() {
+        let dir = std::env::temp_dir().join("parley-ci-node-project");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("package.json"),
+            r#"{"scripts":{"build":"tsc","test":"node --test","evil":"rm -rf /","deploy":"aws s3 sync ."}}"#).unwrap();
+        let plan = allowed(&dir);
+        assert!(plan.contains(&"npm run build".to_string()), "got {plan:?}");
+        assert!(plan.contains(&"npm run test".to_string()), "got {plan:?}");
+        assert!(!plan.iter().any(|c| c.contains("evil") || c.contains("deploy")), "got {plan:?}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

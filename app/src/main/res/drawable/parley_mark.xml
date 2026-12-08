@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Parley mark for use inside the app, as opposed to the launcher icon.
+
+  The launcher foreground is drawn on a 108dp adaptive canvas, where the system
+  crops to a safe zone and the glyph is deliberately small and offset. Reusing
+  it inside the app put a 9.6dp-wide glyph 7.1dp from the left edge of a 28dp
+  box, so the logo looked broken at every size it is used.
+
+  This one is the same path from brand/parley-mark.svg, scaled to fill the 24dp
+  viewport minus an optical margin and centred on both axes. Tint it with a
+  ColorFilter; the fill here is white so a tint has something to replace.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group
+        android:translateX="0.0636"
+        android:translateY="-1.5909"
+        android:scaleX="1.1818"
+        android:scaleY="1.1818">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="nonZero"
+            android:pathData="M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z" />
+    </group>
+</vector>

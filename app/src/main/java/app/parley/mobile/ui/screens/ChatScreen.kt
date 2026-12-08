@@ -1076,11 +1076,13 @@ private fun ParleyMark(size: Int) {
         modifier = Modifier.size(size.dp).clip(RoundedCornerShape(percent = 27)).background(palette.accentPrimary),
         contentAlignment = Alignment.Center
     ) {
+        // R.drawable.parley_mark, not the launcher foreground: that one is drawn
+        // for a 108dp adaptive canvas and sat off-centre in these small boxes.
         Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.parley_mark),
             contentDescription = null,
             colorFilter = ColorFilter.tint(if (palette.isDark) Color(0xFF0B1022) else Color.White),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(size.dp / 6)
         )
     }
 }
