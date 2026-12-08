@@ -64,21 +64,35 @@ jobs:
           Source commit: ${SOURCE_SHA}
           Combined build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}
 
+          This build replaces the glass-and-gradient look with Studio: ink, paper and
+          graphite, one signal colour, flat surfaces and hairlines. Settings > Theme
+          switches between Studio, Daylight (the same drawing on white paper) and
+          Classic, which is the previous blue palette kept for anyone who prefers it.
+
+          New: a Statistics tab built from local message history, with daily activity
+          bars, spend estimated from list prices and a streak strip. Local models are
+          reported as "not priced" rather than guessed at.
+
           Windows includes the NSIS installer and portable ZIP. The Parley Android APK
           and ParleyCalls APK may be debug-signed, so they are for testing and may not
           upgrade an installation signed with another key. Back up before installing.
 
-          Team canvas, the Claude theme and Roblox Studio MCP are new and have not been
-          exercised in a real desktop window here. Roblox Studio MCP requires Studio's
-          built-in MCP server to be enabled, and has not been tested against a live
-          Studio session. Use a copy of a place and approve every write.
+          Team canvas, the Claude theme and Roblox Studio MCP remain new and have not
+          been exercised in a real desktop window here. Roblox Studio MCP requires
+          Studio's built-in MCP server to be enabled, and has not been tested against a
+          live Studio session. Use a copy of a place and approve every write.
 
           ParleyCalls pairing, voice and background notifications remain experimental
           and are not verified on a physical Android device. This is not a cellular or
           emergency call service. General automatic undo is not implemented.
           NOTES
-          gh release create "$RELEASE_TAG" Parley-Windows-and-Android.zip \
+          # Fail loudly with the reason: a bare non-zero exit here is invisible
+          # outside the runner, because run logs are not always reachable.
+          if ! gh release create "$RELEASE_TAG" Parley-Windows-and-Android.zip \
             --target "$SOURCE_SHA" \
             --title "Parley $RELEASE_TAG" \
             --prerelease \
-            --notes-file notes.txt
+            --notes-file notes.txt; then
+            echo "::error title=release create failed::tag=$RELEASE_TAG sha=$SOURCE_SHA zip=$(stat -c %s Parley-Windows-and-Android.zip) bytes"
+            exit 1
+          fi
