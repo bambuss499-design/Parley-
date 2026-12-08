@@ -1,0 +1,595 @@
+{
+  "days": [
+    {
+      "startMs": 1788998400000,
+      "messages": 2,
+      "tokens": 714
+    },
+    {
+      "startMs": 1789084800000,
+      "messages": 3,
+      "tokens": 1839
+    },
+    {
+      "startMs": 1789171200000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1789257600000,
+      "messages": 6,
+      "tokens": 3324
+    },
+    {
+      "startMs": 1789344000000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1789430400000,
+      "messages": 4,
+      "tokens": 1236
+    },
+    {
+      "startMs": 1789516800000,
+      "messages": 4,
+      "tokens": 1556
+    },
+    {
+      "startMs": 1789603200000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1789689600000,
+      "messages": 3,
+      "tokens": 1482
+    },
+    {
+      "startMs": 1789776000000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1789862400000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1789948800000,
+      "messages": 3,
+      "tokens": 930
+    },
+    {
+      "startMs": 1790035200000,
+      "messages": 6,
+      "tokens": 3414
+    },
+    {
+      "startMs": 1790121600000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1790208000000,
+      "messages": 5,
+      "tokens": 3005
+    },
+    {
+      "startMs": 1790294400000,
+      "messages": 4,
+      "tokens": 1244
+    },
+    {
+      "startMs": 1790380800000,
+      "messages": 4,
+      "tokens": 2316
+    },
+    {
+      "startMs": 1790467200000,
+      "messages": 3,
+      "tokens": 915
+    },
+    {
+      "startMs": 1790553600000,
+      "messages": 1,
+      "tokens": 303
+    },
+    {
+      "startMs": 1790640000000,
+      "messages": 4,
+      "tokens": 1392
+    },
+    {
+      "startMs": 1790726400000,
+      "messages": 2,
+      "tokens": 988
+    },
+    {
+      "startMs": 1790812800000,
+      "messages": 1,
+      "tokens": 556
+    },
+    {
+      "startMs": 1790899200000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1790985600000,
+      "messages": 2,
+      "tokens": 1132
+    },
+    {
+      "startMs": 1791072000000,
+      "messages": 6,
+      "tokens": 3774
+    },
+    {
+      "startMs": 1791158400000,
+      "messages": 1,
+      "tokens": 332
+    },
+    {
+      "startMs": 1791244800000,
+      "messages": 4,
+      "tokens": 2288
+    },
+    {
+      "startMs": 1791331200000,
+      "messages": 5,
+      "tokens": 1880
+    },
+    {
+      "startMs": 1791417600000,
+      "messages": 2,
+      "tokens": 658
+    },
+    {
+      "startMs": 1791504000000,
+      "messages": 10,
+      "tokens": 3120
+    },
+    {
+      "startMs": 1791590400000,
+      "messages": 11,
+      "tokens": 3410
+    },
+    {
+      "startMs": 1791676800000,
+      "messages": 11,
+      "tokens": 4235
+    },
+    {
+      "startMs": 1791763200000,
+      "messages": 9,
+      "tokens": 5652
+    },
+    {
+      "startMs": 1791849600000,
+      "messages": 10,
+      "tokens": 4980
+    },
+    {
+      "startMs": 1791936000000,
+      "messages": 14,
+      "tokens": 6160
+    },
+    {
+      "startMs": 1792022400000,
+      "messages": 9,
+      "tokens": 5211
+    },
+    {
+      "startMs": 1792108800000,
+      "messages": 9,
+      "tokens": 4185
+    },
+    {
+      "startMs": 1792195200000,
+      "messages": 6,
+      "tokens": 2442
+    },
+    {
+      "startMs": 1792281600000,
+      "messages": 14,
+      "tokens": 5208
+    },
+    {
+      "startMs": 1792368000000,
+      "messages": 13,
+      "tokens": 5252
+    },
+    {
+      "startMs": 1792454400000,
+      "messages": 3,
+      "tokens": 1722
+    },
+    {
+      "startMs": 1792540800000,
+      "messages": 6,
+      "tokens": 3288
+    },
+    {
+      "startMs": 1792627200000,
+      "messages": 9,
+      "tokens": 4095
+    },
+    {
+      "startMs": 1792713600000,
+      "messages": 13,
+      "tokens": 6617
+    },
+    {
+      "startMs": 1792800000000,
+      "messages": 6,
+      "tokens": 3546
+    },
+    {
+      "startMs": 1792886400000,
+      "messages": 3,
+      "tokens": 1020
+    },
+    {
+      "startMs": 1792972800000,
+      "messages": 10,
+      "tokens": 4940
+    },
+    {
+      "startMs": 1793059200000,
+      "messages": 4,
+      "tokens": 1820
+    },
+    {
+      "startMs": 1793145600000,
+      "messages": 4,
+      "tokens": 2120
+    },
+    {
+      "startMs": 1793232000000,
+      "messages": 8,
+      "tokens": 2400
+    },
+    {
+      "startMs": 1793318400000,
+      "messages": 12,
+      "tokens": 3828
+    },
+    {
+      "startMs": 1793404800000,
+      "messages": 14,
+      "tokens": 7910
+    },
+    {
+      "startMs": 1793491200000,
+      "messages": 11,
+      "tokens": 4840
+    },
+    {
+      "startMs": 1793577600000,
+      "messages": 7,
+      "tokens": 4445
+    },
+    {
+      "startMs": 1793664000000,
+      "messages": 7,
+      "tokens": 4088
+    },
+    {
+      "startMs": 1793750400000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1793836800000,
+      "messages": 14,
+      "tokens": 7182
+    },
+    {
+      "startMs": 1793923200000,
+      "messages": 3,
+      "tokens": 981
+    },
+    {
+      "startMs": 1794009600000,
+      "messages": 6,
+      "tokens": 3132
+    },
+    {
+      "startMs": 1794096000000,
+      "messages": 13,
+      "tokens": 8060
+    },
+    {
+      "startMs": 1794182400000,
+      "messages": 3,
+      "tokens": 933
+    },
+    {
+      "startMs": 1794268800000,
+      "messages": 13,
+      "tokens": 8307
+    },
+    {
+      "startMs": 1794355200000,
+      "messages": 6,
+      "tokens": 3666
+    },
+    {
+      "startMs": 1794441600000,
+      "messages": 11,
+      "tokens": 6908
+    },
+    {
+      "startMs": 1794528000000,
+      "messages": 9,
+      "tokens": 3825
+    },
+    {
+      "startMs": 1794614400000,
+      "messages": 13,
+      "tokens": 6201
+    },
+    {
+      "startMs": 1794700800000,
+      "messages": 12,
+      "tokens": 5484
+    },
+    {
+      "startMs": 1794787200000,
+      "messages": 2,
+      "tokens": 1032
+    },
+    {
+      "startMs": 1794873600000,
+      "messages": 7,
+      "tokens": 2562
+    },
+    {
+      "startMs": 1794960000000,
+      "messages": 7,
+      "tokens": 3724
+    },
+    {
+      "startMs": 1795046400000,
+      "messages": 5,
+      "tokens": 1955
+    },
+    {
+      "startMs": 1795132800000,
+      "messages": 13,
+      "tokens": 4498
+    },
+    {
+      "startMs": 1795219200000,
+      "messages": 11,
+      "tokens": 5313
+    },
+    {
+      "startMs": 1795305600000,
+      "messages": 16,
+      "tokens": 8544
+    },
+    {
+      "startMs": 1795392000000,
+      "messages": 6,
+      "tokens": 2190
+    },
+    {
+      "startMs": 1795478400000,
+      "messages": 18,
+      "tokens": 8730
+    },
+    {
+      "startMs": 1795564800000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1795651200000,
+      "messages": 0,
+      "tokens": 0
+    },
+    {
+      "startMs": 1795737600000,
+      "messages": 21,
+      "tokens": 8862
+    },
+    {
+      "startMs": 1795824000000,
+      "messages": 17,
+      "tokens": 7871
+    },
+    {
+      "startMs": 1795910400000,
+      "messages": 16,
+      "tokens": 6368
+    },
+    {
+      "startMs": 1795996800000,
+      "messages": 8,
+      "tokens": 2576
+    },
+    {
+      "startMs": 1796083200000,
+      "messages": 9,
+      "tokens": 3213
+    },
+    {
+      "startMs": 1796169600000,
+      "messages": 11,
+      "tokens": 6787
+    },
+    {
+      "startMs": 1796256000000,
+      "messages": 11,
+      "tokens": 3146
+    },
+    {
+      "startMs": 1796342400000,
+      "messages": 19,
+      "tokens": 11039
+    },
+    {
+      "startMs": 1796428800000,
+      "messages": 9,
+      "tokens": 3726
+    },
+    {
+      "startMs": 1796515200000,
+      "messages": 13,
+      "tokens": 3666
+    },
+    {
+      "startMs": 1796601600000,
+      "messages": 8,
+      "tokens": 3952
+    },
+    {
+      "startMs": 1796688000000,
+      "messages": 21,
+      "tokens": 9849
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-sonnet-4-5",
+      "provider": "Anthropic",
+      "replies": 128,
+      "tokens": 412800,
+      "inputTokens": 2960400,
+      "outputTokens": 412800,
+      "workMs": 5112000
+    },
+    {
+      "model": "gpt-4.1",
+      "provider": "OpenAI",
+      "replies": 74,
+      "tokens": 196400,
+      "inputTokens": 1108400,
+      "outputTokens": 196400,
+      "workMs": 2988000
+    },
+    {
+      "model": "gemini-2.5-pro",
+      "provider": "Google",
+      "replies": 51,
+      "tokens": 158300,
+      "inputTokens": 902000,
+      "outputTokens": 158300,
+      "workMs": 2444000
+    },
+    {
+      "model": "deepseek-reasoner",
+      "provider": "DeepSeek",
+      "replies": 33,
+      "tokens": 88400,
+      "inputTokens": 402000,
+      "outputTokens": 88400,
+      "workMs": 1902000
+    },
+    {
+      "model": "coding-router-preview",
+      "provider": "Arena",
+      "replies": 19,
+      "tokens": 61200,
+      "inputTokens": 388000,
+      "outputTokens": 61200,
+      "workMs": 1014000
+    },
+    {
+      "model": "qwen3-8b-abliterated.gguf",
+      "provider": "Local",
+      "replies": 212,
+      "tokens": 741000,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "workMs": 11220000
+    }
+  ],
+  "activeDays": [
+    1788998400000,
+    1789084800000,
+    1789257600000,
+    1789430400000,
+    1789516800000,
+    1789689600000,
+    1789948800000,
+    1790035200000,
+    1790208000000,
+    1790294400000,
+    1790380800000,
+    1790467200000,
+    1790553600000,
+    1790640000000,
+    1790726400000,
+    1790812800000,
+    1790985600000,
+    1791072000000,
+    1791158400000,
+    1791244800000,
+    1791331200000,
+    1791417600000,
+    1791504000000,
+    1791590400000,
+    1791676800000,
+    1791763200000,
+    1791849600000,
+    1791936000000,
+    1792022400000,
+    1792108800000,
+    1792195200000,
+    1792281600000,
+    1792368000000,
+    1792454400000,
+    1792540800000,
+    1792627200000,
+    1792713600000,
+    1792800000000,
+    1792886400000,
+    1792972800000,
+    1793059200000,
+    1793145600000,
+    1793232000000,
+    1793318400000,
+    1793404800000,
+    1793491200000,
+    1793577600000,
+    1793664000000,
+    1793836800000,
+    1793923200000,
+    1794009600000,
+    1794096000000,
+    1794182400000,
+    1794268800000,
+    1794355200000,
+    1794441600000,
+    1794528000000,
+    1794614400000,
+    1794700800000,
+    1794787200000,
+    1794873600000,
+    1794960000000,
+    1795046400000,
+    1795132800000,
+    1795219200000,
+    1795305600000,
+    1795392000000,
+    1795478400000,
+    1795737600000,
+    1795824000000,
+    1795910400000,
+    1795996800000,
+    1796083200000,
+    1796169600000,
+    1796256000000,
+    1796342400000,
+    1796428800000,
+    1796515200000,
+    1796601600000,
+    1796688000000
+  ],
+  "totalMessages": 659,
+  "totalWorkMs": 24680000,
+  "firstDayMs": 1788998400000
+}

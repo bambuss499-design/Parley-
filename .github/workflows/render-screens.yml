@@ -1,0 +1,62 @@
+name: Render screens
+
+# Photographs real screens so a design audit can look at what people see instead
+# of inferring it from CSS. The harness in desktop/screen mounts the actual
+# component with the actual stylesheets; only the Tauri API call is stubbed.
+#
+# Edge ships with the Windows runner, so this needs no browser download — the
+# Playwright browser CDN is not reachable from every environment, but the
+# installed browser always is.
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build the screen harness
+        working-directory: desktop
+        run: npx vite build --config screen/vite.config.ts
+
+      - name: Install screenshot tooling
+        working-directory: desktop
+        # playwright-core drives the browser the runner already has; no download.
+        run: npm i --no-save playwright-core@1.49.1
+
+      - name: Photograph the Statistics screen
+        working-directory: desktop
+        run: node screen/shoot.mjs
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v6
+        with:
+          name: screens
+          path: desktop/screen/shots/
+          if-no-files-found: error
