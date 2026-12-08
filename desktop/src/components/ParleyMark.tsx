@@ -1,23 +1,27 @@
 /**
- * The Parley mark, drawn from the same geometry as brand/parley-mark.svg:
- * a stem, a bowl joined into it, and a counter punched through.
+ * The Parley mark, drawn from the same path as brand/parley-mark.svg: a P with
+ * a flat top, a squared stem, a round bowl and a diagonal tail.
  *
  * One solid colour only. It inherits `currentColor`, so it prints as ink on
  * paper or paper on ink without a second asset.
  */
 interface ParleyMarkProps {
   size?: number;
-  /** Rounded ink tile behind a paper glyph, for launchers and empty states. */
+  /** Solid tile behind the glyph, for launchers and empty states. */
   tile?: boolean;
   className?: string;
   title?: string;
 }
 
-const STEM = 'M7 5.9H9.6V18.1H7Z';
-const BOWL =
-  'M9.95 5.9H9.95A2.95 2.95 0 0 1 12.9 8.85V9.55A2.95 2.95 0 0 1 9.95 12.5H9.95A2.95 2.95 0 0 1 7 9.55V8.85A2.95 2.95 0 0 1 9.95 5.9Z';
-const COUNTER =
-  'M10.725 7.95H10.725A0.825 0.825 0 0 0 11.55 8.775V9.625A0.825 0.825 0 0 0 10.725 10.45H10.725A0.825 0.825 0 0 0 9.9 9.625V8.775A0.825 0.825 0 0 0 10.725 7.95Z';
+/** The glyph as one closed outline, unchanged from the original icon. */
+const GLYPH = 'M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z';
+
+/**
+ * On a tile the glyph is centred at 0.62 of the edge, which is the same ratio
+ * the launcher icons use, so the in-app mark and the app icon read alike.
+ * Derived from the glyph's box (x 7…15.9, y 6…17), not eyeballed.
+ */
+const TILE_TRANSFORM = 'translate(-3.489 -3.556) scale(1.353)';
 
 export function ParleyMark({ size = 24, tile = false, className, title }: ParleyMarkProps) {
   return (
@@ -33,10 +37,9 @@ export function ParleyMark({ size = 24, tile = false, className, title }: Parley
     >
       {title ? <title>{title}</title> : null}
       {tile ? <rect width="24" height="24" rx="5.4" fill="currentColor" /> : null}
-      <g transform={tile ? 'translate(-0.136 -2.636) scale(1.22)' : undefined}>
+      <g transform={tile ? TILE_TRANSFORM : undefined}>
         <path
-          d={`${STEM}${BOWL}${COUNTER}`}
-          fillRule="nonzero"
+          d={GLYPH}
           fill={tile ? 'var(--surface, #F2F1EC)' : 'currentColor'}
         />
       </g>

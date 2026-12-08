@@ -1,16 +1,13 @@
 #!/usr/bin/env node
 /**
  * Draws the Parley mark into every icon slot the three apps ship, and writes
- * the SVG masters and Android vector drawables from the same numbers, so the
- * four representations can never drift apart.
+ * the SVG masters and Android vector drawables from the same path, so the
+ * representations can never drift apart.
  *
- * The mark is two rounded rects — a stem and a bowl joined into the stem — with
- * a smaller rounded rect punched out as the counter. Every radius is at most
- * half the shape's shorter side, so the SVG arcs and the distance field used
- * for rasterising describe exactly the same outline.
- *
- * Two optical cuts: the regular one for 48px and up, and a heavier one at 32px
- * and below, where a thin ring would otherwise disappear.
+ * The mark is the original Parley glyph: a P with a flat top, a squared left
+ * edge, a bowl that closes on the right and a tail that drops below it. It is
+ * one filled outline, exactly the shape that shipped before the redesign. Only
+ * the colour changed: ink tile, paper glyph, instead of blue and white.
  *
  * Run: node scripts/brand/build-icons.mjs
  */
@@ -24,27 +21,39 @@ const PAPER = [0xf2, 0xf1, 0xec];
 const INK_HEX = '#111110';
 const PAPER_HEX = '#F2F1EC';
 
-/** All numbers are in the 24 unit design box. */
-const CUTS = {
-  regular: {
-    stem: { x0: 7.0, y0: 5.9, x1: 9.6, y1: 18.1, r: 0 },
-    bowl: { x0: 7.0, y0: 5.9, x1: 12.9, y1: 12.5, r: 2.95 },
-    counter: { x0: 9.9, y0: 7.95, x1: 11.55, y1: 10.45, r: 1.25 },
-  },
-  small: {
-    stem: { x0: 6.6, y0: 5.4, x1: 9.7, y1: 18.6, r: 0 },
-    bowl: { x0: 6.6, y0: 5.4, x1: 13.4, y1: 12.8, r: 3.4 },
-    counter: { x0: 10.0, y0: 7.7, x1: 11.9, y1: 10.5, r: 1.4 },
-  },
-};
-const cutFor = size => (size <= 32 ? CUTS.small : CUTS.regular);
+/**
+ * The glyph, unchanged from the icon this app shipped before the redesign.
+ * One closed path: read it as a P whose bowl closes at the right and whose
+ * lower-left corner is a diagonal tail. The `22` copy is the same shape on the
+ * 22 unit grid the original Android launcher layer used.
+ */
+const GLYPH = 'M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z';
+const GLYPH_22 = 'M7,6h5.2a3.7,3.7 0 0,1 0,7.4H10.2V17L7,14.2V6z';
 
-const bboxOf = ({ stem, bowl }) => ({
-  x0: Math.min(stem.x0, bowl.x0),
-  y0: Math.min(stem.y0, bowl.y0),
-  x1: Math.max(stem.x1, bowl.x1),
-  y1: Math.max(stem.y1, bowl.y1),
-});
+/** Bounding box of the glyph body, used to centre it inside a tile. */
+const BBOX = { x0: 7, y0: 6, x1: 15.9, y1: 17 };
+const bboxOf = () => BBOX;
+
+/**
+ * Point-in-glyph test for the rasteriser.
+ *
+ * The outline is `M7 6h5.2a3.7 3.7 0 010 7.4H10.2V17L7 14.2V6z`, which is a
+ * stem from (7,6) to (10.2,17), a bowl that bulges right from the chord at
+ * x 12.2 (circle centre on that chord, so it reaches x 15.9), and a diagonal
+ * tail from (10.2,17) back up-left to (7,14.2).
+ */
+const BOWL = { cx: 12.2, cy: 9.7, r: 3.7 };
+/** The tail edge runs from (7, 14.2) to (10.2, 17). */
+const tailX = y => 7 + (y - 14.2) * ((10.2 - 7) / (17 - 14.2));
+const inside = (x, y) => {
+  if (y < BBOX.y0 || y > BBOX.y1 || x < BBOX.x0) return false;
+  // The squared body, x 7..12.2, y 6..13.4.
+  if (x <= 12.2 && y <= 13.4) return true;
+  // The bowl: the right half of the circle centred on the chord at x 12.2.
+  if (x > 12.2 && Math.hypot(x - BOWL.cx, y - BOWL.cy) <= BOWL.r) return true;
+  // The stem below the bowl, x 7..10.2, with the diagonal tail on its left.
+  return y > 13.4 && x <= 10.2 && x >= tailX(y);
+};
 
 /** Exact signed distance to a rounded rect; radius clamped to half-extent. */
 const sdRoundRect = (x, y, { x0, y0, x1, y1, r = 0 }) => {
@@ -54,14 +63,10 @@ const sdRoundRect = (x, y, { x0, y0, x1, y1, r = 0 }) => {
   const dx = Math.abs(x - cx) - hx, dy = Math.abs(y - cy) - hy;
   return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - rr;
 };
-const inside = (cut, x, y) => Math.max(
-  Math.min(sdRoundRect(x, y, cut.stem), sdRoundRect(x, y, cut.bowl)),
-  -sdRoundRect(x, y, cut.counter),
-) <= 0;
 
 /** Glyph space to pixel space: glyph is `height` of the edge, centred. */
-const frame = (size, cut, height, cx = 0.5, cy = 0.5) => {
-  const b = bboxOf(cut);
+const frame = (size, height, cx = 0.5, cy = 0.5) => {
+  const b = BBOX;
   const scale = (size * height) / (b.y1 - b.y0);
   const ox = cx * size - ((b.x0 + b.x1) / 2) * scale;
   const oy = cy * size - ((b.y0 + b.y1) / 2) * scale;
@@ -71,8 +76,7 @@ const frame = (size, cut, height, cx = 0.5, cy = 0.5) => {
 const S = 4; // sub-samples per axis
 
 function draw(size, { bg, fg, height = 0.94, circle = false }) {
-  const cut = cutFor(size);
-  const toGlyph = frame(size, cut, height);
+  const toGlyph = frame(size, height);
   const px = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -82,7 +86,7 @@ function draw(size, { bg, fg, height = 0.94, circle = false }) {
       for (let sy = 0; sy < S; sy++) {
         for (let sx = 0; sx < S; sx++) {
           const [gx, gy] = toGlyph(x + (sx + 0.5) / S, y + (sy + 0.5) / S);
-          if (inside(cut, gx, gy)) hits++;
+          if (inside(gx, gy)) hits++;
         }
       }
       const a = hits / (S * S);
@@ -98,8 +102,13 @@ function draw(size, { bg, fg, height = 0.94, circle = false }) {
 }
 
 function tile(size, { bg = INK, fg = PAPER, radius = 0.225, height = 0.55 } = {}) {
-  const cut = cutFor(size);
-  const toGlyph = frame(size, cut, height);
+  // The tile is a pixel box; the glyph is in 24 unit design space, so map
+  // pixels into that space before testing, once, outside the pixel loop.
+  const b = BBOX;
+  const scale = (size * height) / (b.y1 - b.y0);
+  const ox = size / 2 - ((b.x0 + b.x1) / 2) * scale;
+  const oy = size / 2 - ((b.y0 + b.y1) / 2) * scale;
+  const toGlyph = (u, v) => [(u - ox) / scale, (v - oy) / scale];
   const px = new Uint8Array(size * size * 4);
   const r = size * radius;
   for (let y = 0; y < size; y++) {
@@ -112,7 +121,7 @@ function tile(size, { bg = INK, fg = PAPER, radius = 0.225, height = 0.55 } = {}
           if (sdRoundRect(u, v, { x0: 0, y0: 0, x1: size, y1: size, r }) > 0) continue;
           cover++;
           const [gx, gy] = toGlyph(u, v);
-          if (inside(cut, gx, gy)) glyph++;
+          if (inside(gx, gy)) glyph++;
         }
       }
       if (cover === 0) continue;
@@ -149,15 +158,14 @@ function rectPath({ x0, y0, x1, y1, r = 0 }, reverse = false) {
     `V${f(y0 + rr)}A${f(rr)} ${f(rr)} 0 0 ${sweep} ${f(x0 + rr)} ${f(y0)}Z`;
 }
 /** Transform that centres the mark in a size x size box at the given height ratio. */
-const centreTransform = (cut, size, height) => {
-  const b = bboxOf(cut);
+const centreTransform = (size, height) => {
+  const b = BBOX;
   const scale = (size * height) / (b.y1 - b.y0);
   const tx = size / 2 - ((b.x0 + b.x1) / 2) * scale;
   const ty = size / 2 - ((b.y0 + b.y1) / 2) * scale;
   return { scale, tx, ty };
 };
-const markPath = (cut = CUTS.regular) =>
-  [rectPath(cut.stem), rectPath(cut.bowl), rectPath(cut.counter, true)].join('');
+const markPath = () => GLYPH;
 
 // --- SVG masters -----------------------------------------------------------
 const svgMark = color => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Parley">
@@ -166,7 +174,7 @@ const svgMark = color => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 </svg>
 `;
 const svgInverted = () => {
-  const { scale, tx, ty } = centreTransform(CUTS.regular, 24, 0.62);
+  const { scale, tx, ty } = centreTransform(24, 0.62);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Parley">
   <title>Parley, inverted</title>
   <rect width="24" height="24" rx="5.4" fill="${INK_HEX}"/>
@@ -177,7 +185,7 @@ const svgInverted = () => {
 `;
 };
 const svgWordmark = () => {
-  const { scale, tx, ty } = centreTransform(CUTS.regular, 32, 0.52);
+  const { scale, tx, ty } = centreTransform(32, 0.52);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 118 32" width="118" height="32" role="img" aria-label="Parley">
   <title>Parley wordmark</title>
   <g transform="translate(${f(tx - 8)} ${f(ty)}) scale(${f(scale)})">
@@ -202,11 +210,10 @@ const vectorXml = ({ bg, fg, size = 66 }) => {
 </vector>
 `;
   }
-  const cut = CUTS.regular;
-  const { scale, tx, ty } = centreTransform(cut, 108, size / 108);
+  const { scale, tx, ty } = centreTransform(108, size / 108);
   return `${head}
     <group android:translateX="${f(tx)}" android:translateY="${f(ty)}" android:scaleX="${f(scale)}" android:scaleY="${f(scale)}">
-        <path android:fillColor="${fg}" android:fillType="nonZero" android:pathData="${markPath(cut)}" />
+        <path android:fillColor="${fg}" android:fillType="nonZero" android:pathData="${markPath()}" />
     </group>
 </vector>
 `;
@@ -287,14 +294,15 @@ write('desktop/src-tauri/icons/128x128@2x.png', tilePng(256, { height: 0.55 }));
 write('desktop/src-tauri/icons/icon.png', tilePng(512, { height: 0.55 }));
 write('desktop/src-tauri/icons/icon.ico',
   ico([16, 32, 48, 256].map(size => ({ size, data: tilePng(size, { height: 0.52 }) }))));
-// Favicon: bare glyph on transparent, so browser tabs stay quiet.
-write('desktop/public/favicon.png', glyphPng(64));
-
-// Browser extension toolbar: bare glyph, transparent and legible at 16.
+// Favicon and toolbar icons keep the original treatment: the filled tile, so
+// they stay legible against any tab strip or toolbar colour. The dark variant
+// flips the tile so it still reads on a dark theme.
+write('desktop/public/favicon.png', tilePng(64, { height: 0.55 }));
 for (const size of [16, 32, 48, 128]) {
-  write(`desktop/extension/icon${size}.png`, glyphPng(size));
-  write(`desktop/src-tauri/resources/extension/icon${size}.png`, glyphPng(size));
-  write(`desktop/src-tauri/resources/extension/icon${size}@dark.png`, glyphPng(size, PAPER));
+  write(`desktop/extension/icon${size}.png`, tilePng(size, { height: 0.55 }));
+  write(`desktop/src-tauri/resources/extension/icon${size}.png`, tilePng(size, { height: 0.55 }));
+  write(`desktop/src-tauri/resources/extension/icon${size}@dark.png`,
+    tilePng(size, { bg: PAPER, fg: INK, height: 0.55 }));
 }
 
 // Android raster fallbacks, plus the adaptive-icon foreground layer.

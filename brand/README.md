@@ -1,8 +1,8 @@
 # Parley mark
 
-An open-bowl `P`: a stem, a bowl joined into it, and a counter punched through.
-Everything is drawn from rounded rectangles, so the same numbers describe the
-SVG, the raster icons and the Android vectors.
+The original Parley glyph — a `P` with a flat top, a squared stem, a round bowl
+and a diagonal tail — drawn as one closed path and shipped in a single ink.
+Only the colour changed in the Studio redesign; the shape is unchanged.
 
 | File | Use |
 | --- | --- |
@@ -13,21 +13,20 @@ SVG, the raster icons and the Android vectors.
 
 ## Geometry
 
-All numbers are in a 24 unit box, with a 2.2 unit stroke weight:
+One path on a 24 unit grid:
 
-| Part | x | y | corner radius |
-| --- | --- | --- | --- |
-| Stem | 7.0 – 9.6 | 5.9 – 18.1 | 0 |
-| Bowl | 7.0 – 12.9 | 5.9 – 12.5 | 2.95 |
-| Counter | 9.9 – 11.55 | 7.95 – 10.45 | 1.25 |
+```
+M7 6 h5.2 a3.7 3.7 0 0 1 0 7.4 H10.2 V17 L7 14.2 V6 z
+```
 
-The counter is drawn with inverted winding under `fill-rule: nonzero`, so it
-knocks out of the bowl without a second colour. The bowl overlaps the stem by
-2.6 units, which closes the join with no seam at any size.
+Read in order: start at the top-left of the stem, run right along the flat top,
+arc down the bowl to `(12.2, 13.4)`, come back to the stem, drop to the tail
+point at `(10.2, 17)`, cut diagonally up-left to `(7, 14.2)` and close. The
+bounding box is x 7…15.9, y 6…17, and the tile cuts it at 0.55 of the edge.
 
-There is a second, heavier cut for 16–32px (`small` in the generator), where a
-2.2 unit ring would close up. It widens the stem and the counter rather than
-redrawing the shape.
+The Android adaptive layers use the same path and the same grid the launcher
+used before the redesign, so the installed icon is pixel-for-pixel the old
+shape with ink and paper in place of blue and white.
 
 ## Rules
 
