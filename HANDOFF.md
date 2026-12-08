@@ -391,3 +391,51 @@ accent.
 Verified with renders of the team canvas and the CI panel against the shipped
 Studio tokens, plus build, 79 tests, 44 desktop and 28 Android contrast checks,
 and unslop clean over 106 files with no exclusions.
+
+## Parley Bot, calls and the Arena picker (2026-12-06)
+
+Three corrections, all pushed to `arena/c3e4f6b3-parley`.
+
+**Parley Bot follows Grok Bot.** The preset was a sarcastic chatbot prompt
+written in the spirit of the Grok chatbot. The researched Grok Bot is a
+different thing: a warm, concise desktop agent. The prompt now says to answer
+before working, to send one line first only when a task needs tools, to update
+at milestones rather than narrating commands, and to deliver every result at
+the end. Plain words and contractions, no "Certainly" or "I'd be happy to", em
+dashes demoted to last resort, attentive warmth without claiming to be human,
+stated pronouns else "they", and "my computer" instead of "the box". Same text
+on desktop (`models.rs`) and phone (`Models.kt`). The preset id moved from
+`payrus` to `parley-bot`, with an alias in `App.tsx` and `MainViewModel.kt` so
+chats and settings saved under the old id still resolve. Without the alias a
+saved selection would have fallen through to the first preset.
+
+**Calls could never deploy.** `relay/src.mjs` exported `MAX_FRAME_BYTES`,
+`READY` and `announceReady` as module exports. The Workers runtime reads every
+named export as an entry point, so wrangler refused to start: "Incorrect type
+for map entry 'MAX_FRAME_BYTES'". `RelayRoom` also did not extend
+`DurableObject`. Both fixed, with `internals` holding the three non-entry
+values for tests. This was found by actually booting the worker, and the old
+unit tests could not have found it because they inject fake sockets.
+
+A live check now runs in CI after the unit tests: start `wrangler dev`, dial
+two real sockets through a room, and assert a duplicate device is refused, both
+peers are told ready, a binary frame crosses unchanged, and an oversized frame
+closes the sender. `npm run test:live` runs it locally. It is a separate entry
+point from `npm test` on purpose; folding it into the glob made the unit step
+fail once with no server listening.
+
+Still not exercised: an actual `wrangler deploy` to a Cloudflare account. The
+relay README says so plainly and no longer claims the relay is untested.
+
+**The Arena picker listed invented models.** The mobile picker offered four
+hardcoded ids, three of which exist nowhere. It now lists what the key can
+actually call: `GET /v1/models` with the user's key, router first because
+`coding-router-preview` is the only id Arena documents as always available, and
+a failure falls back to the router alone rather than an empty menu. `ArenaModel`
+is defined, `ModelsSheet` branches on arena mode, the title chip names the
+Arena model in API mode instead of whatever GGUF is loaded, and the list
+refreshes when the switch turns on and when the picker opens.
+
+Gates: build 741ms, 79/79 behaviour, 44+28 contrast, unslop clean (14 rules,
+106 files), relay 7/7 plus the live room check. CI green on all eight
+workflows at `50b52c8`, including the Android APK that compiles this Kotlin.
