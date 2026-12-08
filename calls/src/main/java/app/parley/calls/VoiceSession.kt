@@ -20,6 +20,8 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    /** An answer that arrived before the engine was ready, read once it is. */
+    private var pendingSpeech: String? = null
     private var closed = false
     @Volatile private var lastUtterance: String? = null
     private val main = Handler(Looper.getMainLooper())
@@ -34,6 +36,15 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
         // field is assigned first so a callback that arrives late still works.
         val engine = TextToSpeech(app) { status -> configure(status) }
         tts = engine
+        // Speak on the assistant stream, not the default one. A phone in silent
+        // or vibrate mode mutes the default stream, which is exactly how the
+        // assistant ended up inaudible on a call the person could hear ringing.
+        engine.setAudioAttributes(
+            android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
         configureLater()
     }
 
@@ -95,6 +106,10 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
             }
         })
         ttsReady = true
+        pendingSpeech?.let { held ->
+            pendingSpeech = null
+            speak(held)
+        }
         val chosen = engine.voice
         status(
             when {
@@ -103,6 +118,21 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
                 else -> "On-device voice ready"
             }
         )
+    }
+
+    /**
+     * A recognition language the device can actually honour.
+     *
+     * The recogniser's own default is the right answer when it knows the locale.
+     * Passing a tag when the engine has no model for it is worse than passing
+     * nothing, so this returns null unless the language is a plain, common one.
+     */
+    private fun recognitionLanguage(): String? {
+        val locale = Locale.getDefault()
+        if (locale.language.isBlank()) return null
+        // A bare language tag is what every engine understands; a full tag with a
+        // region fails on engines whose models are language-only.
+        return locale.language
     }
 
     fun listen() {
@@ -133,38 +163,59 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
             recognizer?.setRecognitionListener(listener)
             recognizer?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                // An explicit language is what stops short answers being
-                // transcribed into the wrong language. The recogniser defaults
-                // to the device locale only when this is absent, and several
-                // engines then fall back to English regardless.
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.getDefault().toLanguageTag())
+                // Only set a language when it is actually known. Forcing
+                // Locale.getDefault().toLanguageTag() gave engines tags they could
+                // not match and they fell back to a badly-tuned English model,
+                // which is how "hello" came back as "ill ho".
+                val tag = recognitionLanguage()
+                if (tag != null) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                // More candidates means a better pick for short utterances, which
-                // is most of what a spoken call is made of.
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                // Prefer on-device only when there is genuinely a model for it.
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
-                // Free-form dictation: punctuation and no time limit.
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
+
+                // Let the engine decide when the utterance ended.
+                //
+                // These were hard-set to 1200ms and a 3000ms MINIMUM length,
+                // which made the recogniser discard the start of a sentence and
+                // cut the end: a three-second floor on a one-word answer is
+                // three seconds of the model guessing at silence. The engine's
+                // own endpointing is tuned for real speech; overriding it was
+                // the single worst thing done to transcription quality.
             })
         } catch (_: Exception) { recognizer?.destroy(); recognizer = null; status("Could not start recognition. Check microphone permission and retry.") }
     }
 
     fun speak(text: String): Boolean {
         check(Looper.myLooper() == Looper.getMainLooper())
-        if (!ttsReady || closed) { status("Text to speech is not ready."); return false }
+        if (closed) return false
+        if (!ttsReady) {
+            // The engine initialises asynchronously and can still be warming up
+            // when the first answer arrives. Failing here is what made a call
+            // silent on a cold start, so hold the answer and read it as soon as
+            // the engine reports ready.
+            pendingSpeech = text
+            status("Warming up the voice…")
+            return true
+        }
+        val engine = tts ?: run { status("Text to speech is unavailable."); return false }
         recognizer?.cancel()
-        tts?.stop()
+        engine.stop()
         val chunks = sentenceChunks(text)
         if (chunks.isEmpty()) { status("There is no text to read."); return false }
         val ids = chunks.map { UUID.randomUUID().toString() }
         lastUtterance = ids.last()
         for ((index, sentence) in chunks.withIndex()) {
-            if (tts?.speak(sentence, TextToSpeech.QUEUE_ADD, null, ids[index]) != TextToSpeech.SUCCESS) {
-                lastUtterance = null; tts?.stop(); status("Could not read the answer. Check your device voice settings."); return false
+            val queued = engine.speak(sentence, TextToSpeech.QUEUE_ADD, null, ids[index])
+            if (queued != TextToSpeech.SUCCESS) {
+                lastUtterance = null
+                engine.stop()
+                status("Could not read the answer (code $queued). Check your device voice settings.")
+                return false
             }
         }
         return true

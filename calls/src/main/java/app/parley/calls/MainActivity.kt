@@ -214,18 +214,27 @@ private fun CallsApp() {
                                 false,
                             )
                             chatLines = chatLines.filterNot { it.id == line.id && line.id.isNotEmpty() } + line
-                            // Always end the wait. send_result already cleared voicePending,
-                            // so testing it here meant the wait never finished and the
-                            // answer was never spoken.
-                            voiceWaiting = false
+                            // Keep waiting TRUE so the speak effect fires. Clearing it
+                            // here was the whole reason no answer was ever spoken: the
+                            // effect gates on `waiting`, and this line removed the only
+                            // reason it had to run. The effect clears it once it has
+                            // actually spoken.
+                            voiceWaiting = true
                         }
                     }
                     "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
                         sending = false
                         pairNotice = data.optString("message", "Check the chat before retrying.")
+                        // A refused send means no answer is coming; drop the wait so the
+                        // call does not sit on "Thinking" for ever.
+                        if (!data.optBoolean("ok") && voicePending) voiceWaiting = false
                         if (data.optBoolean("ok")) {
-                            if (voicePending) voiceWaiting = true else { chatDraft = ""; selectedChat?.let { drafts.remove(it.id) } }
+                            // Leave voiceWaiting alone. send_result only says the message
+                            // was accepted; the model has not answered. Raising the flag
+                            // here made the phone wait for an answer that did not exist
+                            // yet, and clearing it would stop the answer being spoken.
+                            if (!voicePending) { chatDraft = ""; selectedChat?.let { drafts.remove(it.id) } }
                         }
                         voicePending = false
                     }
@@ -614,14 +623,22 @@ private fun VoiceConversation(
         onDispose { session.close(); voice = null }
     }
 
+    // Speak the answer, once.
+    //
+    // This effect is the only place an answer becomes sound, so it has to be
+    // certain it fires. It keys on the answer id as well as the wait flag: the
+    // flag is raised when the answer arrives, and the id changes even if an
+    // answer arrives while the flag was already set.
     LaunchedEffect(waiting, latestAnswer?.id, voice, screenActive, soundEnabled) {
-        if (screenActive && soundEnabled && waiting && latestAnswer != null &&
-            latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null
-        ) {
-            speaking = true
-            if (voice?.speak(latestAnswer.text) != true) speaking = false
-            onAnswerSpoken()
-        }
+        val answer = latestAnswer
+        if (!screenActive || !soundEnabled || !waiting || voice == null) return@LaunchedEffect
+        if (answer == null || answer.id.isEmpty() || answer.id == baseline) return@LaunchedEffect
+        speaking = true
+        val spoken = voice.speak(answer.text)
+        if (!spoken) speaking = false
+        // Clear the flag whether or not playback started: a failed read must not
+        // leave the call stuck on "Thinking", and the next answer re-raises it.
+        onAnswerSpoken()
     }
 
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

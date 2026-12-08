@@ -65,12 +65,21 @@ test('the call screen is a call screen', () => {
   assert.match(activity, /CallScreen\(/, 'the voice screen must render it');
 });
 
-test('speech asks for the device language and more candidates', () => {
+test('speech asks for a language the engine understands, and more candidates', () => {
   const voice = kt('VoiceSession.kt');
-  assert.match(voice, /EXTRA_LANGUAGE, Locale\.getDefault\(\)\.toLanguageTag/);
+  // A full region tag (en-GB) made engines without that exact model fall back
+  // badly; a bare language is understood everywhere. It was also only set when
+  // actually known, rather than forced.
+  assert.match(voice, /putExtra\(RecognizerIntent\.EXTRA_LANGUAGE, tag\)/);
+  assert.doesNotMatch(voice.replace(/\/\/.*$/gm, ''), /toLanguageTag\(\)/);
   assert.match(voice, /EXTRA_MAX_RESULTS/);
   // Asking for offline on a device with no offline model was making it worse.
   assert.match(voice, /EXTRA_PREFER_OFFLINE, offline/);
+  // A minimum utterance length chopped the first word off every sentence.
+  assert.doesNotMatch(
+    voice.slice(voice.indexOf('startListening')).replace(/\/\/.*$/gm, ''),
+    /EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS/
+  );
 });
 
 test('a spoken answer is requested in spoken form', () => {

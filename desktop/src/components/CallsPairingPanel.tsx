@@ -33,7 +33,26 @@ export function CallsPairingPanel() {
       if (event.payload.invitationId !== activeId.current) return;
       setNotice(friendlyPairingStatus(event.payload.message));
       if (event.payload.state === 'confirm') setFingerprint(event.payload.fingerprint ?? '');
-      if (event.payload.state === 'paired') setPaired(true);
+      if (event.payload.state === 'paired') {
+        setPaired(true);
+        // Pairing just closed the session that carried it. Without bringing the
+        // listener back up, the phone is paired and unreachable: the computer
+        // has no socket to send an invitation down, so "call me" does nothing
+        // and the phone never rings. Start listening the moment pairing ends.
+        void (async () => {
+          const lanAddress = localStorage.getItem('parley.calls.lanAddress') ?? '';
+          const relayUrl = (localStorage.getItem('parley.calls.relayUrl') ?? '').trim();
+          if (!lanAddress.trim() && !relayUrl) return;
+          try {
+            await invoke('calls_resume_connection', {
+              lanAddress: lanAddress.trim(),
+              relayUrl: relayUrl || null,
+            });
+          } catch {
+            // The manual button is still there with its own explanation.
+          }
+        })();
+      }
       if (['paired', 'error', 'cancelled'].includes(event.payload.state)) {
         activeId.current = null; setInvite(null); setQr(''); setFingerprint('');
       }
@@ -58,7 +77,12 @@ export function CallsPairingPanel() {
         // A previously saved VirtualBox/VPN address must not silently win over
         // the Wi-Fi address the phone can actually reach.
         if (saved && !saved.virtualAdapter) return current;
-        return best?.address || current;
+        // Persist the detected address. It was only ever held in state, so any
+        // other part of the app that needed the LAN address - including starting
+        // the listener after pairing - read an empty string and gave up.
+        const chosen = best?.address || current;
+        if (chosen) localStorage.setItem('parley.calls.lanAddress', chosen);
+        return chosen;
       });
     }).catch(() => {});
     return () => { alive = false; };

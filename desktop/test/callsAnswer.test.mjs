@@ -26,13 +26,15 @@ test('the desktop calls it when an answer is saved', () => {
   assert.ok(save > 0 && notify > save, 'notify must follow the save');
 });
 
-test('the phone handles the answer and stops waiting', () => {
+test('the phone handles the answer and hands it to the speaker', () => {
   assert.match(phone, /"assistant_answer" ->/);
   const handler = phone.slice(phone.indexOf('"assistant_answer" ->'));
   const body = handler.slice(0, handler.indexOf('"autopilot_result"'));
-  // voicePending is cleared by send_result, so gating on it left the wait stuck.
-  assert.match(body, /voiceWaiting = false/);
-  assert.doesNotMatch(body, /if \(voicePending\) voiceWaiting/);
+  // This assertion used to require voiceWaiting = false here, which is exactly
+  // the bug: the speak effect gates on that flag, so clearing it in the handler
+  // meant the answer was received and silently discarded. It must be raised.
+  assert.match(body, /voiceWaiting = true/);
+  assert.doesNotMatch(body.replace(/\/\/.*$/gm, ''), /voiceWaiting = false/);
 });
 
 test('an answered call carries which chat to open', () => {
