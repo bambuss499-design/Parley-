@@ -87,14 +87,25 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
       const ms = d.getTime();
       cells.push({ ms, replies: runs.counts.get(ms) ?? 0 });
     }
-    // Four steps, so a heavy day reads heavier than a quiet one at a glance.
-    const heaviest = Math.max(1, ...cells.map((c) => c.replies));
+    // Four steps ranked against this window's own distribution, not against the
+    // single busiest day. Scaling by the maximum pushed almost every active day
+    // into the palest step, so the strip went washed out and unreadable. Ranking
+    // guarantees all four steps are used, whatever the shape of the week.
+    const busy = cells.map((c) => c.replies).filter((n) => n > 0).sort((a, b) => a - b);
+    const atLeast = (n: number) => busy.find((v) => v >= n) ?? busy[busy.length - 1] ?? 1;
+    const steps = [atLeast(1), atLeast(2), atLeast(Math.max(3, Math.round(busy[busy.length - 1] / 3)))];
     return cells.map((cell) => ({
       ...cell,
       level:
         cell.replies === 0
           ? 0
-          : Math.min(4, 1 + Math.floor(((cell.replies - 1) / heaviest) * 4)),
+          : cell.replies >= steps[2]
+            ? 4
+            : cell.replies >= steps[1]
+              ? 3
+              : cell.replies >= steps[0]
+                ? 2
+                : 1,
     }));
   }, [runs]);
 
