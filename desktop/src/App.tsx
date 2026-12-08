@@ -1018,16 +1018,28 @@ export function App() {
    * behave identically and fail the same way when the phone is not there.
    */
   const runParleyCall = async (conversationId: string) => {
+    const address = localStorage.getItem('parley.calls.lanAddress') ?? '';
+    const relayUrl = (localStorage.getItem('parley.calls.relayUrl') ?? '').trim();
     try {
       await invoke('calls_invite_voice_chat', { conversationId });
       pushToast('success', 'Calling your phone.');
+      return;
     } catch (error) {
-      // Say why in the user's words, not the command's. The common failure is
-      // simply that the phone is not connected right now.
-      const reason = String(error);
-      pushToast('error', reason.includes('not connected')
-        ? 'The paired phone is not connected, so the call could not ring it.'
-        : `Could not start the call: ${reason}`);
+      // The session may simply have dropped since it was opened - a sleeping
+      // phone, a wifi change. Bring the listener back up and try once more,
+      // rather than telling the user to go and reconnect by hand.
+      if (!address.trim() && !relayUrl) { pushToast('error', String(error)); return; }
+      try {
+        await invoke('calls_resume_connection', { lanAddress: address, relayUrl: relayUrl || null });
+        // Give the phone a moment to attach to the new listener.
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await invoke('calls_invite_voice_chat', { conversationId });
+        pushToast('success', 'Calling your phone.');
+        return;
+      } catch {
+        pushToast('error', 'The paired phone did not answer. Open ParleyCalls on the phone, check it says Connected, and try again.');
+        return;
+      }
     }
   };
 

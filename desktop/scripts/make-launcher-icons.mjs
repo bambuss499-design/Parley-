@@ -104,13 +104,27 @@ function render(size) {
   return PNG.sync.write(png);
 }
 
-for (const [density, size] of DENSITIES) {
-  for (const round of [false, true]) {
-    // The round variant gets a circular mask rather than corners.
-    const buf = round ? renderRound(size) : render(size);
-    const name = round ? 'ic_launcher_round.png' : 'ic_launcher.png';
-    writeFileSync(resolve(ROOT, `app/src/main/res/mipmap-${density}/${name}`), buf);
-    console.log(`mipmap-${density}/${name}  ${size}x${size}`);
+// Both Android apps draw the same mark. The mobile app carries the assistant,
+// ParleyCalls is the companion that rings, and a bundle where only one of them
+// has a correct icon looks broken every time the launcher shows them together.
+const MODULES = ['app', 'calls'];
+
+for (const module of MODULES) {
+  for (const [density, size] of DENSITIES) {
+    for (const round of [false, true]) {
+      // The round variant gets a circular mask rather than corners.
+      const buf = round ? renderRound(size) : render(size);
+      const name = round ? 'ic_launcher_round.png' : 'ic_launcher.png';
+      const out = resolve(ROOT, `${module}/src/main/res/mipmap-${density}/${name}`);
+      try {
+        writeFileSync(out, buf);
+        console.log(`${module}/mipmap-${density}/${name}  ${size}x${size}`);
+      } catch (error) {
+        // A module that ships only vector icons has no bitmap folder; that is
+        // fine, and not a reason to fail the others.
+        console.log(`skip ${module}/${density}: ${error.code}`);
+      }
+    }
   }
 }
 

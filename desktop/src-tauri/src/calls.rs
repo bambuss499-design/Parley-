@@ -77,6 +77,10 @@ fn load_key() -> Result<(PairedKey, String, String), String> { Err("Windows secu
 fn save_key(_room: &[u8; 32], _secret: &[u8; 32], _device: &str) -> Result<(), String> { Err("Secure storage unavailable.".into()) }
 
 impl CallsManager {
+    /// True while a listener is running, whether or not a phone has attached.
+    fn is_live(&self) -> bool {
+        self.inner.lock().map(|inner| inner.active_id.is_some()).unwrap_or(false)
+    }
     fn stop(&self) {
         if let Ok(mut inner) = self.inner.lock() {
             if let Some(cancel) = inner.cancel.take() { let _ = cancel.send(true); }
@@ -386,6 +390,13 @@ async fn run_paired_listener(listener: TcpListener, key: PairedKey, path: String
 
 #[tauri::command]
 pub async fn calls_resume_connection(app: AppHandle, state: State<'_, crate::AppState>, lan_address: String, relay_url: Option<String>) -> Result<(), String> {
+    // Already listening or already connected: keep what is there.
+    //
+    // This used to call stop() unconditionally below, which closed the socket a
+    // live call was running on. The caller (the app on launch, and the panel's
+    // button) would then ask for a call that nothing was listening for, and the
+    // phone was told it was not connected while it plainly was.
+    if state.calls.is_live() { return Ok(()); }
     let (key, room, device) = load_key()?;
     let relay = relay_endpoint(relay_url, &room)?;
     let desktop_device = uuid::Uuid::new_v4().simple().to_string();
