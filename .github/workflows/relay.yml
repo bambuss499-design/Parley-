@@ -14,3 +14,24 @@ jobs:
         with:
           node-version: '22'
       - run: node --test relay/test/*.test.mjs
+
+      # Unit tests inject fake sockets, so they cannot catch a worker that the
+      # real runtime refuses to boot. Start workerd and drive two live sockets
+      # through a room the way the phones do.
+      - name: Boot the worker on the real runtime
+        working-directory: relay
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npx --yes wrangler@4 dev --port 8799 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          ready=0
+          for _ in $(seq 1 90); do
+            if grep -q "Ready on" wrangler.log; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then echo "worker never became ready"; cat wrangler.log; exit 1; fi
+          # Stop the dev server on the way out, or the step hangs on the child.
+          status=0
+          node test/live-room.test.mjs || status=$?
+          pkill -f "wrangler@4 dev" || true
+          exit "$status"

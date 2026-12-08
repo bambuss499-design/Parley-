@@ -18,9 +18,85 @@ import java.util.concurrent.atomic.AtomicReference
  * Optional Arena API chat for Android. OpenAI-compatible streaming over HTTPS;
  * the key is read from encrypted storage by the caller and is never logged.
  */
+/** A model the user's Arena key can call, as reported by the API. */
+data class ArenaModel(val id: String, val name: String, val note: String = "")
+
 object ArenaApiClient {
     const val DEFAULT_MODEL = "coding-router-preview"
+
+    /**
+     * The one model id Arena documents as always available: the router that
+     * picks a model per request. Everything else depends on the key, so it is
+     * listed from the API rather than guessed at here.
+     */
+    const val ROUTER_MODEL = "coding-router-preview"
+    const val ROUTER_NAME = "Arena Router"
+
+    /**
+     * Models the picker offers: whatever the key can actually call.
+     *
+     * Arena exposes `GET /v1/models` (models your key can call). This used to be
+     * a hardcoded list, which is how a picker can offer model ids that do not
+     * exist for anyone else's key. The router is listed first because it is the
+     * only id Arena guarantees; the rest come from the response, and a failure
+     * falls back to the router alone rather than to an empty menu.
+     */
+    suspend fun models(key: String): List<ArenaModel> = withContext(Dispatchers.IO) {
+        val router = ArenaModel(id = ROUTER_MODEL, name = ROUTER_NAME, note = "Picks a model per request")
+        if (key.isBlank()) return@withContext listOf(router)
+        val fetched = runCatching {
+            val connection = (URL(MODELS_ENDPOINT).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("Authorization", "Bearer $key")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (connection.responseCode !in 200..299) return@runCatching emptyList()
+                val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                parseModels(text)
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrDefault(emptyList())
+        // The router may or may not come back in the response; it is always first.
+        listOf(router) + fetched.filter { it.id != ROUTER_MODEL }
+    }
+
+    /** Reads either `{"data":[…]}`, `{"models":[…]}`, or a bare JSON array. */
+    private fun parseModels(text: String): List<ArenaModel> {
+        val array = runCatching {
+            val trimmed = text.trim()
+            when {
+                trimmed.startsWith("[") -> JSONArray(trimmed)
+                JSONObject(trimmed).has("data") -> JSONObject(trimmed).getJSONArray("data")
+                JSONObject(trimmed).has("models") -> JSONObject(trimmed).getJSONArray("models")
+                else -> JSONArray()
+            }
+        }.getOrDefault(JSONArray())
+        val out = ArrayList<ArenaModel>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            // OpenAI uses "id"; some gateways return "name" or "slug".
+            val id = item.optString("id")
+                .ifBlank { item.optString("name") }
+                .ifBlank { item.optString("slug") }
+                .trim()
+            if (id.isBlank() || id.length > 120) continue
+            val label = item.optString("display_name")
+                .ifBlank { item.optString("name") }
+                .ifBlank { id }
+                .trim()
+            val note = item.optString("description").trim()
+            out.add(ArenaModel(id = id, name = label.take(48), note = note.take(90)))
+        }
+        return out.sortedBy { it.name.lowercase() }
+    }
+
+    fun modelName(id: String): String = if (id == ROUTER_MODEL) ROUTER_NAME else id
     private const val ENDPOINT = "https://api.arena.ai/v1/chat/completions"
+    private const val MODELS_ENDPOINT = "https://api.arena.ai/v1/models"
     private const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
     private val active = AtomicReference<HttpURLConnection?>(null)
 

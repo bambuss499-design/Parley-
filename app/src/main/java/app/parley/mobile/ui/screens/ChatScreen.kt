@@ -112,6 +112,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.parley.mobile.R
+import app.parley.mobile.data.ArenaApiClient
 import app.parley.mobile.model.ChatMessage
 import app.parley.mobile.model.EnginePhase
 import app.parley.mobile.model.MessageRole
@@ -149,6 +150,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
         }
     }
     val engineStatus by viewModel.engineStatus.collectAsStateWithLifecycle()
+    val arenaModels by viewModel.arenaModels.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val activeConversationId by viewModel.activeConversationId.collectAsStateWithLifecycle()
@@ -628,8 +630,15 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
                     ) {
                         Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(modelDotColor))
                         Text(
-                            text = engineStatus.loadedModelName?.substringBefore(" ")
-                                ?: if (downloadState.isDownloading) "Downloading ${(downloadState.progress * 100).toInt()}%" else "Choose model",
+                            // In API mode the model in play is the Arena one, not
+                            // whatever GGUF happens to be loaded on the phone.
+                            text = if (settings.arenaApiEnabled) {
+                                arenaModels.firstOrNull { it.id == settings.arenaApiModel }?.name
+                                    ?: ArenaApiClient.modelName(settings.arenaApiModel)
+                            } else {
+                                engineStatus.loadedModelName?.substringBefore(" ")
+                                    ?: if (downloadState.isDownloading) "Downloading ${(downloadState.progress * 100).toInt()}%" else "Choose model"
+                            },
                             color = palette.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -823,8 +832,17 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
     }
 
     if (showModelsSheet) {
+        // The picker's contents depend on the key's plan, so ask again on open.
+        LaunchedEffect(settings.arenaApiEnabled) {
+            if (settings.arenaApiEnabled) viewModel.refreshArenaModels()
+        }
         ModelsSheet(
             models = models,
+            arenaMode = settings.arenaApiEnabled,
+            arenaModels = arenaModels,
+            selectedArenaModel = settings.arenaApiModel,
+            onSelectArenaModel = { viewModel.setArenaApiModel(it) },
+            onRefreshArenaModels = { viewModel.refreshArenaModels() },
             downloadedIds = downloadedIds,
             engineStatus = engineStatus,
             downloadState = downloadState,

@@ -21,3 +21,7 @@ third_party/
 /calls/src/main/jniLibs/
 
 /calls-transport/target/
+
+# wrangler dev state from relay/test/live-room.test.mjs
+/relay/.wrangler/
+/relay/wrangler.log

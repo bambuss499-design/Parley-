@@ -575,6 +575,12 @@ export function App() {
   const activePersonality = useMemo(
     () =>
       personalities.find((p) => p.id === activePersonalityId) ??
+      // Parley Bot shipped under the id "payrus" before it was named. Chats and
+      // settings saved then still point at that id, so it maps to the new one
+      // instead of silently falling through to the first preset.
+      (activePersonalityId === 'payrus'
+        ? personalities.find((p) => p.id === 'parley-bot')
+        : undefined) ??
       personalities[0],
     [personalities, activePersonalityId]
   );

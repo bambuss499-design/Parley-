@@ -1,15 +1,19 @@
 // The relay only routes opaque ciphertext. Pairing and authentication are
 // performed end-to-end by clients; room IDs are random routing identifiers,
 // not credentials. Do not log room IDs, device IDs, or message contents.
-export const MAX_FRAME_BYTES = 256 * 1024;
+const MAX_FRAME_BYTES = 256 * 1024;
 // Unauthenticated transport readiness only; never use this as identity or proof.
-export const READY = new Uint8Array([80, 65, 82, 76, 69, 89, 45, 82, 69, 65, 68, 89, 45, 49]);
-export function announceReady(peers) {
+// Not exported: the runtime treats every named export as an entry point and
+// refuses to start the worker over a constant. Tests reach it via internals.
+const READY = new Uint8Array([80, 65, 82, 76, 69, 89, 45, 82, 69, 65, 68, 89, 45, 49]);
+function announceReady(peers) {
   if (peers.length !== 2) return;
   for (const peer of peers) { try { peer.send(READY.buffer.slice(0)); } catch { /* peer already closed */ } }
 }
 const ROOM = /^[a-f0-9]{64}$/;
 const DEVICE = /^[a-f0-9]{32}$/;
+
+export const internals = { READY, announceReady, MAX_FRAME_BYTES };
 
 export default {
   async fetch(request, env) {
@@ -23,8 +27,15 @@ export default {
   },
 };
 
-export class RelayRoom {
-  constructor(ctx) { this.ctx = ctx; }
+// Cloudflare requires Durable Object classes to extend DurableObject. Node's
+// test runner has no such global, so fall back to an empty base there.
+const DurableObjectBase = globalThis.DurableObject ?? class {};
+
+export class RelayRoom extends DurableObjectBase {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx = ctx;
+  }
 
   async fetch(request) {
     if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });

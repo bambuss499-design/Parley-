@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.parley.mobile.data.ArenaModel
 import app.parley.mobile.data.DownloadState
 import app.parley.mobile.model.EnginePhase
 import app.parley.mobile.model.EngineStatus
@@ -62,6 +65,12 @@ import app.parley.mobile.ui.theme.parleySurface
 @Composable
 fun ModelsSheet(
     models: List<LocalModelSpec>,
+    /** True when the Arena API is on: the picker then lists Arena models. */
+    arenaMode: Boolean,
+    arenaModels: List<ArenaModel>,
+    selectedArenaModel: String,
+    onSelectArenaModel: (String) -> Unit,
+    onRefreshArenaModels: () -> Unit,
     downloadedIds: Set<String>,
     engineStatus: EngineStatus,
     downloadState: DownloadState,
@@ -95,23 +104,31 @@ fun ModelsSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Unrestricted Local Models",
+                        text = if (arenaMode) "Arena models" else "Unrestricted local models",
                         style = MaterialTheme.typography.titleLarge,
                         color = palette.textPrimary
                     )
                     Text(
-                        text = ramSummary,
+                        text = if (arenaMode) "Your key can call these. Picked per chat." else ramSummary,
                         color = palette.textSecondary,
                         fontSize = 12.sp
                     )
                 }
-                OutlinedButton(
-                    onClick = { showImportDialog = true },
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Import GGUF", fontSize = 12.5.sp)
+                if (arenaMode) {
+                    OutlinedButton(onClick = onRefreshArenaModels, shape = RoundedCornerShape(8.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Refresh", fontSize = 12.5.sp)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { showImportDialog = true },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Import GGUF", fontSize = 12.5.sp)
+                    }
                 }
             }
 
@@ -123,6 +140,22 @@ fun ModelsSheet(
                 )
             }
 
+            if (arenaMode) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(440.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(arenaModels, key = { it.id }) { model ->
+                        ArenaModelRow(
+                            model = model,
+                            selected = model.id == selectedArenaModel,
+                            onClick = { onSelectArenaModel(model.id) }
+                        )
+                    }
+                }
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -307,6 +340,7 @@ fun ModelsSheet(
             Spacer(Modifier.height(12.dp))
         }
     }
+    }
 
     if (showImportDialog) {
         ImportGgufDialog(
@@ -316,6 +350,49 @@ fun ModelsSheet(
             },
             onDismiss = { showImportDialog = false }
         )
+    }
+}
+
+@Composable
+private fun ArenaModelRow(model: ArenaModel, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalParleyPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.surface)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
+            contentDescription = null,
+            tint = if (selected) palette.accentPrimary else palette.textMuted,
+            modifier = Modifier.size(18.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = model.name,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+            if (model.note.isNotBlank()) {
+                Text(text = model.note, color = palette.textSecondary, fontSize = 12.sp)
+            }
+            if (model.id != model.name) {
+                Text(
+                    text = model.id,
+                    color = palette.textMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        if (selected) {
+            Text("In use", color = palette.accentPrimary, fontSize = 12.sp)
+        }
     }
 }
 

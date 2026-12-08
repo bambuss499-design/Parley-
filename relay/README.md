@@ -1,6 +1,18 @@
 # Parley relay
 
-The relay forwards binary frames between at most two connected device IDs. It does not store messages or perform pairing, encryption or client authentication. Room and device identifiers are routing metadata, not credentials. Deploying this relay alone does not provide secure chat: clients must complete authenticated pairing, encrypt every message end-to-end, reject replays and verify their peer before using it. An attacker who learns a room ID can occupy a connection slot; use only with a client that implements those protections. The relay has not been tested on Cloudflare yet.
+The relay forwards binary frames between at most two connected device IDs. It does not store messages or perform pairing, encryption or client authentication. Room and device identifiers are routing metadata, not credentials. Deploying this relay alone does not provide secure chat: clients must complete authenticated pairing, encrypt every message end-to-end, reject replays and verify their peer before using it. An attacker who learns a room ID can occupy a connection slot; use only with a client that implements those protections.
+
+## Verified
+
+The worker boots on the real Workers runtime and passes a live two-socket run:
+a duplicate device is refused, both peers are told the room is ready, a binary
+frame reaches the other peer unchanged, and an oversized frame closes the
+sender. CI runs that live check after the unit tests, because the unit tests
+inject fake sockets and cannot catch a worker the runtime refuses to start.
+
+This is local workerd, not a deployed Worker: nothing here proves a Cloudflare
+account, custom domain or billing setup works. That is still one `wrangler
+deploy` away, and it is the one step that has not been exercised.
 
 ## Deploy
 

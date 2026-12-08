@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { RelayRoom, MAX_FRAME_BYTES, READY, announceReady } from '../src.mjs';
+import { readFileSync } from 'node:fs';
+import worker, { internals, RelayRoom } from '../src.mjs';
+const { MAX_FRAME_BYTES, READY, announceReady } = internals;
 
 const room = 'a'.repeat(64), device = 'b'.repeat(32);
 function request(path, headers = {}) { return new Request(`https://relay.example${path}`, { headers }); }
@@ -59,4 +61,25 @@ test('disconnect closes the other end so reconnect uses a fresh session', async 
   const relay = new RelayRoom({ getWebSockets: () => [first, second, replacement] });
   await relay.webSocketClose(first, 1000);
   assert.deepEqual(closed, [['second', 1000, 'Peer disconnected'], ['first', 1000, 'Peer disconnected']]);
+});
+
+// The Workers runtime treats every named export of the entry module as a
+// handler and refuses to boot when one is a constant or helper. That shipped
+// once and only surfaced on a real deploy, so it is asserted here.
+test('entry module exports only a default handler, the Durable Object, and internals', () => {
+  const source = readFileSync(new URL('../src.mjs', import.meta.url), 'utf8');
+  const named = [...source.matchAll(/^export\s+(?:const|function|class|let|var)\s+([A-Za-z0-9_$]+)/gm)].map(m => m[1]);
+  assert.deepEqual(named.sort(), ['RelayRoom', 'internals']);
+  assert.deepEqual(Object.keys(internals).sort(), ['MAX_FRAME_BYTES', 'READY', 'announceReady']);
+});
+
+test('Durable Object class wires its context and handler table', () => {
+  // On the real runtime the class must extend DurableObject; under Node there is
+  // no such global, so assert the behaviour both runtimes depend on instead.
+  const ctx = { getWebSockets: () => [] };
+  const room = new RelayRoom(ctx, {});
+  assert.equal(room.ctx, ctx);
+  for (const name of ['fetch', 'webSocketMessage', 'webSocketClose', 'webSocketError']) {
+    assert.equal(typeof RelayRoom.prototype[name], 'function', name);
+  }
 });

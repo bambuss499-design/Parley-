@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.parley.mobile.ParleyApp
 import app.parley.mobile.data.ArenaApiClient
+import app.parley.mobile.data.ArenaModel
 import app.parley.mobile.data.DownloadState
 import app.parley.mobile.data.ModelDownloadService
 import app.parley.mobile.data.UserSettings
@@ -77,6 +78,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _models = MutableStateFlow<List<LocalModelSpec>>(CuratedModels.presets)
     val models: StateFlow<List<LocalModelSpec>> = _models.asStateFlow()
 
+    /** Models the Arena key can call, loaded once the key and switch are set. */
+    private val _arenaModels = MutableStateFlow<List<ArenaModel>>(
+        listOf(ArenaModel(ArenaApiClient.ROUTER_MODEL, ArenaApiClient.ROUTER_NAME, "Picks a model per request"))
+    )
+    val arenaModels: StateFlow<List<ArenaModel>> = _arenaModels.asStateFlow()
+
     private val _downloadedModelIds = MutableStateFlow<Set<String>>(emptySet())
     val downloadedModelIds: StateFlow<Set<String>> = _downloadedModelIds.asStateFlow()
 
@@ -129,7 +136,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _personalities,
         settings
     ) { list, cfg ->
-        list.firstOrNull { it.id == cfg.activePersonalityId } ?: BuiltInPersonalities.defaultPreset()
+        list.firstOrNull { it.id == cfg.activePersonalityId }
+            ?: if (cfg.activePersonalityId == "payrus") list.firstOrNull { it.id == "parley-bot" } else null
+            ?: BuiltInPersonalities.defaultPreset()
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -234,7 +243,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setArenaApiEnabled(enabled: Boolean) {
-        viewModelScope.launch { prefs.setArenaApiEnabled(enabled) }
+        viewModelScope.launch {
+            prefs.setArenaApiEnabled(enabled)
+            if (enabled) refreshArenaModels()
+        }
+    }
+
+    /**
+     * Lists the models this Arena key can actually call. Called when the API is
+     * switched on and when the picker opens, because the list depends on the
+     * key's plan and can change without the app being updated.
+     */
+    fun refreshArenaModels() {
+        viewModelScope.launch {
+            val key = runCatching { prefs.arenaApiKey() }.getOrDefault("")
+            _arenaModels.value = ArenaApiClient.models(key)
+        }
     }
 
     fun setArenaApiModel(model: String) {
