@@ -417,7 +417,12 @@
 /* Streak strip: 26 weeks of squares, 2px gaps, no round corners. */
 .streak-strip { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 2px; max-width: 100%; overflow-x: auto; padding-bottom: 4px; }
 .streak-cell { width: 10px; height: 10px; background: var(--line-soft); border: 1px solid transparent; }
-.streak-cell[data-active='true'] { background: var(--accent); }
+/* One accent at four strengths. The steps are the accent at fixed opacities
+   rather than four new hues, so the strip stays inside the palette. */
+.streak-cell[data-level='1'] { background: color-mix(in srgb, var(--accent) 28%, var(--line-soft)); }
+.streak-cell[data-level='2'] { background: color-mix(in srgb, var(--accent) 52%, var(--line-soft)); }
+.streak-cell[data-level='3'] { background: color-mix(in srgb, var(--accent) 76%, var(--line-soft)); }
+.streak-cell[data-level='4'] { background: var(--accent); }
 
 .stats-empty { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 32px; max-width: 460px; }
 .stats-empty h2 { margin: 0 0 8px; font-size: 17px; }

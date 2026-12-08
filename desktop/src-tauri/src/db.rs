@@ -522,8 +522,14 @@ impl Database {
             });
         }
 
-        // Model split across the window, busiest first.
+        // Model split across the window, busiest first. Both ends are bounded:
+        // without the upper bound a wider window would swallow messages written
+        // after the range the user picked, and the total would not match the bars.
         let window_start = day_starts.first().copied().unwrap_or(0);
+        let window_end = day_starts
+            .last()
+            .map(|start| start + 86_400_000)
+            .unwrap_or(i64::MAX);
         let mut stmt = conn
             .prepare(
                 "SELECT COALESCE(NULLIF(model_id, ''), 'local model') AS model,
@@ -533,13 +539,13 @@ impl Database {
                         COALESCE(SUM(output_tokens), 0) AS output_tokens,
                         COALESCE(SUM(work_duration_ms), 0) AS work_ms
                  FROM messages
-                 WHERE role = 'assistant' AND created_at >= ?1
+                 WHERE role = 'assistant' AND created_at >= ?1 AND created_at < ?2
                  GROUP BY model
                  ORDER BY replies DESC, tokens DESC",
             )
             .map_err(|e| e.to_string())?;
         let models = stmt
-            .query_map(params![window_start], |r| {
+            .query_map(params![window_start, window_end], |r| {
                 let model: String = r.get(0)?;
                 let replies: i64 = r.get(1)?;
                 let tokens: i64 = r.get(2)?;

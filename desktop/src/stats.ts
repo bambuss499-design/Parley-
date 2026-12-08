@@ -50,15 +50,29 @@ export function peak(bucketsIn: DayBucket[], key: 'messages' | 'tokens'): number
 
 /* ── Streaks ──────────────────────────────────────────────────────────────── */
 
-export type Streaks = { current: number; longest: number; days: Set<number> };
+export type Streaks = {
+  current: number;
+  longest: number;
+  days: Set<number>;
+  /**
+   * Replies per calendar day. The strip needs this to show how busy a day was:
+   * one solid colour for every active day flattens a heavy week and a single
+   * answer into the same square, which is the one thing a calendar should show.
+   */
+  counts: Map<number, number>;
+};
 
 /**
  * Streaks count calendar days with at least one assistant reply. "Current" is
  * today or yesterday — a day that has not finished yet must not break a run.
  */
 export function streaks(timestamps: number[], now = Date.now()): Streaks {
-  const days = new Set<number>();
-  for (const ms of timestamps) days.add(startOfLocalDay(ms));
+  const counts = new Map<number, number>();
+  for (const ms of timestamps) {
+    const day = startOfLocalDay(ms);
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+  }
+  const days = new Set(counts.keys());
 
   const sorted = [...days].sort((a, b) => a - b);
   let longest = 0;
@@ -78,7 +92,7 @@ export function streaks(timestamps: number[], now = Date.now()): Streaks {
     current++;
     cursor = shiftDay(cursor, -1);
   }
-  return { current, longest, days };
+  return { current, longest, days, counts };
 }
 
 function shiftDay(ms: number, delta: number): number {

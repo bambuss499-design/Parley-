@@ -83,7 +83,7 @@ export function formatUsd(value: number): string {
 
 /** Compact per-million label for model rows, e.g. "$3 in · $15 out / 1M". */
 export function priceLabel(pricing: ModelPricing | null, model?: string): string {
-  if (!pricing && model && isRoutedModel(model)) return 'routed, price depends on the model picked';
+  if (!pricing && model && isRoutedModel(model)) return 'routed, no set price';
   if (!pricing) return 'price not listed';
   return `$${pricing.input} in · $${pricing.output} out / 1M`;
 }

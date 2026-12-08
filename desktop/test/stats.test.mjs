@@ -180,3 +180,20 @@ test('a local GGUF file is never given a cloud list price, whatever its name', (
   assert.equal(rows[0].priced, false);
   assert.equal(rows[0].usd, 0);
 });
+
+test('the streak strip knows how busy each day was, not just whether it was busy', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const base = new Date(2026, 11, 1).getTime();
+  // One heavy day, one quiet day, and one silent day between them.
+  const stamps = [
+    ...Array.from({ length: 9 }, (_, i) => base + i * 60000),
+    ...Array.from({ length: 1 }, (_, i) => base + day + i * 60000),
+    ...Array.from({ length: 3 }, (_, i) => base + 3 * day + i * 60000),
+  ];
+  const runs = streaks(stamps);
+  assert.equal(runs.counts.get(base), 9);
+  assert.equal(runs.counts.get(base + day), 1);
+  assert.equal(runs.counts.get(base + 2 * day), undefined);
+  assert.equal(runs.counts.get(base + 3 * day), 3);
+  assert.equal(runs.days.size, 3);
+});

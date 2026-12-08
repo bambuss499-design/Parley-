@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { api } from '../api';
 import type { NavTab, UsageReport } from '../types';
-import { formatUsd, isLocalModel, isRoutedModel } from '../modelPricing';
+import { formatUsd, isLocalModel, isRoutedModel, priceLabel } from '../modelPricing';
 import { formatTokens } from '../spend';
 import {
   RANGES,
@@ -44,8 +44,10 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    // Ask for the widest window once; switching range only changes the view.
-    api.getUsageReport(dayStarts(90))
+    // Ask for the range on screen. The whole-history totals and the streak days
+    // come back regardless, so the strip keeps its 26 weeks while the bars and
+    // the spend answer for the days the reader picked.
+    api.getUsageReport(starts)
       .then((next) => {
         if (!alive) return;
         setReport(next);
@@ -61,7 +63,7 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [starts]);
 
   const windowBuckets = useMemo(() => buckets(report, starts), [report, starts]);
   const money = useMemo(() => spend(report), [report]);
@@ -78,14 +80,22 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
     const today = new Date();
     const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     start.setDate(start.getDate() - (26 * 7 - 1));
-    const cells: { ms: number; active: boolean }[] = [];
+    const cells: { ms: number; replies: number }[] = [];
     for (let i = 0; i < 26 * 7; i++) {
       const d = new Date(start);
       d.setDate(d.getDate() + i);
       const ms = d.getTime();
-      cells.push({ ms, active: runs.days.has(ms) });
+      cells.push({ ms, replies: runs.counts.get(ms) ?? 0 });
     }
-    return cells;
+    // Four steps, so a heavy day reads heavier than a quiet one at a glance.
+    const heaviest = Math.max(1, ...cells.map((c) => c.replies));
+    return cells.map((cell) => ({
+      ...cell,
+      level:
+        cell.replies === 0
+          ? 0
+          : Math.min(4, 1 + Math.floor(((cell.replies - 1) / heaviest) * 4)),
+    }));
   }, [runs]);
 
   const hasHistory = (report?.totalMessages ?? 0) > 0;
@@ -147,12 +157,20 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
           {/* ── Spend ─────────────────────────────────────────────────────── */}
           <section className="stats-section" aria-labelledby="stats-spend">
             <h2 id="stats-spend">API spend</h2>
+            <dl className="stats-figures stats-figures-tight">
+              <Figure
+                label={money.priced ? 'Spend, from billed tokens' : 'Spend'}
+                value={money.priced ? formatUsd(money.totalUsd) : 'not priced'}
+              />
+              {money.unpricedModels > 0 && (
+                <Figure label="Without a list price" value={String(money.unpricedModels)} />
+              )}
+            </dl>
             <p className="stats-lede">
               {money.priced ? (
-                <>
-                  <strong>{formatUsd(money.totalUsd)}</strong> at list price
-                  {money.estimated ? ', from token estimates where the provider sent none' : ', from the tokens the provider billed'}.
-                </>
+                money.estimated
+                  ? 'Some replies came back without token counts, so part of this is an estimate.'
+                  : 'Every figure here comes from tokens the provider reported.'
               ) : money.unpricedModels > 0 ? (
                 <>Nothing here has a list price. {unpricedReason(money.byModel)}</>
               ) : (
@@ -160,11 +178,8 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
               )}
             </p>
 
-            <SpendTable
-              title="By provider"
-              rows={money.byProvider}
-              empty="No cloud model has run in this window."
-            />
+            {/* A model row already names its provider, so grouping by provider
+                above it says the same thing twice and doubles the reading. */}
             <SpendTable
               title="By model"
               rows={money.byModel}
@@ -192,8 +207,12 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
                 <span
                   key={cell.ms}
                   className="streak-cell"
-                  data-active={cell.active ? 'true' : 'false'}
-                  title={`${formatDay(cell.ms)}${cell.active ? ' — worked' : ''}`}
+                  data-level={cell.level}
+                  title={
+                    cell.replies === 0
+                      ? `${formatDay(cell.ms)} — no replies`
+                      : `${formatDay(cell.ms)} — ${cell.replies} ${cell.replies === 1 ? 'reply' : 'replies'}`
+                  }
                 />
               ))}
             </div>
@@ -288,12 +307,21 @@ function SpendTable({
         <ul>
           {rows.map((row) => (
             <li key={row.key}>
-              <span className="stats-spend-label" title={row.label}>{row.label}</span>
+              <span
+                className="stats-spend-label"
+                title={
+                  row.priced
+                    ? row.label
+                    : `${row.label} — ${priceLabel(null, row.label)}`
+                }
+              >
+                {row.label}
+              </span>
               <span className="stats-spend-bar" aria-hidden="true">
                 <span style={{ width: `${(row.usd / max) * 100}%` }} />
               </span>
-              <span className="stats-spend-value">
-                {row.priced ? formatUsd(row.usd) : 'not priced'}
+              <span className="stats-spend-value" title={row.priced ? undefined : priceLabel(null, row.label)}>
+                {row.priced ? formatUsd(row.usd) : priceLabel(null, row.label)}
               </span>
             </li>
           ))}
