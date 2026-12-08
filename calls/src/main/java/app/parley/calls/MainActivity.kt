@@ -631,10 +631,13 @@ private fun VoiceConversation(
     // answer arrives while the flag was already set.
     LaunchedEffect(waiting, latestAnswer?.id, voice, screenActive, soundEnabled) {
         val answer = latestAnswer
-        if (!screenActive || !soundEnabled || !waiting || voice == null) return@LaunchedEffect
+        // `voice` is a delegated property (by remember), so it cannot be smart
+        // cast. Hold it in a local before using it.
+        val session = voice
+        if (!screenActive || !soundEnabled || !waiting || session == null) return@LaunchedEffect
         if (answer == null || answer.id.isEmpty() || answer.id == baseline) return@LaunchedEffect
         speaking = true
-        val spoken = voice.speak(answer.text)
+        val spoken = session.speak(answer.text)
         if (!spoken) speaking = false
         // Clear the flag whether or not playback started: a failed read must not
         // leave the call stuck on "Thinking", and the next answer re-raises it.
