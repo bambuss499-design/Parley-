@@ -13,6 +13,13 @@ on:
     branches:
       - main
       - 'arena/**'
+    # Only when something that draws the screen moved. The job commits the
+    # images back, so running it on unrelated pushes would churn the branch.
+    paths:
+      - 'desktop/src/components/**'
+      - 'desktop/src/*.css'
+      - 'desktop/screen/**'
+      - '.github/workflows/render-screens.yml'
   workflow_dispatch:
 
 concurrency:

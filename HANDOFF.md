@@ -515,3 +515,53 @@ Measured on a sample report: the old estimate was 16% low, and produced no figur
 at all for the router. Tests: four Rust cases (three usage shapes, absent staying
 absent, cross-round addition, later-reading-wins) and three spend tests.
 Gates: build, 82/82 behaviour, 44+28 contrast, unslop clean.
+
+## Using unslop properly (2026-12-06)
+
+`check-unslop.mjs` is not unslop. It is fourteen regexes that catch the loudest
+tells — gradients, glows, pill radii, emoji, palette colours, uppercase tracking.
+Those are real, but they are the surface. The skill it was adapted from
+(github.com/heydamir/unslop, CC BY 4.0) is a nine-pass design process, and its
+first instruction is to look at the screen before judging it. Every complaint
+about "slop" that survived a green lint run was a failure of that, not of the
+rules.
+
+What the linter can decide: a gradient exists, an emoji is used as an icon, a
+radius is a pill, a colour bypassed the tokens. Deterministic, fast, no opinion.
+
+What it cannot decide: whether the numbers have a hierarchy, whether a chart can
+be read, whether two sections say the same thing twice, whether the copy is
+noise, whether the screen is balanced. Those need eyes.
+
+So the loop is two halves:
+
+1. **Lint** (`npm run check:unslop`) — the mechanical tells. Runs on every push.
+2. **Look** — `desktop/screen` renders a real screen with real styles and fonts,
+   the `Render screens` workflow photographs it in Edge on a Windows runner and
+   commits the PNGs to `desktop/screen/shots/`. Then read the images against
+   `references/signs.md` from the skill and fix what they show.
+
+The second half is what found the real faults here, none of which the linter
+could have reported:
+
+- Spend ignored the range button: all three ranges showed identically-scoped
+  money, because the report was fetched once for 90 days. The Rust query was
+  also missing its upper bound, so a wide window would have dated later messages
+  into it as well.
+- "By provider" repeated "By model": every model row names its provider, so the
+  two tables were the same information twice, doubling the reading.
+- The spend total sat mid-sentence inside a paragraph, so the one number that
+  matters had no hierarchy.
+- The streak strip drew one solid block — a heavy week and a single reply were
+  the same square. It now has four ranked steps of the accent.
+- Two figures in a row were stretched across four grid tracks and read as
+  unrelated facts.
+
+Rules of thumb that came out of this, worth keeping:
+
+- A colour that cannot be computed must say why, per row, not just in a summary.
+  "routed, no set price" beats "not priced" because it is a different fact.
+- Intensity on a grid must be ranked against the data's own distribution; scaling
+  by the maximum washes almost every cell into one step.
+- When a linter passes and the screen still reads wrong, the linter is answering
+  a different question. Take the picture.
