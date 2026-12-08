@@ -90,9 +90,12 @@ const RULES = [
   },
 ];
 
-// The token layer is where the palettes are defined, so it is checked by
-// check-contrast.mjs instead; everything else must use the tokens.
-const SKIP = new Set(['theme.css']);
+// Nothing is skipped. The token layer used to be excluded on the grounds that
+// check-contrast.mjs covers it, but contrast and slop are different questions:
+// the theme file could carry a gradient, a glow or a pill and no check would
+// ever look at it. It is scanned like everything else, with allowances for the
+// reset shims a theme layer legitimately needs.
+const SKIP = new Set();
 
 const findings = [];
 for (const file of walk(SRC)) {

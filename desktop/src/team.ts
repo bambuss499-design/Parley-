@@ -36,7 +36,13 @@ export const teamMessagesKey = (conversationId: string) => `parley.team.messages
 export const teamRectsKey = (conversationId: string) => `parley.team.rects.v2.${conversationId}`;
 export const teamWindowKey = (conversationId: string, memberId: string) => `parley.team.window.v2.${conversationId}.${memberId}`;
 
-const ACCENTS = ['#8b7cff', '#4cc38a', '#e7b36a', '#6ea8ff', '#f08a9b', '#b78cff', '#6ee7d8', '#d7a0ff'];
+/**
+ * Team members are told apart by name and role, not by a second palette.
+ * These used to be eight pastel hues, which read as decoration and ignored the
+ * theme entirely. Every member now uses the one accent, and the tile behind
+ * their initial carries the identity.
+ */
+const ACCENT = 'var(--accent)';
 const ROLES: Record<TeamRole, { label: string; instructions: string }> = {
   lead: {
     label: 'Coordinator',
@@ -68,9 +74,9 @@ export function roleLabel(role: TeamRole): string { return ROLES[role].label; }
 
 const clamp = (value: string, length: number) => value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, length);
 
-export function defaultMember(provider: string, model: string, index: number, role: TeamRole = 'custom'): TeamMember {
+export function defaultMember(provider: string, model: string, role: TeamRole = 'custom'): TeamMember {
   const preset = ROLES[role];
-  const names: Record<TeamRole, string> = { lead: 'Lead', builder: 'Builder', reviewer: 'Reviewer', researcher: 'Researcher', designer: 'Designer', custom: `Teammate ${index + 1}` };
+  const names: Record<TeamRole, string> = { lead: 'Lead', builder: 'Builder', reviewer: 'Reviewer', researcher: 'Researcher', designer: 'Designer', custom: 'Teammate' };
   return {
     id: `member-${crypto.randomUUID()}`,
     name: names[role],
@@ -78,20 +84,20 @@ export function defaultMember(provider: string, model: string, index: number, ro
     provider: provider || 'arena',
     model: model || 'coding-router-preview',
     instructions: preset.instructions,
-    accent: ACCENTS[index % ACCENTS.length],
+    accent: ACCENT,
   };
 }
 
 export function defaultTeam(provider: string, model: string): TeamConfig {
   const members = [
-    defaultMember(provider, model, 0, 'lead'),
-    defaultMember(provider, model, 1, 'builder'),
-    defaultMember(provider, model, 2, 'reviewer'),
+    defaultMember(provider, model, 'lead'),
+    defaultMember(provider, model, 'builder'),
+    defaultMember(provider, model, 'reviewer'),
   ];
   return { members, startId: members[0].id, planLargeTasks: true, maxTurns: 6 };
 }
 
-export function normalizeMember(value: unknown, index: number, fallbackProvider: string, fallbackModel: string): TeamMember | null {
+export function normalizeMember(value: unknown, fallbackProvider: string, fallbackModel: string): TeamMember | null {
   if (!value || typeof value !== 'object') return null;
   const item = value as Partial<TeamMember>;
   const role = (Object.keys(ROLES) as TeamRole[]).includes(item.role as TeamRole) ? item.role as TeamRole : 'custom';
@@ -104,7 +110,7 @@ export function normalizeMember(value: unknown, index: number, fallbackProvider:
     provider: clamp(String(item.provider ?? fallbackProvider), 40) || fallbackProvider,
     model: clamp(String(item.model ?? fallbackModel), 120) || fallbackModel,
     instructions: clamp(String(item.instructions ?? ROLES[role].instructions), 2000),
-    accent: /^#[0-9a-f]{6}$/i.test(String(item.accent ?? '')) ? String(item.accent) : ACCENTS[index % ACCENTS.length],
+    accent: ACCENT,
   };
 }
 
@@ -114,7 +120,7 @@ export function loadTeamConfig(conversationId: string, provider: string, model: 
     const parsed = JSON.parse(localStorage.getItem(teamConfigKey(conversationId)) ?? 'null') as Partial<TeamConfig> | null;
     if (!parsed || !Array.isArray(parsed.members)) return fallback;
     const members = parsed.members.slice(0, TEAM_LIMIT)
-      .map((item, index) => normalizeMember(item, index, provider, model))
+      .map(item => normalizeMember(item, provider, model))
       .filter((item): item is TeamMember => item !== null);
     if (members.length === 0) return fallback;
     const startId = members.some(member => member.id === parsed.startId) ? String(parsed.startId) : members[0].id;
@@ -129,7 +135,7 @@ export function loadTeamConfig(conversationId: string, provider: string, model: 
 
 export function saveTeamConfig(conversationId: string, config: TeamConfig): void {
   const members = config.members.slice(0, TEAM_LIMIT)
-    .map((member, index) => normalizeMember(member, index, 'arena', 'coding-router-preview'))
+    .map(member => normalizeMember(member, 'arena', 'coding-router-preview'))
     .filter((member): member is TeamMember => member !== null);
   const clean: TeamConfig = {
     ...config,

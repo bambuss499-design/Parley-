@@ -43,7 +43,9 @@ fn package_scripts(root: &Path) -> Vec<String> {
     let Some(scripts) = value.get("scripts").and_then(|value| value.as_object()) else { return Vec::new(); };
     scripts.keys()
         .filter(|name| name.chars().all(|ch| ch.is_ascii_alphanumeric() || "-_:.".contains(ch)))
-        .filter(|name| matches!(name.as_str(), "build" | "test" | "check" | "lint" | "typecheck" | "test:behavior" | "check:brand" | "check:extension"))
+        .filter(|name| matches!(name.as_str(),
+            "build" | "test" | "check" | "lint" | "typecheck"
+            | "test:behavior" | "check:brand" | "check:extension" | "check:unslop"))
         .map(|name| format!("npm run {name}")).collect()
 }
 

@@ -49,6 +49,9 @@
   --fg: #f2f1ec;
   --fg-2: #a8a69d;
   --fg-3: #86847b;
+  /* Muted text on the sunk surface needs one step more, because sunk is
+     closer to the ink than the page ground is. */
+  --fg-3-sunk: #8e8c83;
   --accent: #e2603c;
   --on-accent: #111110;
   --accent-soft: #26160f;
@@ -69,6 +72,7 @@
   --fg: #16150f;
   --fg-2: #55534b;
   --fg-3: #6d6b62;
+  --fg-3-sunk: #6d6b62;
   --accent: #b23a1a;
   --on-accent: #ffffff;
   --accent-soft: #f6e6e0;
@@ -90,6 +94,7 @@
     --fg: #16150f;
     --fg-2: #55534b;
     --fg-3: #75736a;
+    --fg-3-sunk: #6d6b62;
     --accent: #b23a1a;
     --on-accent: #ffffff;
     --accent-soft: #f6e6e0;
@@ -135,7 +140,12 @@
   --line-soft: #e4e8f0;
   --fg: #141a26;
   --fg-2: #434e66;
-  --fg-3: #5e6a83;
+  /* Exact value from the original theme. Do not darken: this is Classic, and
+     it has to be the palette people actually had. */
+  --fg-3: #65718a;
+  /* Classic's own tokens are byte-exact; this only applies to muted text
+     placed on the sunk surface, where the original value is 4.1:1. */
+  --fg-3-sunk: #5e6a83;
   --accent: #3347d9;
   --on-accent: #ffffff;
   --accent-soft: #e3e7fc;
@@ -156,6 +166,7 @@
   --fg: #1f1e1b;
   --fg-2: #57544d;
   --fg-3: #716c62;
+  --fg-3-sunk: #6a655c;
   --accent: #c96442;
   --on-accent: #ffffff;
   --accent-soft: #f7e8e1;
@@ -269,10 +280,12 @@ time,
 }
 
 ::-webkit-scrollbar-thumb {
+  /* A 3px painted thumb with a 3px radius is already a capsule; 999px is the
+     pill idiom this project removes, so use the value that is true. */
   background: var(--line);
   border: 3px solid transparent;
   background-clip: padding-box;
-  border-radius: 999px;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {

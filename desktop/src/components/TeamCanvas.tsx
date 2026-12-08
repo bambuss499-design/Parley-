@@ -98,7 +98,7 @@ export function TeamCanvas({ conversationId, messages, settings, busyElsewhere, 
   };
   const addMember = () => {
     if (config.members.length >= TEAM_LIMIT) { setStatus(`The team is limited to ${TEAM_LIMIT} members.`); return; }
-    const member = defaultMember(provider, savedModel(provider), config.members.length);
+    const member = defaultMember(provider, savedModel(provider));
     updateConfig({ ...config, members: [...config.members, member] });
     setStatus(`${member.name} joined the team. Set its model in the window.`);
   };
@@ -312,13 +312,12 @@ export function TeamCanvas({ conversationId, messages, settings, busyElsewhere, 
       </div>
 
       <div className="team-canvas-stage">
-        <p className="team-canvas-hint">Drag a header to move · drag the corner to resize · each member has its own model</p>
+        <p className="team-canvas-hint">Drag a header to move or the corner to resize. Each member runs its own model.</p>
         {config.members.map((member, index) => (
           <FloatingTeamWindow
             key={member.id}
             title={member.name}
             subtitle={`${roleLabel(member.role)} · ${member.model}`}
-            accent={member.accent}
             initial={initialRect(index)}
             storageKey={teamWindowKey(conversationId, member.id)}
             onClose={() => removeMember(member)}

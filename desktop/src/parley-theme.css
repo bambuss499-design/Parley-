@@ -86,7 +86,7 @@
 .team-floating { position:absolute; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--surface); box-shadow:none; min-width:0; min-height:0; }
 .team-window-heading { height:48px; flex:none; padding:0 12px 0 16px; display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--line); background:var(--surface); cursor:grab; user-select:none; touch-action:none; }
 .team-window-heading:active { cursor:grabbing; }
-.team-window-title { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.team-window-title { display:flex; align-items:center; gap:8px; min-width:0; }
 .team-window-title strong { white-space:nowrap; font-size:14px; }
 .team-window-title span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--fg-2); }
 .team-window-controls { display:flex; gap:3px; flex:none; }
@@ -191,7 +191,7 @@
 .provider-balance { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--sunk); font-size: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
 .provider-balance strong { color: var(--fg); }
 .provider-balance span { color: var(--fg-2); }
-.provider-balance small { flex-basis: 100%; color: var(--fg-3); line-height: 1.4; }
+.provider-balance small { flex-basis: 100%; color: var(--fg-3-sunk); line-height: 1.4; }
 .provider-balance button { padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--fg); cursor: pointer; font-size: 12px; }
 
 /* Smart-routing indicator next to the real model badge */
@@ -210,7 +210,7 @@
 .pairing-primary { background: var(--accent); color: var(--on-accent); border: 1px solid transparent; }
 .pairing-secondary { background: var(--surface); color: var(--fg); border: 1px solid var(--line); }
 .pairing-primary:disabled, .pairing-secondary:disabled { opacity: .55; cursor: wait; }
-.pairing-hint { margin: 0; color: var(--fg-3); font-size: 11.5px; text-align: center; }
+.pairing-hint { margin: 0; color: var(--fg-3-sunk); font-size: 11.5px; text-align: center; }
 .pairing-live { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
 .pairing-qr { width: 280px; max-width: 100%; border-radius: 12px; background: #fff; padding: 8px; image-rendering: pixelated; }
 .pairing-live-side { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
@@ -253,11 +253,11 @@
 .ci-actions { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; flex-wrap: wrap; }
 .ci-run-all { display: inline-flex; align-items: center; gap: 7px; background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--r-sm); padding: 7px 13px; font-weight: 600; cursor: pointer; }
 .ci-run-all:disabled, .ci-command-list button:disabled { opacity: .55; cursor: wait; }
-.ci-muted { color: var(--fg-3); font-size: 12px; }
+.ci-muted { color: var(--fg-2); font-size: 12px; }
 .ci-command-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; }
 .ci-command-list button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--sunk); color: var(--fg); border-radius: var(--r-sm); padding: 5px 9px; font-family: 'Geist Mono', monospace; font-size: 11px; cursor: pointer; }
 .ci-command-list button:hover:not(:disabled) { border-color: var(--rule); }
-.ci-output { flex: 1; min-height: 180px; overflow-y: auto; margin: 0 16px 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); font-family: 'Geist Mono', monospace; font-size: 12px; }
+.ci-output { flex: 1; min-height: 180px; overflow-y: auto; margin: 0 16px 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); color: var(--fg); font-family: 'Geist Mono', monospace; font-size: 12px; }
 .ci-output pre { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ci-output .ci-cmd { color: var(--fg-2); }
 .ci-output .ci-ok { color: var(--ok); }
@@ -288,7 +288,7 @@
 .team-dock .team-send { background:var(--accent); color:var(--on-accent); border:1px solid transparent; border-radius:var(--r-sm); padding:8px 13px; font-weight:600; cursor:pointer; }
 .team-dock .team-send:disabled { opacity:.5; cursor:not-allowed; }
 .team-dock-status { margin:0; min-height:16px; color:var(--fg-3); font-size:11px; }
-.team-window-dot { width:8px; height:8px; border-radius:50%; flex:none; }
+.team-window-tag { width:22px; height:22px; flex:none; display:grid; place-items:center; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--sunk); color:var(--fg-2); font-size:11px; font-weight:600; align-self:center; }
 .team-floating { border-top:2px solid var(--accent); }
 .team-member-settings { border-bottom:1px solid var(--line-soft); padding:7px 9px; display:flex; flex-direction:column; gap:6px; font-size:11px; }
 .team-member-settings summary { cursor:pointer; color:var(--fg-3); }

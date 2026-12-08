@@ -11,7 +11,6 @@ type Props = {
   onClose: () => void;
   disableClose?: boolean;
   storageKey?: string;
-  accent?: string;
 };
 
 function savedRect(key?: string, fallback?: WindowRect): WindowRect {
@@ -25,7 +24,7 @@ function savedRect(key?: string, fallback?: WindowRect): WindowRect {
   return fallback;
 }
 
-export function FloatingTeamWindow({ title, subtitle, initial, children, onClose, disableClose, storageKey, accent }: Props) {
+export function FloatingTeamWindow({ title, subtitle, initial, children, onClose, disableClose, storageKey }: Props) {
   const root = useRef<HTMLElement>(null);
   const [rect, setRect] = useState(() => savedRect(storageKey, initial));
   const [minimized, setMinimized] = useState(false);
@@ -85,7 +84,7 @@ export function FloatingTeamWindow({ title, subtitle, initial, children, onClose
       aria-label={title}
       data-team-window={title}
       onPointerDown={() => setLayer(++nextLayer)}
-      style={{ left: rect.x, top: rect.y, width: rect.width, height: minimized ? 48 : rect.height, zIndex: layer, borderTopColor: accent ?? 'var(--accent)' }}
+      style={{ left: rect.x, top: rect.y, width: rect.width, height: minimized ? 48 : rect.height, zIndex: layer }}
     >
       <header
         className="team-window-heading"
@@ -95,7 +94,9 @@ export function FloatingTeamWindow({ title, subtitle, initial, children, onClose
         onPointerCancel={finish}
       >
         <div className="team-window-title">
-          <span className="team-window-dot" style={{ background: accent ?? 'var(--accent)' }} aria-hidden="true" />
+          {/* Identity is the member's initial on a flat chip, not a coloured
+              dot: eight accent hues for eight teammates was decoration. */}
+          <span className="team-window-tag" aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>
           <strong>{title}</strong>
           {!minimized && subtitle && <span>{subtitle}</span>}
         </div>
