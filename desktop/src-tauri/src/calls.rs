@@ -572,6 +572,16 @@ pub fn calls_invite_voice_chat(state: State<'_, crate::AppState>, conversation_i
     outgoing.as_ref().ok_or("The paired phone is not connected.")?.1.try_send(message).map_err(|_| "The phone is busy or disconnected.".to_string())
 }
 
+/// Whether a listener is running, so a caller can bring it up before ringing.
+///
+/// `calls_invite_voice_chat` only reports that no phone is attached; it cannot
+/// tell an idle listener from no listener at all. The frontend needs that
+/// distinction to start the session first instead of failing a call.
+#[tauri::command]
+pub fn calls_is_live(state: State<'_, crate::AppState>) -> bool {
+    state.calls.is_live()
+}
+
 #[tauri::command]
 pub fn calls_message_active(state: State<'_, crate::AppState>, request_id: String) -> bool {
     state.calls.submissions.lock().map(|pending| pending.contains_key(&request_id)).unwrap_or(false)

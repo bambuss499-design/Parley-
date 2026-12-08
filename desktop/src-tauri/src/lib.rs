@@ -960,6 +960,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             calls::calls_invite_voice_chat,
             calls::calls_notify_answer,
+            calls::calls_is_live,
             calls::calls_message_active,
             calls::calls_message_result,
             calls::calls_detect_lan_addresses,

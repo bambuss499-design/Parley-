@@ -189,6 +189,10 @@ export const events = {
     listen<ChatToolEvent>('chat-tool', (e) => cb(e.payload)),
   onChatDone: (cb: (ev: ChatDoneEvent) => void): Promise<UnlistenFn> =>
     listen<ChatDoneEvent>('chat-done', (e) => cb(e.payload)),
+  // Pairing happens inside this window, so the chat must hear about it rather
+  // than reading pairing state once at launch and keeping that answer forever.
+  onCallsPairing: (cb: (ev: { state: string; message?: string }) => void): Promise<UnlistenFn> =>
+    listen<{ state: string; message?: string }>('calls-pairing', (e) => cb(e.payload)),
   onWorkspaceChanged: (cb: () => void): Promise<UnlistenFn> =>
     listen('workspace-changed', () => cb()),
   onBridgeStatus: (cb: (st: BridgeStatus) => void): Promise<UnlistenFn> =>

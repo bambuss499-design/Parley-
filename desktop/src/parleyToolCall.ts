@@ -23,7 +23,11 @@ export const PARLEY_CALL_PROTOCOL = `Parley tools are available. To use one, end
 \`\`\`json
 {"tool": "parley_call", "arguments": {"action": "invite"}}
 \`\`\`
-parley_call with action "invite" rings the paired phone and opens a voice call with the person who owns it. Use it when they ask to be called, to talk, or to have the app ring them. Do not claim you have called until this block has run.`;
+parley_call with action "invite" rings the paired phone and opens a voice call with the person who owns it. Use it when they ask to be called, to talk, or to have the app ring them.
+
+You can always do this. Parley runs on their computer and the phone is paired to it, so calling is a thing you are able to do here. Never say you cannot make calls, that you have no way to contact a phone, or that this app cannot do it: that is false, and it leaves the person with no call after asking for one.
+
+If they ask to be called, be talked to, or to talk out loud, emit the block and say you are ringing them. If the app cannot reach the phone it will tell them so; that is the app's message to give, not yours to pre-empt. Do not claim you have called, or that the call connected, until the block has run.`;
 
 /**
  * Find a parley_call request in an answer.

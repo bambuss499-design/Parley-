@@ -22,8 +22,23 @@ export function composeSystemPrompt(personality: string, conversationId: string)
  * Offering it with no phone teaches the model to promise a call it cannot
  * make, which is worse than saying nothing about calling at all.
  */
-export function withParleyTools(prompt: string, phonePaired: boolean, protocol: string): string {
-  return phonePaired ? joinInstructions(prompt, protocol) : prompt;
+/**
+ * Give the model the call protocol, whether or not a phone is paired right now.
+ *
+ * This used to be dropped when no phone was paired, which meant that pairing a
+ * phone after the app had launched left every later reply without the protocol
+ * and the model would truthfully say it had no way to call. Pairing is not
+ * fixed for the life of a window - the user can pair mid-conversation, and the
+ * listener comes and goes with wifi and with the phone sleeping - so the
+ * deciding fact is not known when the prompt is built. The protocol therefore
+ * always goes in, and says what to do when nothing is reachable, so the model
+ * either calls or explains rather than claiming the ability does not exist.
+ *
+ * The signature keeps the flag for callers that still pass it, and so that a
+ * future variant can word things differently without changing every call site.
+ */
+export function withParleyTools(prompt: string, _phonePaired: boolean, protocol: string): string {
+  return joinInstructions(prompt, protocol);
 }
 
 /** Cloud chats must not inherit the local "you are Parley" persona silently. */

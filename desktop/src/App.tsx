@@ -180,7 +180,21 @@ export function App() {
     read();
     const onFocus = () => read();
     window.addEventListener('focus', onFocus);
-    return () => { alive = false; window.removeEventListener('focus', onFocus); };
+    // Pairing happens in this window, so focus alone is not enough: the user
+    // pairs, the panel knows, and the chat kept believing no phone existed until
+    // the app was restarted. That is why a model offered no way to call after
+    // pairing it had just been told about.
+    let stop: (() => void) | undefined;
+    events.onCallsPairing(event => {
+      if (!alive) return;
+      if (event.state === 'paired') setPhonePaired(true);
+      if (event.state === 'error' || event.state === 'cancelled') read();
+    }).then(unlisten => { if (alive) stop = unlisten; else unlisten(); }).catch(() => {});
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', onFocus);
+      stop?.();
+    };
   }, []);
 
   // Start listening for the paired phone without being asked.
@@ -1028,6 +1042,14 @@ export function App() {
   const runParleyCall = async (conversationId: string) => {
     const address = localStorage.getItem('parley.calls.lanAddress') ?? '';
     const relayUrl = (localStorage.getItem('parley.calls.relayUrl') ?? '').trim();
+    // Nobody asked for the listener to be off. It is off because a launch
+    // before pairing never started it, or because the phone dropped. Bringing it
+    // up here means "call me" works as the first thing after pairing.
+    if (!(await invoke<boolean>('calls_is_live').catch(() => false)) && (address.trim() || relayUrl)) {
+      await invoke('calls_resume_connection', { lanAddress: address, relayUrl: relayUrl || null })
+        .catch(() => { /* the invite below reports the real reason */ });
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
     try {
       await invoke('calls_invite_voice_chat', { conversationId });
       pushToast('success', 'Calling your phone.');
