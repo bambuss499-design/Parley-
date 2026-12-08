@@ -39,12 +39,34 @@ private val Bricolage = FontFamily(Font(R.font.bricolage_grotesque, FontWeight.S
 private val Mono = FontFamily(Font(R.font.geist_mono))
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** Set by IncomingActivity so an answered call opens the right chat. */
+        const val EXTRA_CONVERSATION_ID = "app.parley.calls.CONVERSATION_ID"
+    }
+
+    /**
+     * The chat to open because a call was answered from the lock screen.
+     *
+     * Held in a companion field rather than only the Intent: the composable reads
+     * it once, and onNewIntent replaces the Intent while the screen is already
+     * composed, so an Intent-only read would miss a call answered while open.
+     */
+    private var answeredConversation: String? = null
+
+    fun consumeAnsweredConversation(): String? = answeredConversation.also { answeredConversation = null }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        answeredConversation = intent?.getStringExtra(EXTRA_CONVERSATION_ID)
         setContent { CallsTheme { CallsApp() } }
     }
     override fun onStart() { super.onStart(); ConnectionHub.activityVisible = true; ConnectionHub.redeliverPending() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); ConnectionHub.redeliverPending() }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_CONVERSATION_ID)?.let { answeredConversation = it }
+        ConnectionHub.redeliverPending()
+    }
     override fun onStop() { ConnectionHub.activityVisible = false; super.onStop() }
 }
 
@@ -158,6 +180,26 @@ private fun CallsApp() {
                         val id = data.optString("conversationId")
                         if (id.isNotEmpty() && id.length <= 128) { incomingAccepted = ConnectionHub.acceptedInvitation; incomingVoiceChat = id; incomingRevision++ }
                     }
+                    "assistant_answer" -> {
+                        // The answer to a voice message. The send reply only meant the
+                        // computer accepted it, so this is what ends the wait and
+                        // gives VoiceConversation something to speak.
+                        val id = data.optString("conversationId")
+                        if (id.isNotEmpty() && id == selectedChat?.id) {
+                            val line = ChatLine(
+                                data.optString("messageId"),
+                                "assistant",
+                                data.optString("text"),
+                                false,
+                                false,
+                            )
+                            chatLines = chatLines.filterNot { it.id == line.id && line.id.isNotEmpty() } + line
+                            // Always end the wait. send_result already cleared voicePending,
+                            // so testing it here meant the wait never finished and the
+                            // answer was never spoken.
+                            voiceWaiting = false
+                        }
+                    }
                     "autopilot_result" -> { sending = false; pairNotice = data.optString("message", "Check autopilot on the computer.") }
                     "send_result" -> {
                         sending = false
@@ -174,6 +216,31 @@ private fun CallsApp() {
         override fun paired() { paired = true; connected = true; pairing = false; fingerprint = ""; code = ""; page = Page.Chats; preferences.edit().putString("lan_url", lan).apply(); pairNotice = "Connected. Open the same chat on your computer to send a message." }
     } }
     val client = remember { ConnectionHub.client(context) }
+
+    // A call answered from the lock screen arrives with a chat id. Poll for it on
+    // every start as well as on first composition, because onNewIntent can land
+    // while this screen is already composed.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var startTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) startTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(startTick) {
+        val answered = (context as? MainActivity)?.consumeAnsweredConversation() ?: return@LaunchedEffect
+        // Wait for the session so the chat can actually be requested.
+        if (!ConnectionHub.connected) return@LaunchedEffect
+        selectedChat = chats.firstOrNull { it.id == answered } ?: ChatSummary(answered, "Computer chat")
+        chatLines = emptyList()
+        voiceWaiting = false
+        autoVoice = true
+        page = Page.VoiceChat
+        ConnectionHub.clearInvitation()
+        if (!client.requestChat(answered)) pairNotice = "The connection ended. Reconnect to continue."
+    }
     LaunchedEffect(Unit) {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
     }

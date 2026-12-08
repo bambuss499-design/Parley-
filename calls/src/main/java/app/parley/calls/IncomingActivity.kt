@@ -39,9 +39,17 @@ class IncomingActivity : Activity() {
         } else openConversation()
     }
     private fun openConversation() {
-        if (ConnectionHub.pending() == null || !ConnectionHub.connected) { finish(); return }
+        val conversationId = ConnectionHub.pending() ?: run { finish(); return }
+        if (!ConnectionHub.connected) { finish(); return }
         ConnectionHub.acceptInvitation()
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        // Carry the chat across. MainActivity has to know which conversation to
+        // open; without this the activity came up on the chat list and the
+        // answered call went nowhere.
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_CONVERSATION_ID, conversationId)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
         finish()
     }
     override fun onDestroy() { handler.removeCallbacks(expire); super.onDestroy() }

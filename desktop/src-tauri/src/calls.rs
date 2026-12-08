@@ -530,6 +530,38 @@ async fn serve_companion<S: parley_calls_transport::Socket>(
     connection.close().await;
 }
 
+/// Tell the phone that an answer has landed in a chat.
+///
+/// The reply to `send_message` only means the desktop *accepted* the message; the
+/// model answer arrives later. Without this the phone sat in "waiting for an
+/// answer" forever holding a conversation it had already been given. Push the
+/// answer when it is saved rather than making the phone poll.
+#[tauri::command]
+pub fn calls_notify_answer(
+    state: State<'_, crate::AppState>,
+    conversation_id: String,
+    message_id: String,
+    text: String,
+) -> Result<(), String> {
+    if conversation_id.is_empty() || conversation_id.len() > 128 { return Err("Invalid chat.".into()); }
+    if message_id.is_empty() || message_id.len() > 128 { return Err("Invalid message.".into()); }
+    // The phone speaks this aloud, so cap what one answer can push at it.
+    let clipped: String = text.chars().take(8000).collect();
+    let message = serde_json::json!({
+        "type": "assistant_answer",
+        "conversationId": conversation_id,
+        "messageId": message_id,
+        "text": clipped,
+    }).to_string();
+    let outgoing = state.calls.outgoing.lock().map_err(|_| "Companion connection unavailable.")?;
+    // Nothing to do when no phone is attached: an answer saved while the phone is
+    // asleep is picked up by the next request the phone makes.
+    match outgoing.as_ref() {
+        Some((_, sender)) => { let _ = sender.try_send(message); Ok(()) }
+        None => Ok(()),
+    }
+}
+
 /// Send only over an already authenticated live session; there is no offline queue.
 #[tauri::command]
 pub fn calls_invite_voice_chat(state: State<'_, crate::AppState>, conversation_id: String) -> Result<(), String> {

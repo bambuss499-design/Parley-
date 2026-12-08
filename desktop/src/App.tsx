@@ -473,6 +473,14 @@ export function App() {
         void (async () => {
           try {
             await api.saveMessage(finished);
+            // A phone waiting on a voice conversation learns about the answer here.
+            // The send reply only said the message was accepted; the answer is
+            // what the phone needs, and it did not exist when that reply was sent.
+            void invoke('calls_notify_answer', {
+              conversationId: cur.convId,
+              messageId: finished.id,
+              text: finished.content,
+            }).catch(() => { /* no phone attached; nothing to deliver */ });
             await api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => pushToast('error', 'The answer was saved, but the chat preview could not be updated.'));
           } catch {
             pushToast('error', 'Could not save the answer. Copy it before leaving this chat.');

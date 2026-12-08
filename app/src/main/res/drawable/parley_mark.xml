@@ -8,17 +8,17 @@
   box, so the logo looked broken at every size it is used.
 
   This one is the same path from brand/parley-mark.svg, scaled to fill the 24dp
-  viewport minus an optical margin and centred on both axes. Tint it with a
+  viewport and centred on both axes. Tint it with a
   ColorFilter; the fill here is white so a tint has something to replace.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
     <group
-        android:translateX="0.0636"
-        android:translateY="-1.5909"
-        android:scaleX="1.1818"
-        android:scaleY="1.1818">
+        android:translateX="-6.3636"
+        android:translateY="-8.9091"
+        android:scaleX="1.8182"
+        android:scaleY="1.8182">
         <path
             android:fillColor="#FFFFFFFF"
             android:fillType="nonZero"

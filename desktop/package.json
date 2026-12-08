@@ -10,7 +10,7 @@
     "check:extension": "node scripts/check-extension.mjs",
     "check:brand": "node scripts/check-brand-resources.mjs && node scripts/check-contrast.mjs && node ../scripts/check-android-contrast.mjs",
     "check:unslop": "node scripts/check-unslop.mjs",
-    "test:behavior": "node --test test/behavior.test.mjs test/autopilot.test.mjs test/streamLifecycle.test.mjs test/awayInvitation.test.mjs test/chatDefaultsTeam.test.mjs test/modelAndClose.test.mjs test/windowGeometry.test.mjs test/providers.test.mjs test/chatDisplay.test.mjs test/personality.test.mjs test/chatBudget.test.mjs test/spend.test.mjs test/smartRouting.test.mjs test/pairingText.test.mjs test/team.test.mjs test/brand.test.mjs test/robloxToolCall.test.mjs test/stats.test.mjs test/lineEndings.test.mjs test/parleyToolCall.test.mjs"
+    "test:behavior": "node --test test/behavior.test.mjs test/autopilot.test.mjs test/streamLifecycle.test.mjs test/awayInvitation.test.mjs test/chatDefaultsTeam.test.mjs test/modelAndClose.test.mjs test/windowGeometry.test.mjs test/providers.test.mjs test/chatDisplay.test.mjs test/personality.test.mjs test/chatBudget.test.mjs test/spend.test.mjs test/smartRouting.test.mjs test/pairingText.test.mjs test/team.test.mjs test/brand.test.mjs test/robloxToolCall.test.mjs test/stats.test.mjs test/lineEndings.test.mjs test/parleyToolCall.test.mjs test/callsAnswer.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
