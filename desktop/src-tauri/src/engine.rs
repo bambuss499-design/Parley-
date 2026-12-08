@@ -37,6 +37,10 @@ pub struct ChatDoneEvent {
     pub cancelled: bool,
     pub tokens_per_sec: Option<f32>,
     pub token_count: Option<u32>,
+    /// Provider-billed input tokens, when reported. Pricing needs this split:
+    /// input and output are charged at different rates.
+    pub input_tokens: Option<u32>,
+    pub output_tokens: Option<u32>,
     pub error: Option<String>,
 }
 
@@ -822,8 +826,20 @@ impl EngineManager {
         self.cancel_stream().await;
         let active_id = stream_id.clone();
         let join = tokio::spawn(async move {
-            let result = crate::providers::stream_chat(app.clone(), &stream_id, provider_info.id, key, model, system_prompt, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled).await;
-            let _ = app.emit("chat-done", ChatDoneEvent { stream_id, cancelled: false, tokens_per_sec: None, token_count: None, error: result.err() });
+            // The provider reports what it billed; that count is what lands in the
+            // message row and what Statistics prices. It stays None when the
+            // provider sends no usage block rather than being invented here.
+            let mut usage = crate::providers::TokenUsage::default();
+            let result = crate::providers::stream_chat(app.clone(), &stream_id, provider_info.id, key, model, system_prompt, messages, max_tokens, session, workspace_root, workspace_read_only, snapshots, commands_enabled, &mut usage).await;
+            let _ = app.emit("chat-done", ChatDoneEvent {
+                stream_id,
+                cancelled: false,
+                tokens_per_sec: None,
+                token_count: usage.total(),
+                input_tokens: usage.input,
+                output_tokens: usage.output,
+                error: result.err(),
+            });
         });
         *self.active_abort.lock().await = Some((active_id, join.abort_handle()));
         Ok(())
@@ -983,7 +999,7 @@ impl EngineManager {
                                 stream_id: sid_clone,
                                 cancelled: false,
                                 tokens_per_sec: last_tps,
-                                token_count: last_tokens,
+                                token_count: last_tokens, input_tokens: None, output_tokens: last_tokens,
                                 error: Some(format!("Engine returned HTTP {code}: {body}")),
                             },
                         );
@@ -996,7 +1012,7 @@ impl EngineManager {
                                 stream_id: sid_clone,
                                 cancelled: false,
                                 tokens_per_sec: last_tps,
-                                token_count: last_tokens,
+                                token_count: last_tokens, input_tokens: None, output_tokens: last_tokens,
                                 error: Some(format!("Failed contacting local server: {e}")),
                             },
                         );
@@ -1031,7 +1047,7 @@ impl EngineManager {
                                 stream_id: sid_clone,
                                 cancelled: false,
                                 tokens_per_sec: last_tps,
-                                token_count: last_tokens,
+                                token_count: last_tokens, input_tokens: None, output_tokens: last_tokens,
                                 error: Some("The model connection was interrupted. Check the connection and retry.".into()),
                             });
                             return;
@@ -1041,7 +1057,7 @@ impl EngineManager {
 
                     while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
                         if !valid_stream_line(&buffer[..end]) {
-                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The local model sent invalid or oversized stream data.".into()) });
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model sent invalid or oversized stream data.".into()) });
                             return;
                         }
                         let Some(line) = take_stream_line(&mut buffer) else { break };
@@ -1057,7 +1073,7 @@ impl EngineManager {
                             Err(_) => {
                                 let _ = app_clone.emit("chat-done", ChatDoneEvent {
                                     stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
-                                    token_count: last_tokens, error: Some("The local model sent invalid stream data. Retry your message.".into()),
+                                    token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model sent invalid stream data. Retry your message.".into()),
                                 });
                                 return;
                             }
@@ -1065,7 +1081,7 @@ impl EngineManager {
                         if v.get("error").is_some() {
                             let _ = app_clone.emit("chat-done", ChatDoneEvent {
                                 stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
-                                token_count: last_tokens, error: Some("The local model could not complete the response. Check the model and retry.".into()),
+                                token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model could not complete the response. Check the model and retry.".into()),
                             });
                             return;
                         }
@@ -1081,17 +1097,17 @@ impl EngineManager {
 
                             if let Some(choice) = v.get("choices").and_then(|c| c.get(0)) {
                                 if malformed_stream_delta(&choice["delta"]) {
-                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid stream data. No actions in this round were run.".into()) });
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent invalid stream data. No actions in this round were run.".into()) });
                                     return;
                                 }
                                 if unexpected_post_finish_delta(action_finished, &choice["delta"]) {
-                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent data after completing the response. No actions in this round were run.".into()) });
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent data after completing the response. No actions in this round were run.".into()) });
                                     return;
                                 }
                                 let finish_reason = choice.get("finish_reason").and_then(Value::as_str);
                                 if action_finish_reason(finish_reason) { action_finished = true; }
                                 if incomplete_finish_reason(finish_reason) {
-                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The local model stopped at its output limit or a content filter before finishing. No commands in this round were run. Nothing was saved into this chat; raise Maximum Generation Tokens or retry. The chat is not locked.".into()) });
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model stopped at its output limit or a content filter before finishing. No commands in this round were run. Nothing was saved into this chat; raise Maximum Generation Tokens or retry. The chat is not locked.".into()) });
                                     return;
                                 }
                                 let delta = choice.get("delta").unwrap_or(&Value::Null);
@@ -1108,13 +1124,13 @@ impl EngineManager {
 
                                 if let Some(tcs) = delta.get("tool_calls").and_then(|x| x.as_array()) {
                                     if malformed_native_tool_deltas(tcs) {
-                                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid tool-call data. No actions in this round were run.".into()) });
+                                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent invalid tool-call data. No actions in this round were run.".into()) });
                                         return;
                                     }
                                     for tc in tcs {
                                         let index = tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0);
                                         if index >= 40 {
-                                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
+                                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
                                             return;
                                         }
                                         let idx = index as usize;
@@ -1123,7 +1139,7 @@ impl EngineManager {
                                         }
                                         if let Some(id) = tc.get("id").and_then(|s| s.as_str()) {
                                             if id.len() > 4096 {
-                                                let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool identifier.".into()) });
+                                                let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent an oversized tool identifier.".into()) });
                                                 return;
                                             }
                                             if !id.is_empty() {
@@ -1133,14 +1149,14 @@ impl EngineManager {
                                         if let Some(func) = tc.get("function") {
                                             if let Some(n) = func.get("name").and_then(|s| s.as_str()) {
                                                 if tool_calls[idx].name.len().saturating_add(n.len()) > 4096 {
-                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool name.".into()) });
+                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent an oversized tool name.".into()) });
                                                     return;
                                                 }
                                                 tool_calls[idx].name.push_str(n);
                                             }
                                             if let Some(a) = func.get("arguments").and_then(|s| s.as_str()) {
                                                 if tool_calls[idx].arguments.len().saturating_add(a.len()) > 1024 * 1024 {
-                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent oversized tool arguments.".into()) });
+                                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent oversized tool arguments.".into()) });
                                                     return;
                                                 }
                                                 tool_calls[idx].arguments.push_str(a);
@@ -1150,7 +1166,7 @@ impl EngineManager {
                                 }
 
                                 if round_content.len().saturating_add(content_delta.len()).saturating_add(round_thinking.len()).saturating_add(thinking_delta.len()) > MAX_STREAM_TEXT_BYTES {
-                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model response exceeded the size limit. Retry with a shorter answer.".into()) });
+                                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model response exceeded the size limit. Retry with a shorter answer.".into()) });
                                     return;
                                 }
                                 if !content_delta.is_empty() {
@@ -1179,7 +1195,7 @@ impl EngineManager {
                     if buffer.len() > 1024 * 1024 {
                         let _ = app_clone.emit("chat-done", ChatDoneEvent {
                             stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
-                            token_count: last_tokens, error: Some("The local model sent an oversized stream event.".into()),
+                            token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model sent an oversized stream event.".into()),
                         });
                         return;
                     }
@@ -1188,13 +1204,13 @@ impl EngineManager {
                 if !stream_done {
                     let _ = app_clone.emit("chat-done", ChatDoneEvent {
                         stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
-                        token_count: last_tokens, error: Some("The local model stream ended unexpectedly. Retry your message.".into()),
+                        token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The local model stream ended unexpectedly. Retry your message.".into()),
                     });
                     return;
                 }
                 if commands_enabled && watchdog.exceeded_limits() {
                     let _ = app_clone.emit("chat-done", ChatDoneEvent {
-                        stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens,
+                        stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens,
                         error: Some("The response exceeded the text-command limit. No text commands in this round were run.".into()),
                     });
                     return;
@@ -1202,12 +1218,12 @@ impl EngineManager {
                 let available = 11usize.saturating_sub(commands.len());
                 commands.extend(watchdog.finish().into_iter().take(available));
                 if commands_enabled && watchdog.exceeded_limits() {
-                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The response exceeded the text-command limit. No text commands in this round were run.".into()) });
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The response exceeded the text-command limit. No text commands in this round were run.".into()) });
                     return;
                 }
 
                 if !action_finished && (!commands.is_empty() || !tool_calls.is_empty() || (!tool_defs.is_empty() && round_content.contains("<tool_call>"))) {
-                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model did not confirm a complete response. No actions in this round were run.".into()) });
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model did not confirm a complete response. No actions in this round were run.".into()) });
                     return;
                 }
 
@@ -1216,13 +1232,13 @@ impl EngineManager {
                 if !commands.is_empty() && tool_calls.is_empty() && round == 9 {
                     let _ = app_clone.emit("chat-done", ChatDoneEvent {
                         stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps,
-                        token_count: last_tokens, error: Some("The command follow-up limit was reached. Continue in a new message.".into()),
+                        token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The command follow-up limit was reached. Continue in a new message.".into()),
                     });
                     return;
                 }
                 if !commands.is_empty() && tool_calls.is_empty() && round < 9 {
                     if command_session.actions_exhausted() {
-                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
+                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
                         return;
                     }
                     oai_messages.push(json!({"role":"assistant", "content":round_content}));
@@ -1239,7 +1255,7 @@ impl EngineManager {
                     let mut idx = 0usize;
                     while let Some(s) = scan.find("<tool_call>") {
                         if idx >= 40 {
-                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model requested too many tools. Retry your message.".into()) });
                             return;
                         }
                         let rest = &scan[s + "<tool_call>".len()..];
@@ -1248,7 +1264,7 @@ impl EngineManager {
                         };
                         let json_blob = rest[..e].trim();
                         if json_blob.len() > 1024 * 1024 {
-                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent an oversized tool call.".into()) });
+                            let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent an oversized tool call.".into()) });
                             return;
                         }
                         if let Ok(parsed) = serde_json::from_str::<Value>(json_blob) {
@@ -1273,11 +1289,11 @@ impl EngineManager {
                     break;
                 }
                 if round == 9 {
-                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The tool follow-up limit was reached. Continue in a new message.".into()) });
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The tool follow-up limit was reached. Continue in a new message.".into()) });
                     return;
                 }
                 if tool_calls.iter().any(|call| !valid_native_arguments(&call.arguments)) {
-                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The model sent invalid tool arguments. No actions in this round were run.".into()) });
+                    let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The model sent invalid tool arguments. No actions in this round were run.".into()) });
                     return;
                 }
 
@@ -1311,7 +1327,7 @@ impl EngineManager {
                         serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
 
                     if !command_session.reserve_native_action() {
-                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
+                        let _ = app_clone.emit("chat-done", ChatDoneEvent { stream_id: sid_clone, cancelled: false, tokens_per_sec: last_tps, token_count: last_tokens, input_tokens: None, output_tokens: last_tokens, error: Some("The action limit for this response was reached. Continue in a new message.".into()) });
                         return;
                     }
                     let mut record = if tc.name == "web_search" || tc.name == "fetch_webpage" {
@@ -1421,7 +1437,7 @@ impl EngineManager {
                     stream_id: sid_clone,
                     cancelled: false,
                     tokens_per_sec: last_tps,
-                    token_count: last_tokens,
+                    token_count: last_tokens, input_tokens: None, output_tokens: last_tokens,
                     error: None,
                 },
             );

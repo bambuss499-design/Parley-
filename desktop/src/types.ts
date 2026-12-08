@@ -162,6 +162,9 @@ export interface UsageModel {
   provider: string;
   replies: number;
   tokens: number;
+  /** Billed input/output tokens; zero when no reply reported usage. */
+  inputTokens: number;
+  outputTokens: number;
   workMs: number;
 }
 
@@ -227,6 +230,9 @@ export interface ChatMessage {
   tokenCount: number | null;
   workDurationMs?: number | null;
   modelId?: string | null;
+  /** Provider-billed tokens, when the provider reported a usage block. */
+  inputTokens?: number | null;
+  outputTokens?: number | null;
   routingReason?: string;
   createdAt: number;
 }
@@ -288,6 +294,8 @@ export interface ChatDoneEvent {
   cancelled: boolean;
   tokensPerSec: number | null;
   tokenCount: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
   error: string | null;
 }
 

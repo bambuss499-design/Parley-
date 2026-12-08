@@ -42,9 +42,19 @@ export function isLocalModel(model: string): boolean {
   return id.endsWith('.gguf') || id === 'local model' || id.startsWith('local/');
 }
 
+/**
+ * Arena's router picks a different model per request and does not say which one
+ * served it, so a list price cannot be computed for it. This is a real limit, not
+ * a missing table entry: pricing it would mean inventing a model and a rate.
+ */
+export function isRoutedModel(model: string): boolean {
+  const id = model.trim().toLowerCase();
+  return id === 'arena-router' || id === 'coding-router-preview' || id.startsWith('arena/coding-router');
+}
+
 export function priceForModel(model: string): ModelPricing | null {
   const id = model.trim();
-  if (!id || isLocalModel(id)) return null;
+  if (!id || isLocalModel(id) || isRoutedModel(id)) return null;
   return RULES.find(rule => rule.match.test(id))?.pricing ?? null;
 }
 
@@ -72,7 +82,8 @@ export function formatUsd(value: number): string {
 }
 
 /** Compact per-million label for model rows, e.g. "$3 in · $15 out / 1M". */
-export function priceLabel(pricing: ModelPricing | null): string {
+export function priceLabel(pricing: ModelPricing | null, model?: string): string {
+  if (!pricing && model && isRoutedModel(model)) return 'routed, price depends on the model picked';
   if (!pricing) return 'price not listed';
   return `$${pricing.input} in · $${pricing.output} out / 1M`;
 }

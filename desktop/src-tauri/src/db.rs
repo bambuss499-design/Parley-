@@ -139,6 +139,11 @@ impl Database {
             found
         };
         if !has_model_id { conn.execute("ALTER TABLE messages ADD COLUMN model_id TEXT", []).map_err(|e| e.to_string())?; }
+        // Provider-billed input/output split, so a price can be computed from the
+        // rates that actually apply rather than an assumed ratio. NULL means the
+        // provider did not report it.
+        let _ = conn.execute("ALTER TABLE messages ADD COLUMN input_tokens INTEGER", []);
+        let _ = conn.execute("ALTER TABLE messages ADD COLUMN output_tokens INTEGER", []);
 
         let db = Self {
             conn: Mutex::new(conn),
@@ -524,6 +529,8 @@ impl Database {
                 "SELECT COALESCE(NULLIF(model_id, ''), 'local model') AS model,
                         COUNT(*) AS replies,
                         COALESCE(SUM(token_count), 0) AS tokens,
+                        COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                        COALESCE(SUM(output_tokens), 0) AS output_tokens,
                         COALESCE(SUM(work_duration_ms), 0) AS work_ms
                  FROM messages
                  WHERE role = 'assistant' AND created_at >= ?1
@@ -536,12 +543,16 @@ impl Database {
                 let model: String = r.get(0)?;
                 let replies: i64 = r.get(1)?;
                 let tokens: i64 = r.get(2)?;
-                let work_ms: i64 = r.get(3)?;
+                let input_tokens: i64 = r.get(3)?;
+                let output_tokens: i64 = r.get(4)?;
+                let work_ms: i64 = r.get(5)?;
                 Ok(UsageModel {
                     provider: provider_of(&model),
                     model,
                     replies: replies.max(0) as u32,
                     tokens: tokens.max(0) as u64,
+                    input_tokens: input_tokens.max(0) as u64,
+                    output_tokens: output_tokens.max(0) as u64,
                     work_ms: work_ms.max(0) as u64,
                 })
             })
@@ -676,7 +687,8 @@ impl Database {
         let mut stmt = conn
             .prepare(
                 "SELECT id, conversation_id, role, content, thinking, images_json,
-                        tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id
+                        tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id,
+                        input_tokens, output_tokens
                  FROM messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -702,6 +714,8 @@ impl Database {
                     created_at: r.get(9)?,
                     work_duration_ms: r.get::<_, Option<i64>>(10)?.and_then(|v| u64::try_from(v).ok()),
                     model_id: r.get(11)?,
+                    input_tokens: r.get::<_, Option<i64>>(12)?.map(|v| v.max(0) as u32),
+                    output_tokens: r.get::<_, Option<i64>>(13)?.map(|v| v.max(0) as u32),
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -720,8 +734,9 @@ impl Database {
         conn.execute(
             "INSERT INTO messages (
                 id, conversation_id, role, content, thinking, images_json,
-                tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                tool_events_json, tokens_per_sec, token_count, created_at, work_duration_ms, model_id,
+                input_tokens, output_tokens
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
             ON CONFLICT(id) DO UPDATE SET
                 content = excluded.content,
                 thinking = excluded.thinking,
@@ -730,7 +745,9 @@ impl Database {
                 tokens_per_sec = excluded.tokens_per_sec,
                 token_count = excluded.token_count,
                 work_duration_ms = excluded.work_duration_ms,
-                model_id = excluded.model_id",
+                model_id = excluded.model_id,
+                input_tokens = excluded.input_tokens,
+                output_tokens = excluded.output_tokens",
             params![
                 m.id,
                 m.conversation_id,
@@ -743,7 +760,9 @@ impl Database {
                 m.token_count.map(|v| v as i64),
                 m.created_at,
                 m.work_duration_ms.and_then(|v| i64::try_from(v).ok()),
-                m.model_id
+                m.model_id,
+                m.input_tokens.map(|v| v as i64),
+                m.output_tokens.map(|v| v as i64)
             ],
         )
         .map_err(|e| e.to_string())?;

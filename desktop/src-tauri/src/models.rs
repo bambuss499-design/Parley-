@@ -195,6 +195,12 @@ pub struct ChatMessage {
     pub work_duration_ms: Option<u64>,
     #[serde(default)]
     pub model_id: Option<String>,
+    /// Provider-billed input tokens, when the provider reported them.
+    #[serde(default)]
+    pub input_tokens: Option<u32>,
+    /// Provider-billed output tokens, when the provider reported them.
+    #[serde(default)]
+    pub output_tokens: Option<u32>,
     pub created_at: i64,
 }
 
@@ -515,6 +521,11 @@ pub struct UsageModel {
     pub provider: String,
     pub replies: u32,
     pub tokens: u64,
+    /// Provider-billed input tokens across these replies, when reported. Zero
+    /// means every reply in the group ran without a usage block, which is the
+    /// signal to price from an estimate instead.
+    pub input_tokens: u64,
+    pub output_tokens: u64,
     /// Wall-clock milliseconds spent generating, when the engine reported it.
     pub work_ms: u64,
 }

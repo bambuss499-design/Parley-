@@ -43,3 +43,33 @@ test('token formatting stays compact', () => {
   assert.equal(formatTokens(1200), '1.2k');
   assert.equal(formatTokens(2_400_000), '2.4M');
 });
+
+test('provider-billed input tokens are used instead of a character estimate', () => {
+  // The provider says 5000 in / 400 out. Character maths would have guessed from
+  // the prompt text and the answer length; the billed numbers must win.
+  const spend = messageSpend('claude-sonnet-4-5', 400_000, 4000, 400, 5000);
+  assert.equal(spend.promptTokens, 5000);
+  assert.equal(spend.completionTokens, 400);
+  assert.equal(spend.reported, true);
+  assert.equal(spend.approximate, false);
+  // 5000 * $3/1M + 400 * $15/1M
+  assert.ok(Math.abs(spend.costUsd - (5000 / 1e6 * 3 + 400 / 1e6 * 15)) < 1e-9);
+});
+
+test('a chat message carries its reported split into the total', () => {
+  const messages = [
+    { role: 'user', content: 'hello' },
+    { role: 'assistant', content: 'hi', modelId: 'gpt-4.1', inputTokens: 1200, outputTokens: 80 },
+  ];
+  const spend = chatSpend(messages, 'gpt-4.1');
+  assert.equal(spend.priced, true);
+  assert.equal(spend.anyEstimate, false);
+  assert.ok(Math.abs(spend.totalUsd - (1200 / 1e6 * 2 + 80 / 1e6 * 8)) < 1e-9);
+});
+
+test('the Arena router reports tokens but is never given an invented price', () => {
+  const spend = messageSpend('coding-router-preview', 4000, 800, 300, 900);
+  assert.equal(spend.totalTokens, 1200);
+  assert.equal(spend.costUsd, null);
+  assert.equal(spend.reported, true);
+});

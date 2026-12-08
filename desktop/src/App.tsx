@@ -407,6 +407,8 @@ export function App() {
           workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
           tokensPerSec: ev.tokensPerSec,
           tokenCount: ev.tokenCount,
+          inputTokens: ev.inputTokens ?? null,
+          outputTokens: ev.outputTokens ?? null,
         };
         if (!finished.content.trim()) {
           // Do not save a notice or an empty answer into the transcript: a
@@ -824,6 +826,8 @@ export function App() {
       toolEvents: [],
       tokensPerSec: null,
       tokenCount: null,
+      inputTokens: null,
+      outputTokens: null,
       createdAt: Date.now() + 1,
     };
 

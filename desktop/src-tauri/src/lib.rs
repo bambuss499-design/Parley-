@@ -766,7 +766,7 @@ async fn cancel_chat_stream(
             stream_id,
             cancelled: true,
             tokens_per_sec: None,
-            token_count: None,
+            token_count: None, input_tokens: None, output_tokens: None,
             error: None,
         },
     );

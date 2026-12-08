@@ -1,6 +1,14 @@
 import { estimateInputTokens, formatUsd, priceForModel } from './modelPricing';
 
-export type SpendMessage = { role: string; content: string; modelId?: string | null; tokenCount?: number | null };
+export type SpendMessage = {
+  role: string;
+  content: string;
+  modelId?: string | null;
+  tokenCount?: number | null;
+  /** Provider-billed split, when the provider sent a usage block. */
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+};
 
 export type MessageSpend = {
   model: string;
@@ -9,17 +17,26 @@ export type MessageSpend = {
   totalTokens: number;
   costUsd: number | null;
   approximate: boolean;
+  /** True when the token counts came from the provider, not from character maths. */
+  reported: boolean;
 };
 
 /**
  * Usage is approximate when the provider does not return a usage block. The UI
  * always marks estimates; the invoice from the provider remains authoritative.
  */
-export function messageSpend(model: string, promptChars: number, completionChars: number, actualCompletionTokens?: number | null): MessageSpend {
-  const promptTokens = estimateInputTokens(promptChars);
-  const completionTokens = actualCompletionTokens && actualCompletionTokens > 0
-    ? actualCompletionTokens
-    : estimateInputTokens(completionChars);
+export function messageSpend(
+  model: string,
+  promptChars: number,
+  completionChars: number,
+  actualCompletionTokens?: number | null,
+  reportedInputTokens?: number | null,
+): MessageSpend {
+  // Prefer what the provider billed. Only count characters when it said nothing,
+  // and mark the result approximate in that case.
+  const reported = (reportedInputTokens ?? 0) > 0 || (actualCompletionTokens ?? 0) > 0;
+  const promptTokens = (reportedInputTokens ?? 0) > 0 ? reportedInputTokens! : estimateInputTokens(promptChars);
+  const completionTokens = (actualCompletionTokens ?? 0) > 0 ? actualCompletionTokens! : estimateInputTokens(completionChars);
   const pricing = priceForModel(model);
   const costUsd = pricing
     ? ((promptTokens / 1_000_000) * pricing.input) + ((completionTokens / 1_000_000) * pricing.output)
@@ -30,7 +47,8 @@ export function messageSpend(model: string, promptChars: number, completionChars
     completionTokens,
     totalTokens: promptTokens + completionTokens,
     costUsd,
-    approximate: !actualCompletionTokens || !pricing,
+    approximate: !reported || !pricing,
+    reported,
   };
 }
 
@@ -53,7 +71,13 @@ export function chatSpend(messages: SpendMessage[], fallbackModel: string, ids?:
   messages.forEach((message, index) => {
     if (message.role === 'assistant') {
       const model = message.modelId || fallbackModel;
-      const spend = messageSpend(model, promptChars, message.content.length, message.tokenCount);
+      const spend = messageSpend(
+        model,
+        promptChars,
+        message.content.length,
+        message.outputTokens ?? message.tokenCount,
+        message.inputTokens,
+      );
       const id = ids?.[index];
       if (id) perMessage.set(id, spend);
       totalTokens += spend.totalTokens;

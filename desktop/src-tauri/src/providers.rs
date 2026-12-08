@@ -169,6 +169,62 @@ fn provider_error(label: &str, status: u16, code: Option<&str>, retry_after: Opt
 #[cfg(test)]
 mod provider_tests {
     use super::*;
+
+    #[test]
+    fn usage_is_read_from_each_protocols_stream_shape() {
+        // OpenAI-compatible: one final chunk carries the whole usage block.
+        let openai: Value = serde_json::from_str(
+            r#"{"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":340}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            usage_from_openai(&openai),
+            TokenUsage { input: Some(1200), output: Some(340) }
+        );
+
+        // Anthropic splits it: input arrives on message_start, output on message_delta.
+        let start: Value = serde_json::from_str(
+            r#"{"type":"message_start","message":{"usage":{"input_tokens":800,"output_tokens":1}}}"#,
+        )
+        .unwrap();
+        let delta: Value = serde_json::from_str(
+            r#"{"type":"message_delta","usage":{"output_tokens":250}}"#,
+        )
+        .unwrap();
+        let merged = usage_from_anthropic(&start).merge(usage_from_anthropic(&delta));
+        assert_eq!(merged, TokenUsage { input: Some(800), output: Some(250) });
+
+        // Gemini names the fields differently.
+        let gemini: Value = serde_json::from_str(
+            r#"{"usageMetadata":{"promptTokenCount":90,"candidatesTokenCount":12}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            usage_from_gemini(&gemini),
+            TokenUsage { input: Some(90), output: Some(12) }
+        );
+    }
+
+    #[test]
+    fn a_stream_without_usage_reports_none_rather_than_zero() {
+        // Zero would be a lie: it would price the reply at $0.00 instead of
+        // admitting the provider said nothing.
+        let event: Value = serde_json::from_str(r#"{"choices":[{"delta":{"content":"hi"}}]}"#).unwrap();
+        assert_eq!(usage_from_openai(&event), TokenUsage::default());
+        assert_eq!(TokenUsage::default().total(), None);
+    }
+
+    #[test]
+    fn usage_adds_up_across_continuation_rounds() {
+        let first = TokenUsage { input: Some(100), output: Some(50) };
+        let second = TokenUsage { input: Some(180), output: Some(70) };
+        assert_eq!(add_opt(first.input, second.input), Some(280));
+        assert_eq!(add_opt(first.output, second.output), Some(120));
+        // An absent count stays absent instead of becoming zero.
+        assert_eq!(add_opt(None, None), None);
+        assert_eq!(add_opt(Some(4), None), Some(4));
+    }
+
     #[test]
     fn only_known_providers_are_accepted() {
         assert_eq!(provider("openai").unwrap().label, "OpenAI");
@@ -403,6 +459,81 @@ struct Round {
     text: String,
     thinking: String,
     stop: Option<Stop>,
+    /// Tokens the provider billed for this round: (input, output). Providers that
+    /// omit a usage block leave this empty rather than having one guessed here.
+    usage: TokenUsage,
+}
+
+/// Provider-reported token counts. Kept separate from character estimates so the
+/// Statistics screen can say which figure came from the provider.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TokenUsage {
+    pub input: Option<u32>,
+    pub output: Option<u32>,
+}
+
+impl TokenUsage {
+    fn merge(self, other: TokenUsage) -> TokenUsage {
+        TokenUsage {
+            input: self.input.or(other.input),
+            output: self.output.or(other.output),
+        }
+    }
+
+    /// Total billed tokens, when the provider reported any.
+    pub(crate) fn total(self) -> Option<u32> {
+        match (self.input, self.output) {
+            (Some(i), Some(o)) => Some(i + o),
+            (None, Some(o)) => Some(o),
+            (Some(i), None) => Some(i),
+            (None, None) => None,
+        }
+    }
+}
+
+/// Reads the usage block from an OpenAI-compatible stream event.
+/// Shape: `{"usage": {"prompt_tokens": 12, "completion_tokens": 34}}`.
+fn usage_from_openai(event: &Value) -> TokenUsage {
+    let usage = &event["usage"];
+    TokenUsage {
+        input: usage["prompt_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+        output: usage["completion_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+    }
+}
+
+/// Anthropic reports usage across two events: `message_start` carries
+/// `message.usage.input_tokens`, and `message_delta` carries `usage.output_tokens`.
+fn usage_from_anthropic(event: &Value) -> TokenUsage {
+    match event["type"].as_str() {
+        Some("message_start") => TokenUsage {
+            input: event["message"]["usage"]["input_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+            output: event["message"]["usage"]["output_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+        },
+        Some("message_delta") => TokenUsage {
+            input: event["usage"]["input_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+            output: event["usage"]["output_tokens"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+        },
+        _ => TokenUsage::default(),
+    }
+}
+
+/// Gemini reports `usageMetadata` on the candidate events.
+fn usage_from_gemini(event: &Value) -> TokenUsage {
+    let meta = &event["usageMetadata"];
+    TokenUsage {
+        input: meta["promptTokenCount"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+        output: meta["candidatesTokenCount"].as_u64().map(|v| v.min(u32::MAX as u64) as u32),
+    }
+}
+
+/// Saturating add for optional token counts: an absent count stays absent.
+fn add_opt(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+    match (a, b) {
+        (Some(x), Some(y)) => Some(x.saturating_add(y)),
+        (Some(x), None) => Some(x),
+        (None, Some(y)) => Some(y),
+        (None, None) => None,
+    }
 }
 
 fn stop_from_openai(reason: &str) -> Stop {
@@ -446,7 +577,14 @@ async fn stream_round(
     let client = client(300)?;
     let mut builder = match provider.protocol {
         Protocol::OpenAi => {
-            let mut body = json!({"model": model, "messages": messages, "stream": true, "max_tokens": max_tokens});
+            // stream_options.include_usage makes the provider send a final chunk
+            // with the billed token counts. Without it every cloud reply lands in
+            // the database with no token_count, and Statistics cannot price it.
+            // Providers that do not understand the field ignore it.
+            let mut body = json!({
+                "model": model, "messages": messages, "stream": true, "max_tokens": max_tokens,
+                "stream_options": {"include_usage": true}
+            });
             if let Some(system) = (!system.trim().is_empty()).then_some(json!({"role":"system", "content": system})) {
                 if let Some(array) = body["messages"].as_array_mut() { array.insert(0, system); }
             }
@@ -482,6 +620,11 @@ async fn stream_round(
                     return Err(provider_error(provider.label, 502, code, None));
                 }
             }
+            round.usage = round.usage.merge(match provider.protocol {
+                Protocol::OpenAi => usage_from_openai(&event),
+                Protocol::Anthropic => usage_from_anthropic(&event),
+                Protocol::Gemini => usage_from_gemini(&event),
+            });
             let (text, thinking, stop) = match provider.protocol {
                 Protocol::OpenAi => {
                     let delta = &event["choices"][0]["delta"];
@@ -580,6 +723,7 @@ pub(crate) async fn stream_chat(
     read_only: bool,
     snapshots: Option<std::path::PathBuf>,
     commands_enabled: bool,
+    usage_out: &mut TokenUsage,
 ) -> Result<(), String> {
     use tauri::Emitter;
     let provider = provider(provider_id)?;
@@ -590,6 +734,13 @@ pub(crate) async fn stream_chat(
         let stop = loop {
             let result = stream_round(&app, stream_id, provider, key.as_str(), &model, &system_prompt, &messages, max_tokens, total_bytes).await?;
             total_bytes = total_bytes.saturating_add(result.text.len());
+            // Every round is billed separately, so add them up as they go. A
+            // continuation round reports its own prompt, which already includes
+            // the text so far.
+            *usage_out = TokenUsage {
+                input: add_opt(usage_out.input, result.usage.input),
+                output: add_opt(usage_out.output, result.usage.output),
+            };
             round_text.push_str(&result.text);
             let stop = result.stop.unwrap_or(Stop::Complete);
             if stop == Stop::Truncated && continuations < 3 {

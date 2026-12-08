@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { api } from '../api';
 import type { NavTab, UsageReport } from '../types';
-import { formatUsd } from '../modelPricing';
+import { formatUsd, isLocalModel, isRoutedModel } from '../modelPricing';
 import { formatTokens } from '../spend';
 import {
   RANGES,
@@ -136,18 +136,12 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
 
             <DailyBars buckets={windowBuckets} max={messagePeak} />
 
-            <div className="stats-split">
+            {(hour !== null || report?.firstDayMs) && (
               <p className="stats-note">
-                {hour === null
-                  ? 'No answers written yet.'
-                  : `Most answers are written around ${formatHour(hour)}.`}
+                {hour !== null && `Most answers are written around ${formatHour(hour)}. `}
+                {report?.firstDayMs && `History starts ${formatDay(report.firstDayMs)}.`}
               </p>
-              <p className="stats-note">
-                {report?.firstDayMs
-                  ? `History starts ${formatDay(report.firstDayMs)}.`
-                  : 'No history yet.'}
-              </p>
-            </div>
+            )}
           </section>
 
           {/* ── Spend ─────────────────────────────────────────────────────── */}
@@ -156,15 +150,13 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
             <p className="stats-lede">
               {money.priced ? (
                 <>
-                  <strong>{formatUsd(money.totalUsd)}</strong> at list price, estimated from
-                  reported output tokens.
+                  <strong>{formatUsd(money.totalUsd)}</strong> at list price
+                  {money.estimated ? ', from token estimates where the provider sent none' : ', from the tokens the provider billed'}.
                 </>
+              ) : money.unpricedModels > 0 ? (
+                <>Nothing here has a list price. {unpricedReason(money.byModel)}</>
               ) : (
-                'No priced model has run in this window.'
-              )}
-              {money.unpricedModels > 0 && (
-                <> {money.unpricedModels} model{money.unpricedModels === 1 ? '' : 's'} run locally or
-                  at no list price and are not counted.</>
+                'No cloud model has run in this window.'
               )}
             </p>
 
@@ -205,15 +197,28 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
                 />
               ))}
             </div>
-            <p className="stats-legend">
-              <span className="streak-cell" data-active="true" aria-hidden="true" /> day with an answer
-              <span className="streak-cell" data-active="false" aria-hidden="true" /> quiet day
-            </p>
           </section>
         </>
       )}
     </div>
   );
+}
+
+/**
+ * Say why a figure is missing, using the same reason that made it missing. A
+ * local model has no price by design; a routed model has one that depends on what
+ * the router picked; anything else is simply not in the price table.
+ */
+function unpricedReason(rows: ReturnType<typeof spend>['byModel']): string {
+  const unpriced = rows.filter((row) => !row.priced);
+  const local = unpriced.filter((row) => isLocalModel(row.label)).length;
+  const routed = unpriced.filter((row) => isRoutedModel(row.label)).length;
+  const unknown = unpriced.length - local - routed;
+  const parts: string[] = [];
+  if (local > 0) parts.push(`${local} ran locally, which costs nothing`);
+  if (routed > 0) parts.push(`${routed} went through the Arena router, which does not say which model it picked`);
+  if (unknown > 0) parts.push(`${unknown} ${unknown === 1 ? 'has' : 'have'} no list price on file`);
+  return `${parts.join('; ')}.`;
 }
 
 function Figure({ label, value, signal = false }: { label: string; value: string; signal?: boolean }) {

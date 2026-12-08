@@ -106,21 +106,35 @@ export type Spend = {
 };
 
 /**
- * List-price estimate per model: output tokens are what the engine reported
- * (token_count), input tokens are estimated from the model's share of replies.
- * Local models have no list price and are reported as unpriced, never as $0.
+ * Price per model at list rates.
+ *
+ * When the provider reported a usage block, the billed input and output counts
+ * are used directly. Only when it did not is the split estimated, and the row is
+ * marked approximate so the screen can say which it is. Local models have no
+ * list price and are reported as unpriced, never as $0.
  */
-export function spendByModel(models: UsageModel[]): { rows: SpendRow[]; byProvider: SpendRow[]; totalUsd: number; unpriced: number } {
+export function spendByModel(models: UsageModel[]): {
+  rows: SpendRow[];
+  byProvider: SpendRow[];
+  totalUsd: number;
+  unpriced: number;
+  anyEstimated: boolean;
+} {
   const byModel: SpendRow[] = [];
   const providers = new Map<string, SpendRow>();
   let totalUsd = 0;
   let unpriced = 0;
+  let anyEstimated = false;
 
   for (const item of models) {
     const pricing = priceForModel(item.model);
+    // A group with no reported usage falls back to the old character estimate.
+    const reported = item.inputTokens > 0 || item.outputTokens > 0;
+    const inputTokens = reported ? item.inputTokens : estimateInputTokens(item.tokens * 4);
+    const outputTokens = reported ? item.outputTokens : item.tokens;
+    if (pricing && !reported) anyEstimated = true;
     const usd = pricing
-      ? ((estimateInputTokens(item.tokens * 4) / 1_000_000) * pricing.input) +
-        ((item.tokens / 1_000_000) * pricing.output)
+      ? (inputTokens / 1_000_000) * pricing.input + (outputTokens / 1_000_000) * pricing.output
       : 0;
     if (!pricing) unpriced++;
     else totalUsd += usd;
@@ -145,16 +159,17 @@ export function spendByModel(models: UsageModel[]): { rows: SpendRow[]; byProvid
     byProvider: sortRows([...providers.values()]),
     totalUsd,
     unpriced,
+    anyEstimated,
   };
 }
 
 export function spend(report: UsageReport | null): Spend {
   const models = report?.models ?? [];
-  const { rows, byProvider, totalUsd, unpriced } = spendByModel(models);
+  const { rows, byProvider, totalUsd, unpriced, anyEstimated } = spendByModel(models);
   return {
     totalUsd,
     priced: rows.some((r) => r.priced),
-    estimated: models.length > 0,
+    estimated: anyEstimated,
     byProvider,
     byModel: rows,
     unpricedModels: unpriced,

@@ -418,9 +418,6 @@
 .streak-strip { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 2px; max-width: 100%; overflow-x: auto; padding-bottom: 4px; }
 .streak-cell { width: 10px; height: 10px; background: var(--line-soft); border: 1px solid transparent; }
 .streak-cell[data-active='true'] { background: var(--accent); }
-.stats-legend { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 11px; color: var(--fg-3); }
-.stats-legend .streak-cell { width: 8px; height: 8px; margin-left: 8px; }
-.stats-legend .streak-cell:first-child { margin-left: 0; }
 
 .stats-empty { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 32px; max-width: 460px; }
 .stats-empty h2 { margin: 0 0 8px; font-size: 17px; }
