@@ -267,15 +267,21 @@ private fun Waveform(active: Boolean, emphasise: Boolean, halo: Float) {
         for (i in 0 until bars) {
             // Two out-of-phase sines so the shape never looks like a repeating
             // pattern, and a taper at the ends so it reads as a voice envelope.
-            val taper = sin(PI * (i + 0.5) / bars).toFloat()
-            val wave = if (active) {
+            val taper = sin((PI * (i + 0.5) / bars).toFloat())
+            // Every literal here is a Float. Mixing in a Double promotes the
+            // whole branch, the if-expression then has no common type, and
+            // drawLine fails to resolve.
+            val wave: Float = if (active) {
                 val a = sin(t + i * 0.55f)
                 val b = sin(t * 1.7f + i * 0.21f)
-                ((0.34 * a + 0.22 * b) + 0.46f)
+                (0.34f * a + 0.22f * b) + 0.46f
             } else {
                 0.10f
             }
-            val heightPx = (wave.coerceIn(0.06f, 1f) * (size.height / 2 - 6.dp.toPx()) *
+            // The taper is what stops the waveform reading as a barcode: the
+            // envelope falls to nothing at both ends like a voice does.
+            val heightPx = (wave.coerceIn(0.06f, 1f) * taper *
+                (size.height / 2 - 6.dp.toPx()) *
                 (if (emphasise) 1f else 0.78f) * halo)
             val x = gap * i + gap / 2
             drawLine(

@@ -29,49 +29,80 @@ class VoiceSession(context: Context, private val onCaption: (String, Boolean) ->
     }
 
     init {
-        tts = TextToSpeech(app) { status ->
-            if (!closed && status == TextToSpeech.SUCCESS) {
-                val engine = tts
-                // Prefer an enhanced/network-quality voice in the device
-                // language: the default voice on most phones is the low-quality
-                // one, which is why the assistant sounded robotic. Falls back to
-                // any local voice, then to the plain locale.
-                val language = Locale.getDefault()
-                val candidates = engine?.voices.orEmpty()
-                    .filter { it.locale.language == language.language && it.locale.country == language.country }
-                    .ifEmpty { candidates_fallback(engine, language) }
-                val best = candidates
-                    .sortedByDescending { voice ->
-                        // Higher quality names score higher; a network voice is
-                        // only chosen when the device asks for it explicitly.
-                        when {
-                            voice.name.contains("network", true) && !voice.isNetworkConnectionRequired -> 4
-                            voice.name.contains("enhanced", true) -> 3
-                            !voice.isNetworkConnectionRequired -> 2
-                            else -> 1
-                        }
-                    }
-                    .firstOrNull()
-                if (best != null) {
-                    engine.voice = best
-                    // A slow, flat read is what makes a voice sound fake.
-                    engine.setSpeechRate(1.02f)
-                    engine.setPitch(1.0f)
-                } else engine.language = language
-                engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) { lastUtterance = null; status("Voice playback failed.") }
-                    override fun onDone(utteranceId: String?) {
-                        if (utteranceId != null && utteranceId == lastUtterance) {
-                            lastUtterance = null
-                            main.post { if (!closed) onPlaybackComplete() }
-                        }
-                    }
-                })
-                ttsReady = engine != null
-                status(if (local != null) "On-device voice ready" else "Voice ready; the selected engine may use the network")
-            } else if (!closed) status("Text to speech is unavailable. Check your device voice settings.")
+        // The callback can fire before this constructor returns, so the engine is
+        // handed to the setup method rather than read back from the field. The
+        // field is assigned first so a callback that arrives late still works.
+        val engine = TextToSpeech(app) { status -> configure(status) }
+        tts = engine
+        configureLater()
+    }
+
+    /**
+     * Some engines report readiness after the constructor returns, so a voice is
+     * still chosen here rather than leaving synthesis permanently "not ready".
+     */
+    private fun configureLater() {
+        main.postDelayed({
+            if (!closed && !ttsReady) configure(TextToSpeech.SUCCESS)
+        }, 400)
+    }
+
+    /**
+     * Pick a voice and install the completion listener.
+     *
+     * Prefer an enhanced or high-quality voice in the device language: the
+     * default voice on most phones is the lowest-quality one, which is exactly
+     * why the assistant sounded synthetic. Falls back to any local voice, then
+     * to the plain locale.
+     */
+    private fun configure(initStatus: Int) {
+        if (closed || ttsReady) return
+        val engine = tts ?: return
+        if (initStatus != TextToSpeech.SUCCESS) {
+            status("Text to speech is unavailable. Check your device voice settings.")
+            return
         }
+        val language = Locale.getDefault()
+        val candidates = engine.voices.orEmpty()
+            .filter { it.locale.language == language.language && it.locale.country == language.country }
+            .ifEmpty { candidates_fallback(engine, language) }
+        val best = candidates
+            .sortedByDescending { voice ->
+                when {
+                    voice.name.contains("network", true) && !voice.isNetworkConnectionRequired -> 4
+                    voice.name.contains("enhanced", true) -> 3
+                    !voice.isNetworkConnectionRequired -> 2
+                    else -> 1
+                }
+            }
+            .firstOrNull()
+        if (best != null) {
+            engine.voice = best
+            // A slow, flat read is what makes a voice sound fake.
+            engine.setSpeechRate(1.02f)
+            engine.setPitch(1.0f)
+        } else {
+            engine.language = language
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onError(utteranceId: String?) { lastUtterance = null; status("Voice playback failed.") }
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId != null && utteranceId == lastUtterance) {
+                    lastUtterance = null
+                    main.post { if (!closed) onPlaybackComplete() }
+                }
+            }
+        })
+        ttsReady = true
+        val chosen = engine.voice
+        status(
+            when {
+                chosen == null -> "Voice ready; the selected engine may use the network"
+                chosen.isNetworkConnectionRequired -> "Voice ready over the network"
+                else -> "On-device voice ready"
+            }
+        )
     }
 
     fun listen() {
