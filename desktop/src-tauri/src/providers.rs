@@ -473,10 +473,13 @@ pub(crate) struct TokenUsage {
 }
 
 impl TokenUsage {
+    /// Combine two readings from the same response. Later values win, because
+    /// Anthropic reports `output_tokens: 1` on `message_start` and the real count
+    /// on `message_delta`; keeping the first value would report a one-token reply.
     fn merge(self, other: TokenUsage) -> TokenUsage {
         TokenUsage {
-            input: self.input.or(other.input),
-            output: self.output.or(other.output),
+            input: other.input.or(self.input),
+            output: other.output.or(self.output),
         }
     }
 
