@@ -705,3 +705,50 @@ speculative "smart routing" claim and the "Claude theme" feature are gone.
 
 Tests: 119 behaviour tests including `callsResilience.test.mjs` (8) and
 `website.test.mjs` (8). Rust and Kotlin still compile only on CI.
+
+## paper-12: the phone fixes
+
+Release `v1.0.0-studio-paper-12`, asset 102,448,167 B from combined build
+48182344066 on commit `9221f22`. All eight workflows green at that commit.
+
+Four defects were found by reading the code, not by testing a device. Each has a
+test that fails if the fix is reverted (`desktop/test/voiceLoop.test.mjs`).
+
+**The assistant was silent because the wrong flag was cleared.** The handler for
+an arriving answer set `voiceWaiting = false`, and the effect that speaks an
+answer gates on exactly that flag. The answer was received, appended, and
+dropped. It now raises the flag. Speech also moved to `USAGE_ASSISTANT` so a
+phone in silent mode does not mute it, and an answer arriving before the engine
+is ready is queued rather than refused.
+
+**The phone never rang because pairing stopped the listener.** `calls_start_pairing`
+ends the session, and nothing resumed it, so a paired phone was unreachable. The
+panel now calls `calls_resume_connection` when pairing completes. The detected
+LAN address was held only in React state, so that resume had an empty address;
+it is now persisted to `localStorage` under `parley.calls.lanAddress`.
+
+**"hello" became "ill ho"** because of `EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS`
+set to 3000 and both silence lengths at 1200 ms, which forced the engine to keep
+listening past the sentence and then cut it. Both are removed, `MAX_RESULTS` is
+3, and the language is a bare `Locale.getDefault().language` rather than a full
+region tag that many engines have no model for.
+
+**A generic Android icon is an inflation failure, not a small drawing.** The
+mark was already 46% x 55% of the visible window and correctly centred; the
+`<monochrome>` layer had been declared inside `mipmap-anydpi-v26`, and launchers
+on API 31-32 reject a resource they cannot parse. Themed icons now live in
+`mipmap-anydpi-v33` and the v26 resource holds only background and foreground.
+The notification icon is a bitmap at five densities because several launchers
+render a vector there as nothing.
+
+One compile error reached CI and was fixed in `d9ad417`: `voice` is a delegated
+property so Kotlin cannot smart cast it after a null check.
+
+### Still unverified, on hardware
+
+Nothing here has been run on a phone. Specifically unknown: whether the v33
+split makes the launcher draw the mark on the user's device (if it still shows a
+generic icon, the launcher is caching the old resource, and uninstall plus
+reinstall is the test); whether an incoming call actually rings and vibrates
+with the app closed; whether the answer is audible on a real speaker; and
+whether the recogniser now transcribes a normal sentence without clipping.
