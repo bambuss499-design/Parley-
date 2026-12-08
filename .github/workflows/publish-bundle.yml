@@ -66,14 +66,34 @@ jobs:
           Source commit: ${SOURCE_SHA}
           Combined build: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}
 
-          This build replaces the glass-and-gradient look with Studio: ink, paper and
-          graphite, one signal colour, flat surfaces and hairlines. Settings > Theme
-          switches between Studio, Daylight (the same drawing on white paper) and
-          Classic, which is the previous blue palette kept for anyone who prefers it.
+          This build is about the phone parts, which have never worked end to end
+          without a fight. Four fixes:
 
-          New: a Statistics tab built from local message history, with daily activity
-          bars, spend estimated from list prices and a streak strip. Local models are
-          reported as "not priced" rather than guessed at.
+          The assistant speaks again. The code that stored an arriving answer also
+          cleared the one flag the speaker was watching, so the answer was received,
+          written to the transcript, and then dropped in silence. It also speaks on
+          the assistant audio stream now, so a phone in silent or vibrate mode no
+          longer mutes it, and an answer that lands before the speech engine has
+          finished starting is held instead of refused.
+
+          Ringing works. Pairing completed and then shut the listener down without
+          starting it again, so a freshly paired phone could not be called at all.
+          The listener now resumes as soon as pairing finishes, and the LAN address
+          it needs survives a restart.
+
+          Speech to text stops mangling words. My own settings were forcing the
+          recogniser to keep listening three seconds past the end of a sentence and
+          then cut, which is why "hello" came back as "ill ho". Those are gone, and
+          the language is passed as a plain language rather than a region variant.
+
+          The launcher icons draw. A generic Android icon instead of the mark means
+          the launcher could not parse the icon, not that it drew it too small: the
+          themed-icon layer was declared in a resource that API 31 and 32 refuse.
+          It now lives where it belongs, and the notification icon is a real bitmap.
+
+          None of this is verified on a physical Android device. If the icon still
+          shows as generic after this, the launcher is caching the old one and needs
+          the app uninstalled and reinstalled.
 
           Windows includes the NSIS installer and portable ZIP. The Parley Android APK
           and ParleyCalls APK may be debug-signed, so they are for testing and may not
