@@ -797,7 +797,7 @@ fn set_parley_bot(state: State<'_, AppState>, enabled: bool) -> Result<(), Strin
     if enabled {
         state.db.upsert_personality(&parley_bot_personality())
     } else {
-        state.db.delete_personality(PARLEY_BOT_ID)
+        state.db.remove_built_in_personality(PARLEY_BOT_ID)
     }
 }
 

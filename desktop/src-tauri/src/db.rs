@@ -474,6 +474,19 @@ impl Database {
         Ok(())
     }
 
+    /// Remove a built-in row so it can be seeded again later. Only the Parley
+    /// Bot feature uses this: `delete_personality` deliberately refuses to touch
+    /// built-ins because the UI offers delete only on custom presets.
+    pub fn remove_built_in_personality(&self, id: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "DELETE FROM personalities WHERE id = ?1 AND is_built_in = 1",
+            params![id],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// Everything the Statistics screen needs, in one pass over the tables.
     ///
     /// `day_starts` are the local-midnight boundaries the front end computed,
@@ -942,7 +955,7 @@ mod command_settings_tests {
         assert!(listed.iter().any(|p| p.id == PARLEY_BOT_ID));
 
         // Switching it off removes the row again.
-        db.delete_personality(PARLEY_BOT_ID).unwrap();
+        db.remove_built_in_personality(PARLEY_BOT_ID).unwrap();
         assert!(!db.list_personalities().unwrap().iter().any(|p| p.id == PARLEY_BOT_ID));
 
         drop(db);
