@@ -136,9 +136,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _personalities,
         settings
     ) { list, cfg ->
-        list.firstOrNull { it.id == cfg.activePersonalityId }
-            ?: if (cfg.activePersonalityId == "payrus") list.firstOrNull { it.id == "parley-bot" } else null
-            ?: BuiltInPersonalities.defaultPreset()
+        val saved = list.firstOrNull { it.id == cfg.activePersonalityId }
+        // Parley Bot shipped under the id "payrus" before it was named, so a
+        // saved selection from then still resolves to it.
+        val renamed = if (cfg.activePersonalityId == "payrus") list.firstOrNull { it.id == "parley-bot" } else null
+        saved ?: renamed ?: BuiltInPersonalities.defaultPreset()
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,

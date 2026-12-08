@@ -156,179 +156,180 @@ fun ModelsSheet(
                     }
                 }
             } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(440.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(models, key = { it.id }) { spec ->
-                    val isDownloaded = spec.id in downloadedIds
-                    val isLoaded = engineStatus.loadedModelId == spec.id &&
-                        engineStatus.phase != EnginePhase.UNLOADED &&
-                        engineStatus.phase != EnginePhase.ERROR
-                    val isLoadingThis = engineStatus.loadedModelId == spec.id &&
-                        engineStatus.phase == EnginePhase.LOADING
-                    val isDownloadingThis = downloadState.isDownloading &&
-                        downloadState.activeModelId == spec.id
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(440.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(models, key = { it.id }) { spec ->
+                        val isDownloaded = spec.id in downloadedIds
+                        val isLoaded = engineStatus.loadedModelId == spec.id &&
+                            engineStatus.phase != EnginePhase.UNLOADED &&
+                            engineStatus.phase != EnginePhase.ERROR
+                        val isLoadingThis = engineStatus.loadedModelId == spec.id &&
+                            engineStatus.phase == EnginePhase.LOADING
+                        val isDownloadingThis = downloadState.isDownloading &&
+                            downloadState.activeModelId == spec.id
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .parleySurface(
-                                palette = palette,
-                                shape = RoundedCornerShape(8.dp),
-                                elevated = isLoaded
-                            )
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .parleySurface(
+                                    palette = palette,
+                                    shape = RoundedCornerShape(8.dp),
+                                    elevated = isLoaded
+                                )
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = spec.name,
-                                    color = palette.textPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.5.sp
-                                )
-                                Text(
-                                    text = spec.badge + " · " + formatMb(spec.totalApproxMb),
-                                    color = palette.accentPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (spec.supportsVision) {
-                                    TagPill(
-                                        icon = Icons.Rounded.Image,
-                                        text = "Vision",
-                                        tint = palette.accentSecondary
-                                    )
-                                }
-                                if (spec.supportsThinking) {
-                                    TagPill(
-                                        icon = Icons.Rounded.AutoAwesome,
-                                        text = "Think",
-                                        tint = palette.accentPrimary
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = spec.subtitle,
-                            color = palette.textSecondary,
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp
-                        )
-                        Text(
-                            text = spec.ramNote,
-                            color = palette.textSecondary.copy(alpha = 0.85f),
-                            fontSize = 11.5.sp
-                        )
-
-                        if (isDownloadingThis) {
-                            LinearProgressIndicator(
-                                progress = { downloadState.progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                                color = palette.accentPrimary
-                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Text(
-                                    text = downloadState.statusText,
-                                    color = palette.textSecondary,
-                                    fontSize = 12.sp
-                                )
-                                TextButton(onClick = onCancelDownload) {
-                                    Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(4.dp))
-                                    Text("Pause")
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = spec.name,
+                                        color = palette.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.5.sp
+                                    )
+                                    Text(
+                                        text = spec.badge + " · " + formatMb(spec.totalApproxMb),
+                                        color = palette.accentPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
                                 }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                when {
-                                    isLoadingThis -> {
-                                        Text(
-                                            text = "Loading into RAM...",
-                                            color = palette.accentPrimary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (spec.supportsVision) {
+                                        TagPill(
+                                            icon = Icons.Rounded.Image,
+                                            text = "Vision",
+                                            tint = palette.accentSecondary
                                         )
                                     }
+                                    if (spec.supportsThinking) {
+                                        TagPill(
+                                            icon = Icons.Rounded.AutoAwesome,
+                                            text = "Think",
+                                            tint = palette.accentPrimary
+                                        )
+                                    }
+                                }
+                            }
 
-                                    isLoaded -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = palette.statusSuccess,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                            Text(
+                                text = spec.subtitle,
+                                color = palette.textSecondary,
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp
+                            )
+                            Text(
+                                text = spec.ramNote,
+                                color = palette.textSecondary.copy(alpha = 0.85f),
+                                fontSize = 11.5.sp
+                            )
+
+                            if (isDownloadingThis) {
+                                LinearProgressIndicator(
+                                    progress = { downloadState.progress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = palette.accentPrimary
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = downloadState.statusText,
+                                        color = palette.textSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                    TextButton(onClick = onCancelDownload) {
+                                        Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.size(4.dp))
+                                        Text("Pause")
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    when {
+                                        isLoadingThis -> {
                                             Text(
-                                                text = "Active in RAM",
-                                                color = palette.statusSuccess,
+                                                text = "Loading into RAM...",
+                                                color = palette.accentPrimary,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 13.sp
                                             )
                                         }
-                                        OutlinedButton(onClick = onUnloadModel) {
-                                            Text("Unload", fontSize = 12.sp)
-                                        }
-                                    }
 
-                                    isDownloaded -> {
-                                        Button(
-                                            onClick = { onLoadModel(spec) },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = palette.accentPrimary
-                                            ),
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
-                                            Spacer(Modifier.size(4.dp))
-                                            Text("Load Model", fontSize = 13.sp)
+                                        isLoaded -> {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = palette.statusSuccess,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "Active in RAM",
+                                                    color = palette.statusSuccess,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 13.sp
+                                                )
+                                            }
+                                            OutlinedButton(onClick = onUnloadModel) {
+                                                Text("Unload", fontSize = 12.sp)
+                                            }
                                         }
-                                        IconButton(onClick = { onDeleteModel(spec) }) {
-                                            Icon(
-                                                Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Delete model files",
-                                                tint = palette.statusError
-                                            )
-                                        }
-                                    }
 
-                                    else -> {
-                                        Button(
-                                            onClick = { onDownload(spec) },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = palette.accentPrimary
-                                            ),
-                                            shape = RoundedCornerShape(14.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                                            Spacer(Modifier.size(6.dp))
-                                            Text("Download (${formatMb(spec.totalApproxMb)})", fontSize = 13.sp)
+                                        isDownloaded -> {
+                                            Button(
+                                                onClick = { onLoadModel(spec) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = palette.accentPrimary
+                                                ),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.size(4.dp))
+                                                Text("Load Model", fontSize = 13.sp)
+                                            }
+                                            IconButton(onClick = { onDeleteModel(spec) }) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Delete model files",
+                                                    tint = palette.statusError
+                                                )
+                                            }
+                                        }
+
+                                        else -> {
+                                            Button(
+                                                onClick = { onDownload(spec) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = palette.accentPrimary
+                                                ),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text("Download (${formatMb(spec.totalApproxMb)})", fontSize = 13.sp)
+                                            }
                                         }
                                     }
                                 }
@@ -339,7 +340,6 @@ fun ModelsSheet(
             }
             Spacer(Modifier.height(12.dp))
         }
-    }
     }
 
     if (showImportDialog) {
