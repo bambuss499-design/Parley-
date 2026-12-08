@@ -312,3 +312,49 @@ Added coverage distinguishing intentionally empty file content from omitted muta
 This handoff predates the companion and relay work above. As of this continuation, the repository includes an experimental paired Android companion, foreground push-to-talk, an opaque two-peer relay, and a bounded foreground read-only autopilot with optional Windows idle trigger and phone start/stop controls. See `docs/companion.md`, `docs/autopilot.md`, `docs/verification.md`, and `docs/release.md` for current usage, risks and release gates. Crypto has not received an independent security audit. There is no deployed relay or verified real-device/provider session. Android CI currently reports debug signing: stable upgrades require configuring and retaining the correct signing keys.
 
 This is not a finished release: background/full-screen calling, the ten-minute call trigger and conflict-aware automatic undo are not implemented. Autopilot intentionally cannot modify workspace files. Do not publish or represent these capabilities as complete. Native CI for recent commits needs checking; local desktop build, policy tests, relay tests, brand/extension checks and mocked release-gate tests pass. Follow the device verification checklist before release.
+
+## Later continuation — Studio theme, Statistics and v1.0.0-studio-paper
+
+The visual redesign landed. Desktop, ParleyCalls and the Android screens now
+share one language: ink, paper and graphite, one signal colour, flat surfaces,
+hairlines, radii of 4/8/12 and no gradients, glass, shadows, glow, resting
+animation or emoji. Themes are `studio` (default, dark), `light` (Daylight, the
+same drawing on paper), `system`, `claude` and `classic`. Classic keeps the
+previous blue palette. Every legacy theme id maps to the nearest surviving theme
+rather than being dropped. The mark was redrawn and all 57 icon files are
+generated from one script.
+
+A Statistics tab reads only local message history: activity bars, replies,
+tokens, generation time, spend from list prices and a streak strip. Models that
+run locally are reported as "not priced". The Rust `usage_report` query set and
+the TypeScript maths are covered by tests.
+
+Gates, all of which now run in CI on Windows, and which pass locally:
+
+- `npm run build`, `npm run test:behavior` (79 tests), `npm run check:brand`
+  (brand resources + 40 desktop contrast checks + 28 Android contrast checks),
+  `npm run check:unslop` (13 rules over 49 files).
+- The Windows workflow used to run every gate inside one step and reported only
+  a step number; it now has one step per gate.
+- `.gitattributes` pins LF. Without it, a Windows checkout used CRLF and
+  `check-contrast.mjs` could not find the theme block, so the build died before
+  compiling anything. `test/lineEndings.test.mjs` runs both contrast scripts
+  against a CRLF copy of the tree and fails with the original error if this
+  regresses.
+
+Verified in CI at `b621961`: Windows, Parley Android (JVM tests included),
+ParleyCalls and the browser extension all built successfully. Android builds
+have not been run locally, because no JDK, Gradle or Android SDK is available
+here; the CI result is the only evidence, and no physical device has been used.
+
+Release `v1.0.0-studio-paper` is published as a prerelease with
+`Parley-Windows-and-Android.zip`, built by the collector from successful,
+same-commit artifacts and checked for non-empty files and Android signing mode.
+
+Two repository-level limits were found while publishing, both outside the code:
+the workflow token cannot create releases (`403 Resource not accessible by
+integration`), so a release was created through the authenticated CLI and the
+bundle was uploaded by the publisher; and this sandbox cannot reach
+`blob.core.windows.net`, so artifact downloads only work inside CI. The
+publisher is now idempotent, so an existing release receives the asset instead
+of failing on a duplicate tag.

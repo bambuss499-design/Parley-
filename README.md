@@ -6,6 +6,20 @@ Parley is a work-in-progress chat app for Windows and Android. This branch build
 
 The desktop app uses Tauri, Rust and React with a bundled `llama-server` built for Vulkan. It supports local GGUF models, optional vision projectors, a model-folder picker, chat history, personalities, offline Windows speech, Markdown export, image attachments, optional web tools and access to one user-selected folder. Folder access has read-only and full-access modes. The hardware profile is designed for low-VRAM hybrid GPU and system-memory use; actual performance depends on the model and machine.
 
+### Look and Statistics
+
+The app ships with **Studio**: ink, paper and graphite, one signal colour, flat
+surfaces and hairlines. **Daylight** is the same drawing on white paper, and
+**Classic** keeps the previous blue palette for anyone who prefers it. Theme is
+in Settings, and settings migrated from older builds land on the nearest match
+rather than an unstyled screen.
+
+**Statistics** reads your local message history and nothing else: daily activity
+bars, assistant replies and tokens, time spent generating, spend estimated from
+list prices, and a streak strip. Models that run on this machine are reported as
+"not priced" instead of being given a guess, and the numbers come from one query
+set so the totals cannot disagree with the charts.
+
 ### Experimental text commands
 
 Text commands are off by default. In Settings, enable **Text commands** and choose a workspace folder to let local or Arena API chats request file actions in that folder. Read-only mode blocks changes; full access can modify files. Arena API requests can send selected file contents to Arena. The app records an activity entry and sends a bounded result back to the model privately. It saves pre-change snapshots in app data, but an undo interface is not yet available. This feature has not yet been verified with a live model and should not be used with valuable data without a separate backup. Path checks are not hardened against concurrent filesystem changes by other processes. Overwrite and edit preflight rejects files with multiple hard links, but the Windows check has not been verified and a link can still be changed after checking. Avoid workspaces containing hard-linked files. Commands are conservatively blocked after reading untrusted file or web data. Chats containing images or recognizable fenced, quoted, or tool-transcript documents in prior history cannot authorize them; start a separate text-only chat to confirm file actions.
