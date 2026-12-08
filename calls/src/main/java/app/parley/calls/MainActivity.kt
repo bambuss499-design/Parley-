@@ -95,6 +95,7 @@ private fun CallsApp() {
     var pastedInvite by remember { mutableStateOf("") }
     var showManualPairing by remember { mutableStateOf(false) }
     var lan by remember { mutableStateOf(preferences.getString("lan_url", "") ?: "") }
+    var relay by remember { mutableStateOf(preferences.getString("relay_url", "") ?: "") }
     var fingerprint by remember { mutableStateOf("") }
     var pairNotice by remember { mutableStateOf("") }
     var pairing by remember { mutableStateOf(false) }
@@ -176,6 +177,26 @@ private fun CallsApp() {
     LaunchedEffect(Unit) {
         paired = runCatching { secureStore.get("pairing")?.let { data -> val valid = data.size == 64; data.fill(0); valid } ?: false }.getOrElse { pairNotice = "Could not read saved pairing. Unpair and try again."; false }
     }
+
+    // Reconnect by itself.
+    //
+    // Resume used to be reachable only from a button that appears once the app
+    // already knows it is disconnected. So every launch after pairing sat there
+    // disconnected until somebody found that button, and an invitation from the
+    // computer had nothing to arrive on. Pairing once should be enough.
+    // Keyed on `paired` because that is read asynchronously above; keying on Unit
+    // would run before the value arrives and silently do nothing.
+    LaunchedEffect(paired) {
+        if (!paired || ConnectionHub.connected || pairing) return@LaunchedEffect
+        if (lan.isBlank() && relay.isBlank()) return@LaunchedEffect
+        pairing = true
+        try {
+            client.resume(deviceId, lan, relay)
+        } catch (error: Exception) {
+            pairing = false
+            pairNotice = "Could not reconnect automatically: ${error.message}. Tap Reconnect, and check the computer is running."
+        }
+    }
     DisposableEffect(uiEvents) {
         ConnectionHub.attach(uiEvents)
         onDispose { ConnectionHub.detach(uiEvents); if (!ConnectionHub.serviceActive) ConnectionHub.disconnect() }
@@ -237,7 +258,6 @@ private fun CallsApp() {
         if (granted) qrScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the QR code on your computer").setBeepEnabled(false).setOrientationLocked(false))
         else { showManualPairing = true; pairNotice = "Camera permission was denied. Use the manual pairing details instead." }
     }
-    var relay by remember { mutableStateOf(preferences.getString("relay_url", "") ?: "") }
     var notice by remember { mutableStateOf("") }
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {

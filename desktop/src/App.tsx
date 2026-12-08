@@ -183,6 +183,29 @@ export function App() {
     return () => { alive = false; window.removeEventListener('focus', onFocus); };
   }, []);
 
+  // Start listening for the paired phone without being asked.
+  //
+  // "Start paired connection" was a button. If nobody pressed it after a launch,
+  // the phone reconnected to a closed port and an invitation had nowhere to go,
+  // so a call failed even though both ends were paired and running. The address
+  // is already remembered; use it.
+  useEffect(() => {
+    if (!phonePaired) return;
+    const address = localStorage.getItem('parley.calls.lanAddress') ?? '';
+    const relayUrl = localStorage.getItem('parley.calls.relayUrl') ?? '';
+    if (!address.trim() && !relayUrl.trim()) return;
+    let alive = true;
+    void invoke('calls_resume_connection', {
+      lanAddress: address,
+      relayUrl: relayUrl.trim() ? relayUrl : null,
+    }).catch(() => {
+      // Expected while the phone is off, or when the saved address is no longer
+      // this machine's. The panel still offers the manual button and its reason.
+      if (alive) { /* silent: nothing the user must act on */ }
+    });
+    return () => { alive = false; };
+  }, [phonePaired]);
+
   // Mutable ref holding raw streamed content & tool calls for active local or Arena generation
   const activeStreamRef = useRef<{
     mode: 'local' | 'arena_agent' | 'arena_api';
