@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calls</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Calls" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Calls</h1>
+        <p class="lede">Your computer rings your phone, you talk, it answers out loud. It is not a telephone call, and the difference matters.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#what-a-call-actually-is">What a call actually is</a></li>
+          <li><a href="#answering">Answering</a></li>
+          <li><a href="#staying-connected">Staying connected</a></li>
+          <li><a href="#voice-quality">Voice quality</a></li>
+          <li><a href="#what-the-model-is-told">What the model is told</a></li>
+          <li><a href="#setting-it-up">Setting it up</a></li>
+          <li><a href="#known-limits">Known limits</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note is-caution"><strong>Read this before trying it.</strong> A Parley call is a spoken conversation with your own computer over the paired connection. It is not a cellular call, it cannot dial a number, and it is not an emergency service. It also takes turns: there is a pause between you finishing and the answer starting.</div>
+        <h2 id="what-a-call-actually-is">What a call actually is</h2>
+        <p>Four things, in order: the computer asks the phone to ring; the phone shows a call screen and rings; you speak and the phone transcribes it on the device; the transcript goes to the computer, which answers, and the phone reads it back and listens again.</p>
+        <p>That loop is the whole feature. Everything below is detail about how it behaves at the edges.</p>
+        <h2 id="answering">Answering</h2>
+        <p>The call screen appears over the lock screen and can be answered or declined from the notification without opening anything. If the phone was in your hand, the call arrives as a notification you can act on; if it was in your pocket, the screen turns on.</p>
+        <ul>
+          <li>Answer — takes the call and opens the voice screen.</li>
+          <li>Decline — dismisses it. The computer times out after 60 seconds either way.</li>
+          <li>Ignore — the call expires silently and the connection stays open.</li>
+        </ul>
+        <h2 id="staying-connected">Staying connected</h2>
+        <p>The companion keeps a persistent connection with a foreground notification, and reconnects on its own when the network drops — backing off from one second to thirty so a sleeping phone does not hammer a router all night. The status line says which path is in use and whether it is retrying.</p>
+        <p>This is the part most likely to be defeated by Android. Battery optimisation can suspend the listener; the fix is to set ParleyCalls to unrestricted, and <a href="support.html">Support</a> explains how.</p>
+        <h2 id="voice-quality">Voice quality</h2>
+        <p>Both halves of the voice come from the phone: the recognition engine and the speech synthesiser. Parley asks for the better options and cannot exceed them. If the voice sounds synthetic, a better voice is usually a settings change rather than an app change.</p>
+        <figure class="chart">
+          <svg data-chart="bars" data-series="chart-data-4" aria-label="What sets the quality of a spoken turn" role="img"></svg>
+          <script type="application/json" id="chart-data-4">"voice-quality"</script>
+          <figcaption><b>What sets the quality of a spoken turn</b> Where the result actually comes from. The app controls only the smallest share, which is why voice quality varies so much between phones.</figcaption>
+        </figure>
+        <h2 id="what-the-model-is-told">What the model is told</h2>
+        <p>An answer that will be spoken is requested differently: two or three sentences, no markdown, no lists, numbers written the way a person says them. A spoken answer is shorter than the same question typed, deliberately — a list read aloud is a list of fragments with pauses where the bullets were.</p>
+        <h2 id="setting-it-up">Setting it up</h2>
+        <ol>
+          <li>Pair the phone. See <a href="pairing.html">Pairing</a>.</li>
+          <li>Install ParleyCalls if it is not already installed, and grant notification permission.</li>
+          <li>Check the companion says Connected, and that its persistent notification exists.</li>
+          <li>From a chat on the computer, ask to be called — or use the call button.</li>
+          <li>Uninstall older builds first if you are updating; the APKs are debug-signed.</li>
+        </ol>
+        <h2 id="known-limits">Known limits</h2>
+        <table class="data-table">
+          <caption>Current behaviour, stated plainly.</caption>
+          <thead>
+          <tr><th>Behaviour</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Turn-based, with a pause between turns</td><td>By design; see Speech</td></tr>
+          <tr><td>Live audio streaming</td><td>Not implemented, and not planned</td></tr>
+          <tr><td>Dialling a phone number</td><td>Does not exist; this is not telephony</td></tr>
+          <tr><td>Working with the screen off</td><td>Does not work; the voice screen must be open</td></tr>
+          <tr><td>Answering on a locked phone</td><td>Works, with full-screen notification permission</td></tr>
+          <tr><td>Reconnect after a long sleep</td><td>Up to 30 seconds, then it does connect</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

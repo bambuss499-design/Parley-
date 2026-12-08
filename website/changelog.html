@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Changelog</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Changelog" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Changelog</h1>
+        <p class="lede">Every build, what changed in it, and — where it is the honest answer — what was still broken when it went out.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#studio-paper-10">studio-paper-10</a></li>
+          <li><a href="#studio-paper-9">studio-paper-9</a></li>
+          <li><a href="#studio-paper-8">studio-paper-8</a></li>
+          <li><a href="#studio-paper-7">studio-paper-7</a></li>
+          <li><a href="#studio-paper-6">studio-paper-6</a></li>
+          <li><a href="#earlier-builds">Earlier builds</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note">Builds are dated by publication. The bundle is one archive containing the Windows installer and both Android APKs, because shipping them separately meant people installed one and not the other.</div>
+        <h2 id="studio-paper-10">studio-paper-10</h2>
+        <p>The build where calling worked, and the launcher icon rendered.</p>
+        <ul>
+          <li><strong>Fixed: the assistant refused to call.</strong> The call instructions were only added to the prompt when the app already believed a phone was paired, and that belief was read once at launch. Pair after opening the app and every reply was generated without them, so the model correctly said it had no way to call. Pairing now arrives as an event, and the instructions are always present.</li>
+          <li><strong>Fixed: the assistant could be talked out of calling.</strong> The protocol now states plainly that calling is something this app does, and forbids claiming otherwise; the app owns the failure message.</li>
+          <li><strong>Fixed: a call failed on an idle listener.</strong> A new liveness check lets a call bring the session up rather than telling the person to go and reconnect.</li>
+          <li><strong>Fixed: the icon was a dark square with a speck.</strong> The bitmap mark covered a third of the tile — a safe-zone factor from the adaptive icon, wrongly applied to an uncropped PNG. The adaptive vector was also off-centre: its transform assumed the glyph ended at 13.2 when the bowl bulges to 15.9.</li>
+        </ul>
+        <h2 id="studio-paper-9">studio-paper-9</h2>
+        <p>The voice loop came back around.</p>
+        <ul>
+          <li><strong>Fixed: answers never reached the phone.</strong> The desktop replied "accepted" — which only meant the message had landed, not that a model had answered. Nothing told the phone when it did, so the call waited forever. The desktop now pushes the answer when it is saved.</li>
+          <li><strong>Fixed: an answered call lost its chat.</strong> The call screen opened the app with no conversation id, so answering from the lock screen landed on the chat list. The id now travels with the intent.</li>
+        </ul>
+        <h2 id="studio-paper-8">studio-paper-8</h2>
+        <ul>
+          <li>Launcher icons drawn from the same geometry as the vector, for both Android apps.</li>
+          <li>The companion app no longer sat off-centre in the launcher.</li>
+        </ul>
+        <h2 id="studio-paper-7">studio-paper-7</h2>
+        <ul>
+          <li>Single bundle: Windows installer and both APKs in one archive.</li>
+          <li>Publishing moved behind a build-id gate so a release cannot go out from an unverified commit.</li>
+        </ul>
+        <h2 id="studio-paper-6">studio-paper-6</h2>
+        <ul>
+          <li>Bot gating: an agent turn cannot start while another holds the conversation.</li>
+          <li>Relay fallback when the phone is not on the same Wi-Fi.</li>
+        </ul>
+        <h2 id="earlier-builds">Earlier builds</h2>
+        <p>Personality sweep, theme work, the billing surface, the publisher, and the first Android client. These are listed on the release page rather than reproduced here, because the notes for them were written before the project started keeping them accurate.</p>
+        <div class="note is-caution">Treat anything older than studio-paper-6 as a preview that happened to work. The notes exist; the verification does not.</div>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

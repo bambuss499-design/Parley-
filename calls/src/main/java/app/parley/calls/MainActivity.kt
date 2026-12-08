@@ -60,7 +60,25 @@ class MainActivity : ComponentActivity() {
         answeredConversation = intent?.getStringExtra(EXTRA_CONVERSATION_ID)
         setContent { CallsTheme { CallsApp() } }
     }
-    override fun onStart() { super.onStart(); ConnectionHub.activityVisible = true; ConnectionHub.redeliverPending() }
+    override fun onStart() {
+        super.onStart()
+        ConnectionHub.activityVisible = true
+        ConnectionHub.redeliverPending()
+        // Pairing is what makes this app useful, and a paired phone that is not
+        // listening is a phone that cannot be called. Ask for notifications here
+        // and start the listener as soon as there is something to listen with,
+        // rather than waiting for someone to find a button in Settings.
+        ConnectionHub.init(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 40)
+        }
+        if (ConnectionHub.hasPairing(this)) {
+            Reconnect.arm(this)
+            if (!ConnectionHub.serviceActive) runCatching { CallListenerService.start(this) }
+        }
+    }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -154,12 +172,14 @@ private fun CallsApp() {
             pairNotice = if (sending && message.contains("ended", true)) "$message The last request may have been accepted. Check the computer and refresh before retrying." else message
             if (message.contains("ended", true)) {
                 pairing = message.contains("Trying the relay", true)
-                if (!pairing) keepListening = false
+                // Do not clear keepListening on a drop. The service is what makes
+                // the reconnect loop possible, and clearing it here was how a
+                // single dropped socket turned into "the call keeps disconnecting".
                 connected = false; sending = false; voicePending = false; voiceWaiting = false; incomingVoiceChat = null
             }
         }
         override fun compareFingerprint(value: String) { fingerprint = value }
-        override fun failed(message: String) { keepListening = false; pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = ""; incomingVoiceChat = null }
+        override fun failed(message: String) { pairNotice = message; pairing = false; connected = false; sending = false; voicePending = false; voiceWaiting = false; fingerprint = ""; incomingVoiceChat = null }
         override fun received(json: String) {
             runCatching {
                 val data = org.json.JSONObject(json)
@@ -257,12 +277,25 @@ private fun CallsApp() {
         if (!paired || ConnectionHub.connected || pairing) return@LaunchedEffect
         if (lan.isBlank() && relay.isBlank()) return@LaunchedEffect
         pairing = true
+        ConnectionHub.setPaired()
+        // Start the listener first: it owns the retry loop, so the connection
+        // survives this screen closing or the phone sleeping.
+        if (!ConnectionHub.serviceActive) runCatching { CallListenerService.start(context) }
         try {
             client.resume(deviceId, lan, relay)
         } catch (error: Exception) {
             pairing = false
             pairNotice = "Could not reconnect automatically: ${error.message}. Tap Reconnect, and check the computer is running."
         }
+    }
+    // The service retries on its own; this only mirrors that into the screen so
+    // the person can see it is trying rather than staring at "Disconnected".
+    DisposableEffect(Unit) {
+        val observer = object : ConnectionHub.CallObserver {
+            override fun onNotice(message: String) { pairNotice = message }
+        }
+        ConnectionHub.setCallObserver(observer)
+        onDispose { ConnectionHub.setCallObserver(null) }
     }
     DisposableEffect(uiEvents) {
         ConnectionHub.attach(uiEvents)
@@ -438,6 +471,7 @@ private fun CallsApp() {
                     OutlinedButton(onClick = { page = Page.Chats }, enabled = !sending) { Text("Back to chats") }
                 }
                 Page.VoiceChat -> VoiceConversation(
+                    title = selectedChat?.title ?: "Your computer",
                     connected = connected, sending = sending, waiting = voiceWaiting, automatic = autoVoice,
                     latestAnswer = chatLines.lastOrNull { it.role == "assistant" }, baseline = voiceBaseline,
                     notice = pairNotice,
@@ -533,72 +567,126 @@ private fun VoiceCheck(onEnd: () -> Unit) {
     }
 }
 
-/** Foreground push-to-talk chat, not an Android phone call or background service. */
+/**
+ * The in-call experience.
+ *
+ * Presentation lives in CallScreen; this keeps the speech plumbing that was
+ * already verified - recogniser, TTS, auto-listen, barge-in - and feeds it.
+ */
 @Composable
-private fun VoiceConversation(connected: Boolean, sending: Boolean, waiting: Boolean, automatic: Boolean, latestAnswer: ChatLine?, baseline: String?, notice: String, onSubmit: (String) -> Unit, onAnswerSpoken: () -> Unit, onEnd: () -> Unit) {
+private fun VoiceConversation(
+    title: String,
+    connected: Boolean,
+    sending: Boolean,
+    waiting: Boolean,
+    automatic: Boolean,
+    latestAnswer: ChatLine?,
+    baseline: String?,
+    notice: String,
+    onSubmit: (String) -> Unit,
+    onAnswerSpoken: () -> Unit,
+    onEnd: () -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var caption by remember { mutableStateOf("") }
     var finalCaption by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Tap Speak to dictate a message.") }
+    var status by remember { mutableStateOf("") }
     var voice by remember { mutableStateOf<VoiceSession?>(null) }
     var autoActive by remember { mutableStateOf(automatic) }
     var soundEnabled by remember { mutableStateOf(true) }
+    var muted by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var screenActive by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
     val canAutoListen = rememberUpdatedState(autoActive && soundEnabled && connected && !sending && screenActive)
+
     DisposableEffect(context) {
-        val session = VoiceSession(context, { text, final -> caption = text; finalCaption = final }, { status = it }, {
-            if (canAutoListen.value && ConnectionHub.activityVisible) voice?.listen()
-        })
+        val session = VoiceSession(
+            context,
+            { text, final -> caption = text; finalCaption = final },
+            { status = it },
+            {
+                speaking = false
+                if (canAutoListen.value && ConnectionHub.activityVisible) voice?.listen()
+            },
+        )
         voice = session
         onDispose { session.close(); voice = null }
     }
-    LaunchedEffect(waiting, latestAnswer?.id, voice, status, screenActive, soundEnabled) {
-        if (screenActive && soundEnabled && waiting && latestAnswer != null && latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null) {
-            if (voice?.speak(latestAnswer.text) == true) onAnswerSpoken()
+
+    LaunchedEffect(waiting, latestAnswer?.id, voice, screenActive, soundEnabled) {
+        if (screenActive && soundEnabled && waiting && latestAnswer != null &&
+            latestAnswer.id.isNotEmpty() && latestAnswer.id != baseline && voice != null
+        ) {
+            speaking = true
+            if (voice?.speak(latestAnswer.text) != true) speaking = false
+            onAnswerSpoken()
         }
     }
+
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && ConnectionHub.activityVisible) voice?.listen() else status = "Microphone permission is required while this screen is open."
+        if (granted && ConnectionHub.activityVisible) voice?.listen()
+        else status = "Microphone permission is required to talk."
     }
+
     LaunchedEffect(voice, automatic, screenActive) {
         if (autoActive && automatic && voice != null && connected && screenActive && ConnectionHub.activityVisible) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
             else microphone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
+
     LaunchedEffect(finalCaption, caption, autoActive, sending, waiting, connected) {
         if (autoActive && finalCaption && caption.isNotBlank() && !sending && !waiting && connected && ConnectionHub.activityVisible) {
-            val text = caption.trim(); finalCaption = false; caption = ""; onSubmit(text)
+            val text = caption.trim()
+            finalCaption = false
+            caption = ""
+            onSubmit(text)
         }
     }
+
     DisposableEffect(lifecycle, voice) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_START) screenActive = true
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { screenActive = false; autoActive = false; voice?.mute() }
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                screenActive = false
+                autoActive = false
+                voice?.mute()
+                speaking = false
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    Text("Voice conversation", style = MaterialTheme.typography.headlineMedium)
-    Text(if (automatic) "Voice conversation: recognized speech is sent automatically. Audio pauses when you leave this screen. Not a cellular or emergency call. Speech services may use a network; long responses are shortened." else "Keep this screen open and the same chat open on your computer. Speech recognition or the selected voice may use a network. Long responses are shortened.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(112.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(10.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape).clickable(enabled = connected && !sending) {
-                soundEnabled = true; finalCaption = false
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
-                else microphone.launch(Manifest.permission.RECORD_AUDIO)
-            }.semantics { contentDescription = "Speak or interrupt playback" }, contentAlignment = Alignment.Center) {
-            Text("Speak", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
-        }
-    }
-    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(if (caption.isBlank()) "Your transcript appears here." else caption, style = MaterialTheme.typography.bodyLarge)
-    if (waiting) Text("Waiting for the computer’s answer…")
-    if (notice.isNotEmpty()) Text(notice, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSubmit(caption.trim()); finalCaption = false }, enabled = connected && !sending && !waiting && finalCaption && caption.isNotBlank()) { Text("Send transcript") }
-        OutlinedButton(onClick = { autoActive = false; soundEnabled = false; voice?.mute() }) { Text("Mute") }
-        OutlinedButton(onClick = onEnd, enabled = !sending) { Text("End") }
-    }
+
+    CallScreen(
+        title = title,
+        connected = connected,
+        listening = autoActive && !muted,
+        speaking = speaking,
+        thinking = waiting || sending,
+        caption = caption,
+        status = if (notice.isNotBlank()) notice else status,
+        muted = muted,
+        onEnd = { voice?.mute(); onEnd() },
+        onToggleListen = {
+            muted = false
+            soundEnabled = true
+            autoActive = true
+            finalCaption = false
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice?.listen()
+            else microphone.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        onMute = {
+            if (muted) {
+                muted = false
+                autoActive = true
+                voice?.listen()
+            } else {
+                muted = true
+                autoActive = false
+                voice?.mute()
+            }
+        },
+    )
 }

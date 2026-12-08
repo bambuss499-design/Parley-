@@ -20,6 +20,11 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".IncomingActivity" android:exported="false" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" />
         <service android:name=".CallListenerService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".CallActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="app.parley.calls.DECLINE" />
+            </intent-filter>
+        </receiver>
         <activity android:name=".MainActivity" android:launchMode="singleTop" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

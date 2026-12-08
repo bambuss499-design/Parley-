@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Architecture" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">How it works</p>
+        <h1>Architecture</h1>
+        <p class="lede">Tauri around a Rust core, a web view for the interface, and a phone that talks to the core rather than to the model.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#the-shape">The shape</a></li>
+          <li><a href="#what-lives-where">What lives where</a></li>
+          <li><a href="#streaming">Streaming</a></li>
+          <li><a href="#why-one-folder">Why one folder</a></li>
+          <li><a href="#the-phone-link">The phone link</a></li>
+          <li><a href="#deliberate-limits">Deliberate limits</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="the-shape">The shape</h2>
+        <p>The desktop app is a Rust process that owns everything durable — the database, the models, the workspace, the pairing — with a web view in front of it. The frontend never touches a model directly; it asks the core, and the core streams tokens back as events.</p>
+        <p>That split is why a phone can take part at all. The phone talks to the same core the window does, over the paired connection, so a spoken turn and a typed turn go down exactly the same path once the text arrives.</p>
+        <pre><code>web view ──invoke──▶ Rust core ──▶ llama.cpp / provider
+    ▲                    │
+    └────── events ──────┘
+                         │
+                    paired socket
+                         │
+                    Android app</code></pre>
+        <h2 id="what-lives-where">What lives where</h2>
+        <table class="data-table">
+          <caption>The three programs in the product.</caption>
+          <thead>
+          <tr><th>Piece</th><th>Language</th><th>Owns</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Desktop shell</td><td>Tauri + Rust</td><td>Database, models, files, pairing, generation</td></tr>
+          <tr><td>Desktop interface</td><td>TypeScript + CSS</td><td>Rendering and input; no secrets, no models</td></tr>
+          <tr><td>Parley (Android)</td><td>Kotlin + Compose</td><td>Chat view, voice, its own copy of the key</td></tr>
+          <tr><td>ParleyCalls (Android)</td><td>Kotlin + Compose</td><td>The listener, the call screen, speech</td></tr>
+          </tbody>
+        </table>
+        <h2 id="streaming">Streaming</h2>
+        <p>A generation is addressed by a stream id. The frontend starts one, receives token events, and gets a completion event carrying usage. Cancelling is a second command against the same id. This means a long answer can be stopped without killing the process, and a dropped window does not orphan a generation.</p>
+        <h2 id="why-one-folder">Why one folder</h2>
+        <p>Tools that read and write files need a boundary, and "the whole disk" is not one. The connected folder is that boundary: every read and write is resolved against it, and a path that escapes it is refused rather than sandboxed after the fact.</p>
+        <h2 id="the-phone-link">The phone link</h2>
+        <p>The core runs a listener on the LAN and, if configured, reaches a relay. Frames are encrypted before they reach either. A phone that is not the paired one cannot even complete the handshake, so the listener is not an open port in any useful sense — it is a port that answers one device.</p>
+        <h2 id="deliberate-limits">Deliberate limits</h2>
+        <ul>
+          <li>No plugin system. Adding a capability means changing the core.</li>
+          <li>No background generation on Android. The phone is a client; the computer does the work.</li>
+          <li>No sync. Two computers are two installations with two sets of chats.</li>
+          <li>No server. There is no Parley account, because there is no Parley service.</li>
+        </ul>
+        <div class="note">The last one is the design constraint everything else follows from. Anything that would need a service the project operates has been left out, including some things that would have been convenient.</div>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Android</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Android" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Android</h1>
+        <p class="lede">Two apps, because they do different jobs and one of them has to keep running when you are not looking.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#why-two-apps">Why two apps</a></li>
+          <li><a href="#the-connection">The connection</a></li>
+          <li><a href="#calls">Calls</a></li>
+          <li><a href="#permissions-and-why-each-is-asked-for">Permissions, and why each is asked for</a></li>
+          <li><a href="#what-the-phone-cannot-do">What the phone cannot do</a></li>
+          <li><a href="#installing">Installing</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="why-two-apps">Why two apps</h2>
+        <p>Parley is the app you open. ParleyCalls is the app that stays running so a call can arrive. Putting the listener in the chat app would mean keeping a foreground service alive for a feature you might not use, and closing the app would silently close your ability to be called.</p>
+        <table class="data-table">
+          <caption>Which one does what.</caption>
+          <thead>
+          <tr><th>App</th><th>You open it to</th><th>Runs in the background</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Parley</td><td>Read chats, send messages, speak to the computer</td><td>No</td></tr>
+          <tr><td>ParleyCalls</td><td>Pair, answer calls, start agent runs</td><td>Yes, with a persistent notification</td></tr>
+          </tbody>
+        </table>
+        <h2 id="the-connection">The connection</h2>
+        <p>Both apps can hold their own connection to the computer. Only ParleyCalls keeps one alive in the background, because only it needs to be reachable when closed.</p>
+        <p>Reconnection is automatic and backs off from a second to half a minute. A drop does not stop the listener, which is what used to make a call fail with the app apparently running fine.</p>
+        <h2 id="calls">Calls</h2>
+        <p>The ringing screens are built for a phone: a dark full-screen call view, the caller named, a running timer, a live waveform while sound moves, one large talk control and one red end button. Answering and declining work from the notification without unlocking.</p>
+        <h2 id="permissions-and-why-each-is-asked-for">Permissions, and why each is asked for</h2>
+        <table class="data-table">
+          <caption>Nothing is requested that has no function behind it.</caption>
+          <thead>
+          <tr><th>Permission</th><th>What it enables</th><th>Without it</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Notifications</td><td>The incoming-call alert and the persistent connection</td><td>The phone cannot ring</td></tr>
+          <tr><td>Full-screen intent</td><td>The call screen covering the lock screen</td><td>A notification instead of the call screen</td></tr>
+          <tr><td>Microphone</td><td>Speech recognition during a call</td><td>You cannot speak</td></tr>
+          <tr><td>Camera</td><td>Scanning the pairing QR code</td><td>Type the code by hand</td></tr>
+          <tr><td>Battery unrestricted</td><td>The listener surviving doze</td><td>Calls may not arrive</td></tr>
+          </tbody>
+        </table>
+        <h2 id="what-the-phone-cannot-do">What the phone cannot do</h2>
+        <ul>
+          <li>Generate anything. The model runs on the computer.</li>
+          <li>Work without the computer. No connection, no answers.</li>
+          <li>Run a call with the screen off. Speech needs the voice screen open.</li>
+          <li>Dial a number. It is not a telephone.</li>
+        </ul>
+        <h2 id="installing">Installing</h2>
+        <p>The APKs are debug-signed, which Android treats as a different app from any previous debug-signed install. Uninstall before installing a newer build, or the install is refused. See <a href="downloads.html">Downloads</a>.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

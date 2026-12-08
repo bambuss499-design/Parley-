@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pairing</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Pairing" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">How it works</p>
+        <h1>Pairing</h1>
+        <p class="lede">One code, one room, one fingerprint. What each does, and which one is actually doing the work.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#what-you-do">What you do</a></li>
+          <li><a href="#what-each-part-is">What each part is</a></li>
+          <li><a href="#why-it-survives-a-restart">Why it survives a restart</a></li>
+          <li><a href="#when-to-unpair">When to unpair</a></li>
+          <li><a href="#what-can-go-wrong">What can go wrong</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="what-you-do">What you do</h2>
+        <ol>
+          <li>On the computer, open the calls panel and generate an invitation. A QR code and an eight-character code appear.</li>
+          <li>On the phone, scan the QR code — it carries the code, the room and the address. Typing those by hand is possible and is the fallback.</li>
+          <li>Both screens show a fingerprint. Compare them. If they differ, something is impersonating one end; stop.</li>
+          <li>Approve on both. The key is stored and the connection becomes usable.</li>
+        </ol>
+        <div class="note is-caution"><strong>The fingerprint is the security check.</strong> The code proves somebody intended to pair; the fingerprint proves you are pairing with the machine in front of you. Comparing it is the one step a person must not skip.</div>
+        <h2 id="what-each-part-is">What each part is</h2>
+        <table class="data-table">
+          <caption>The three values, and which one is secret.</caption>
+          <thead>
+          <tr><th>Value</th><th>What it is</th><th>Secret?</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Code</td><td>Eight characters proving intent</td><td>Briefly; it is not stored</td></tr>
+          <tr><td>Room</td><td>32 bytes identifying the connection</td><td>Yes; never sent to the relay in the clear</td></tr>
+          <tr><td>Fingerprint</td><td>A short digest both ends derive</td><td>No — but it must match</td></tr>
+          </tbody>
+        </table>
+        <h2 id="why-it-survives-a-restart">Why it survives a restart</h2>
+        <p>Pairing produces a 32-byte secret. Both ends store it in the platform key store and use it to authenticate every later connection, which is why you pair once rather than every time.</p>
+        <p>A reconnect re-authenticates but does not re-pair: the same handshake proves both sides still hold the secret, and a failure there means the secret is gone or someone else is answering.</p>
+        <h2 id="when-to-unpair">When to unpair</h2>
+        <ul>
+          <li>You no longer have the phone. Unpair on the computer; the phone cannot complete a handshake without the secret, though it may still hold cached messages.</li>
+          <li>You reinstalled the phone app. The key store does not survive a reinstall.</li>
+          <li>The fingerprint ever mismatched. That is not a warning; it is a stop.</li>
+        </ul>
+        <h2 id="what-can-go-wrong">What can go wrong</h2>
+        <table class="data-table">
+          <caption>The failures worth knowing before they happen.</caption>
+          <thead>
+          <tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>"Cannot reach the computer"</td><td>Wrong address, firewall, or a VPN on either end</td><td>Use the Wi-Fi address; allow the app on private networks</td></tr>
+          <tr><td>Connected, then fails</td><td>The other end restarted between handshake steps</td><td>Generate a fresh invitation</td></tr>
+          <tr><td>Pairing works, calls do not</td><td>The listener is not running on the phone</td><td>Check the persistent notification</td></tr>
+          <tr><td>Fingerprint mismatch</td><td>Something is in the middle, or a stale invitation</td><td>Stop. Generate a new invitation on the computer</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

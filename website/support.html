@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Support" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Support</h1>
+        <p class="lede">Most problems are one of four things. Here is how to tell which, in the order worth trying.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#the-phone-will-not-connect">The phone will not connect</a></li>
+          <li><a href="#the-phone-does-not-ring">The phone does not ring</a></li>
+          <li><a href="#the-assistant-says-it-cannot-call">The assistant says it cannot call</a></li>
+          <li><a href="#a-voice-turn-hangs-after-you-speak">A voice turn hangs after you speak</a></li>
+          <li><a href="#reporting-something">Reporting something</a></li>
+          <li><a href="#getting-a-build">Getting a build</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="the-phone-will-not-connect">The phone will not connect</h2>
+        <ol>
+          <li>Both devices on the same Wi-Fi. Not one on Wi-Fi and one on a mobile hotspot, and not one on a VPN — a VPN on either end will break the direct path.</li>
+          <li>The address in the app is the computer's Wi-Fi address, usually <code>192.168.1.x</code> or <code>192.168.0.x</code>. An address starting <code>192.168.56.</code> is a VirtualBox adapter and the phone cannot reach it.</li>
+          <li>Windows Firewall allowed the app on a private network. The prompt sometimes appears behind the window; check the firewall list rather than assuming it was granted.</li>
+          <li>The port is not taken. The direct listener uses TCP 47822.</li>
+        </ol>
+        <div class="note">If the relay is configured, a failure on the LAN falls back to it automatically. A call that connects only sometimes is usually a LAN problem that the relay is quietly covering.</div>
+        <h2 id="the-phone-does-not-ring">The phone does not ring</h2>
+        <p>The call needs notification permission, and it needs the companion app to be listening. In the current build the companion asks on first launch and starts listening once paired.</p>
+        <ul>
+          <li>Open ParleyCalls and check it says <strong>Connected</strong>.</li>
+          <li>Check the persistent notification exists. If it does not, the listener is not running.</li>
+          <li>Check Android has not been allowed to put ParleyCalls to sleep. Settings → Apps → ParleyCalls → Battery → Unrestricted.</li>
+          <li>On Android 14 and later, full-screen notifications are a separate permission. Without it the call still rings and shows a notification, but may not cover the screen.</li>
+        </ul>
+        <h2 id="the-assistant-says-it-cannot-call">The assistant says it cannot call</h2>
+        <p>This was a real bug, fixed in studio-paper-10: the call instructions were only added to the prompt when the app already thought a phone was paired, and that was read once at launch. On a current build this should not happen. If it does, it is a bug worth reporting, because the instructions now also tell the model never to claim it.</p>
+        <h2 id="a-voice-turn-hangs-after-you-speak">A voice turn hangs after you speak</h2>
+        <p>The desktop may be busy with another turn, or the model may still be generating. The call screen shows <em>Thinking</em> while that happens. If it stays there for more than a minute, end the call and check that the same chat answers normally in the desktop app.</p>
+        <h2 id="reporting-something">Reporting something</h2>
+        <p>Open an issue on the repository with: which build (the tag, not the date), what you did, what happened, and what you expected. If it involves a call, say which phone.</p>
+        <p>Do not paste a pairing code, room id, or fingerprint into an issue. They are credentials.</p>
+        <h2 id="getting-a-build">Getting a build</h2>
+        <p>Every build is on the releases page as a single archive. Uninstall an older Android build before installing a newer one: they are debug-signed, so they cannot replace each other in place.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

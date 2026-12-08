@@ -54,3 +54,10 @@ export const API_IDENTITY_INSTRUCTION = 'Parley is the name of the application, 
 export function composeApiSystemPrompt(personality: string, conversationId: string, includePersonality: boolean): string {
   return joinInstructions(API_IDENTITY_INSTRUCTION, SAFETY_INSTRUCTION, includePersonality ? personality : '', effectiveBehavior(conversationId));
 }
+
+/** Join a base prompt with an optional addition, skipping empties. */
+export function joinPrompt(base: string, addition: string): string {
+  const extra = addition.trim();
+  if (!extra) return base;
+  return `${base.trim()}\n\n${extra}`;
+}

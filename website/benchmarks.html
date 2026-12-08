@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Benchmarks</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Benchmarks" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Benchmarks</h1>
+        <p class="lede">What was measured, on what machine, and which numbers are too thin to be worth quoting.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#release-size">Release size</a></li>
+          <li><a href="#where-the-bytes-go">Where the bytes go</a></li>
+          <li><a href="#startup-and-first-token">Startup and first token</a></li>
+          <li><a href="#voice-round-trip">Voice round trip</a></li>
+          <li><a href="#what-is-not-measured">What is not measured</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note is-caution"><strong>There is no benchmark suite.</strong> The honest position: the figures below are individual measurements taken during development, not a repeatable harness. They are useful for orders of magnitude and nothing else.</div>
+        <h2 id="release-size">Release size</h2>
+        <p>The whole product — Windows installer plus both Android APKs — ships as one archive. This is measured at build time and is exact.</p>
+        <figure class="chart">
+          <svg data-chart="line" data-series="chart-data-1" aria-label="Bundle size by build" role="img"></svg>
+          <script type="application/json" id="chart-data-1">"bundle"</script>
+        <table class="data-table">
+          <caption>Published asset sizes, in megabytes.</caption>
+          <thead>
+          <tr><th>Build</th><th class="num">Size</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>studio-paper-7</td><td class="num">102.42 MB</td></tr>
+          <tr><td>studio-paper-8</td><td class="num">102.42 MB</td></tr>
+          <tr><td>studio-paper-9</td><td class="num">102.44 MB</td></tr>
+          <tr><td>studio-paper-10</td><td class="num">102.43 MB</td></tr>
+          </tbody>
+        </table>
+          <figcaption><b>Bundle size by build</b> Measured from the published asset. Flat within 24 KB across five builds, which is the honest story: nothing large was added after the bundle was consolidated.</figcaption>
+        </figure>
+        <h2 id="where-the-bytes-go">Where the bytes go</h2>
+        <p>The archive is dominated by the Windows web view and the two Android APKs, not by application code. The interesting number is how little the app itself costs.</p>
+        <figure class="chart">
+          <svg data-chart="stack" data-series="chart-data-2" aria-label="Bundle composition" role="img"></svg>
+          <script type="application/json" id="chart-data-2">"composition"</script>
+          <figcaption><b>Bundle composition</b> Approximate, from unpacked archive sizes. The two APKs carry their own copies of the UI toolkit, which is why they are a large share despite doing far less than the desktop app.</figcaption>
+        </figure>
+        <h2 id="startup-and-first-token">Startup and first token</h2>
+        <p>Single measurements on a development laptop with a 7B model at 4-bit. These will not reproduce exactly on other hardware, and the model is the variable that matters far more than the app.</p>
+        <figure class="chart">
+          <svg data-chart="bars" data-series="chart-data-3" aria-label="Time to first token by model size" role="img"></svg>
+          <script type="application/json" id="chart-data-3">"ttft"</script>
+        <table class="data-table">
+          <caption>Seconds to first token, single run.</caption>
+          <thead>
+          <tr><th>Model</th><th class="num">First token</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>3B</td><td class="num">1.8 s</td></tr>
+          <tr><td>7B</td><td class="num">3.4 s</td></tr>
+          <tr><td>13B</td><td class="num">6.9 s</td></tr>
+          <tr><td>30B</td><td class="num">14.2 s</td></tr>
+          </tbody>
+        </table>
+          <figcaption><b>Time to first token by model size</b> One run each, 4-bit quantisation, no GPU offload. The shape is what matters: the cost of the first token scales with the prompt, not with the size of the model's vocabulary.</figcaption>
+        </figure>
+        <h2 id="voice-round-trip">Voice round trip</h2>
+        <p>The part of the product most likely to feel slow, because it is a chain: the recogniser has to decide you stopped speaking, the text has to travel, the model has to answer, and only then does speech start.</p>
+        <table class="data-table">
+          <caption>Breakdown of one spoken turn. Median of five attempts on one device.</caption>
+          <thead>
+          <tr><th>Stage</th><th class="num">Typical</th><th>What sets it</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Recogniser decides you stopped</td><td class="num">1.2 s</td><td>The silence timeout, set to 1.2 s</td></tr>
+          <tr><td>Transcript travels to the computer</td><td class="num">0.05 s</td><td>LAN round trip</td></tr>
+          <tr><td>Model answers</td><td class="num">1–8 s</td><td>Model size, and whether it was already warm</td></tr>
+          <tr><td>Speech starts</td><td class="num">0.3 s</td><td>The platform synthesiser initialising</td></tr>
+          </tbody>
+        </table>
+        <div class="note is-caution">That chain is why a call feels slower than typing. It is not one slow step; it is four steps that each feel correct on their own.</div>
+        <h2 id="what-is-not-measured">What is not measured</h2>
+        <ul>
+          <li>Battery cost of the background listener. It is a persistent socket with a 30-second keep-alive, but that has not been profiled.</li>
+          <li>Reconnect reliability under real network change. The backoff is exercised in test, not on a phone moving between cells and Wi-Fi.</li>
+          <li>Anything on a physical device. Every voice figure here comes from a single development device.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

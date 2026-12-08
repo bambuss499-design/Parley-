@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credits</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Credits" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">More</p>
+        <h1>Credits</h1>
+        <p class="lede">The work this is built on. Licences are the ones each project publishes; if one is wrong here, it is a mistake worth reporting.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#the-model-runtime">The model runtime</a></li>
+          <li><a href="#android">Android</a></li>
+          <li><a href="#the-connection">The connection</a></li>
+          <li><a href="#typefaces">Typefaces</a></li>
+          <li><a href="#influences-worth-naming">Influences worth naming</a></li>
+          <li><a href="#reporting-a-licence-problem">Reporting a licence problem</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note">Parley is assembled from other people's work. The application code is the small part.</div>
+        <h2 id="the-model-runtime">The model runtime</h2>
+        <table class="data-table">
+          <caption>Nothing in this product answers a question without these.</caption>
+          <thead>
+          <tr><th>Project</th><th>What it does</th><th>Licence</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>llama.cpp</td><td>Local GGUF inference</td><td>MIT</td></tr>
+          <tr><td>ggml</td><td>The tensor library under llama.cpp</td><td>MIT</td></tr>
+          <tr><td>Tauri</td><td>Desktop shell and web view bridge</td><td>MIT / Apache-2.0</td></tr>
+          <tr><td>Rust</td><td>The desktop core</td><td>MIT / Apache-2.0</td></tr>
+          </tbody>
+        </table>
+        <h2 id="android">Android</h2>
+        <table class="data-table">
+          <caption>Both apps.</caption>
+          <thead>
+          <tr><th>Project</th><th>What it does</th><th>Licence</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Kotlin</td><td>The language both apps are written in</td><td>Apache-2.0</td></tr>
+          <tr><td>Jetpack Compose</td><td>The UI toolkit</td><td>Apache-2.0</td></tr>
+          <tr><td>OkHttp</td><td>The WebSocket transport</td><td>Apache-2.0</td></tr>
+          <tr><td>ZXing</td><td>QR scanning for pairing</td><td>Apache-2.0</td></tr>
+          <tr><td>AndroidX</td><td>Platform support libraries</td><td>Apache-2.0</td></tr>
+          </tbody>
+        </table>
+        <h2 id="the-connection">The connection</h2>
+        <table class="data-table">
+          <caption>The pairing uses a password-authenticated key exchange.</caption>
+          <thead>
+          <tr><th>Project</th><th>What it does</th><th>Licence</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>SPAKE2 reference</td><td>The PAKE construction behind pairing</td><td>MIT</td></tr>
+          <tr><td>ring</td><td>Cryptographic primitives in Rust</td><td>ISC-style</td></tr>
+          <tr><td>rustls</td><td>TLS for the relay path</td><td>MIT / Apache-2.0</td></tr>
+          </tbody>
+        </table>
+        <h2 id="typefaces">Typefaces</h2>
+        <p>The site and the app use two families, both bundled rather than fetched from a third party, so opening the app never makes a request to a font host.</p>
+        <table class="data-table">
+          <caption>Fonts, with the licence text shipped alongside.</caption>
+          <thead>
+          <tr><th>Family</th><th>Used for</th><th>Licence</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Bricolage Grotesque</td><td>Headings</td><td>SIL Open Font License 1.1</td></tr>
+          <tr><td>Geist</td><td>Body text</td><td>SIL Open Font License 1.1</td></tr>
+          <tr><td>Geist Mono</td><td>Code, labels, numerals</td><td>SIL Open Font License 1.1</td></tr>
+          </tbody>
+        </table>
+        <h2 id="influences-worth-naming">Influences worth naming</h2>
+        <p>The interface audit behind this site follows the <em>unslop</em> skill by Damir Sokolovsky (CC BY 4.0), which is the clearest written account of what makes an interface look generated rather than designed. Several rules in the build — no gradients, no ornamental glows, no pill-shaped everything, one accent, tabular numerals — come directly from it.</p>
+        <p>The paper-and-ink palette began as an attempt to avoid the default dark-blue-on-dark-grey that every AI tool ships with. It is not borrowed from anywhere, but it is not original either; it is a warm neutral and a single clay accent, which is a very old idea.</p>
+        <h2 id="reporting-a-licence-problem">Reporting a licence problem</h2>
+        <p>If something here is attributed wrongly or a licence is missing from the shipped archive, that is a real problem and not a formality. Open an issue on the repository.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

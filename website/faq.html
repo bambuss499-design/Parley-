@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Questions</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Questions" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Questions</h1>
+        <p class="lede">The ones that get asked most, answered with what the app actually does rather than what it is trying to do.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#what-is-parley-in-one-sentence">What is Parley, in one sentence?</a></li>
+          <li><a href="#does-anything-leave-my-computer">Does anything leave my computer?</a></li>
+          <li><a href="#is-the-phone-call-a-real-phone-call">Is the phone call a real phone call?</a></li>
+          <li><a href="#will-it-run-on-my-machine">Will it run on my machine?</a></li>
+          <li><a href="#why-does-the-first-answer-take-so-long">Why does the first answer take so long?</a></li>
+          <li><a href="#can-i-use-it-offline">Can I use it offline?</a></li>
+          <li><a href="#what-happens-to-my-chats-if-i-uninstall-it">What happens to my chats if I uninstall it?</a></li>
+          <li><a href="#does-it-work-with-any-provider">Does it work with any provider?</a></li>
+          <li><a href="#is-this-finished">Is this finished?</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="what-is-parley-in-one-sentence">What is Parley, in one sentence?</h2>
+        <p>A desktop workspace for the AI models you already have — a local GGUF file on your own machine, or your own provider key — with one connected folder, saved personalities, and an Android companion that can ring your phone.</p>
+        <h2 id="does-anything-leave-my-computer">Does anything leave my computer?</h2>
+        <p>Not for a local model. A local model runs on your hardware and the conversation never touches a network. When you use a cloud provider, your messages go to that provider under your own key, and the app tells you which one before you send.</p>
+        <p>The pairing check, the update check and the relay are the only traffic the app makes on its own, and the first two can be ignored or blocked without breaking anything.</p>
+        <div class="note">A paired phone can read the chats you open to it. Pairing is a trust decision, not a permission dialog: see <a href="pairing.html">Pairing</a>.</div>
+        <h2 id="is-the-phone-call-a-real-phone-call">Is the phone call a real phone call?</h2>
+        <p>No, and it never claims to be. The computer asks the phone to ring, the phone shows a call screen, and then the two take turns: you speak, the phone transcribes it on-device, sends the text, and reads the answer back aloud.</p>
+        <p>It is not a cellular call, it cannot dial a number, it will not work with the phone switched off, and it is not an emergency service. It is a voice interface to your own computer over the connection you paired.</p>
+        <div class="note is-caution"><strong>Speech is turn-based.</strong> Each turn is a transcript round trip, so there is a pause between you finishing and the answer starting. That is a design limit of using the platform recogniser and synthesiser, not a bug that a future update will silently fix.</div>
+        <h2 id="will-it-run-on-my-machine">Will it run on my machine?</h2>
+        <p>The desktop app is a Tauri build: a Windows executable around a Rust core with a web view. A machine that runs a modern browser will run the app; whether it will run a <em>model</em> is a separate question, answered by model size against your RAM. A 7B model at 4-bit wants roughly 5 GB of free memory.</p>
+        <table class="data-table">
+          <caption>Rough guidance, not a benchmark. Free RAM before loading a model.</caption>
+          <thead>
+          <tr><th>Model size at 4-bit</th><th>Free RAM needed</th><th>What to expect</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>3B</td><td>~2.5 GB</td><td>Answers fast; weaker at code and long reasoning</td></tr>
+          <tr><td>7B</td><td>~5 GB</td><td>The practical default for a laptop</td></tr>
+          <tr><td>13B</td><td>~9 GB</td><td>Noticeably better prose, slower to first token</td></tr>
+          <tr><td>30B+</td><td>~20 GB</td><td>Feels like a cloud model; wants a desktop GPU</td></tr>
+          </tbody>
+        </table>
+        <h2 id="why-does-the-first-answer-take-so-long">Why does the first answer take so long?</h2>
+        <p>A local model has to be loaded into memory before it generates anything, and the first token of a conversation also pays for processing the whole prompt. Subsequent messages reuse that work. On a laptop, expect several seconds before the first word and then a steady stream after it.</p>
+        <h2 id="can-i-use-it-offline">Can I use it offline?</h2>
+        <p>Yes, with a local model, a downloaded personality set and the workspace folder — none of that needs a network. The phone pairing needs the two devices to reach each other: the same Wi-Fi on the LAN, or a relay you run yourself.</p>
+        <h2 id="what-happens-to-my-chats-if-i-uninstall-it">What happens to my chats if I uninstall it?</h2>
+        <p>They are stored on disk in the app's data directory and are not uploaded anywhere. Uninstalling removes them with the app. Export anything you want to keep first.</p>
+        <h2 id="does-it-work-with-any-provider">Does it work with any provider?</h2>
+        <p>Local GGUF models through llama.cpp, plus the providers listed on <a href="providers.html">Models</a>. Each needs its own key, entered in the app and stored locally; nothing is routed through a Parley server, because there is not one.</p>
+        <h2 id="is-this-finished">Is this finished?</h2>
+        <p>No. It is a working app with unfinished edges, and <a href="status.html">Status</a> lists the ones known about rather than waiting for you to find them.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

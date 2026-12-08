@@ -8,14 +8,14 @@ import { historyForPrompt } from './chatHistory';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
 import { classifierPrompt, clearRoute, decideRoute, loadRouting, routedFromScore, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
-import { PARLEY_CALL_PROTOCOL, parseParleyToolCall, stripParleyToolCall } from './parleyToolCall';
+import { PARLEY_CALL_PROTOCOL, SPOKEN_ANSWER_INSTRUCTION, parseParleyToolCall, stripParleyToolCall } from './parleyToolCall';
 import { requestStreamStop, streamLaunchFinished } from './streamLifecycle';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { api, events, isImagePath, uid } from './api';
-import { behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt, personalityEnabled, withParleyTools } from './behavior';
+import { behaviorOverrideKey, composeApiSystemPrompt, composeSystemPrompt, joinPrompt, personalityEnabled, withParleyTools } from './behavior';
 import { autopilotStopReason, autopilotTurnDue, validAutopilotLimits, type AutopilotLimits, type AutopilotRun } from './autopilot';
 import { ChatView } from './components/ChatView';
 import { SpaceAmbience } from './components/SpaceAmbience';
@@ -964,7 +964,8 @@ export function App() {
     const basePrompt = convKind === 'arena_api'
       ? composeApiSystemPrompt(persona?.systemPrompt ?? '', convId, personalityEnabled())
       : composeSystemPrompt(persona?.systemPrompt ?? '', convId);
-    const systemPrompt = withParleyTools(basePrompt, phonePaired, PARLEY_CALL_PROTOCOL);
+    const spokenPrompt = spokenRequest.current ? SPOKEN_ANSWER_INSTRUCTION : '';
+    const systemPrompt = withParleyTools(joinPrompt(basePrompt, spokenPrompt), phonePaired, PARLEY_CALL_PROTOCOL);
     try {
       if (convKind === 'arena_api') {
         await api.sendArenaApiStream({ streamId, provider: requestProvider, model: requestedModel!, systemPrompt, history: promptTurns, maxTokens: settings.maxTokens, forceReadOnly: !!autoId });
@@ -994,6 +995,14 @@ export function App() {
     }
   };
 
+  /**
+   * True while a request is being answered because someone spoke it on the
+   * phone. The answer is going to be read aloud, so it must be written to be
+   * heard: that is a different shape from an answer going into a transcript,
+   * and it is why spoken replies used to run long and sound robotic.
+   */
+  const spokenRequest = useRef(false);
+
   remoteHandler.current = async ({ conversationId, text }) => {
     if (autoRef.current || remoteBusy.current || answerSavePending.current || activeStreamRef.current || streamingMsgId) return 'The computer is busy. Wait for the current response.';
     if (!settings || !activeConversation || activeConvId !== conversationId) return 'Open this chat on the computer before sending.';
@@ -1006,7 +1015,9 @@ export function App() {
       await api.saveMessage(message);
       const next = [...history, message];
       setMessages(next);
+      spokenRequest.current = true;
       const started = await launchGeneration(conversationId, next, activeConversation.kind);
+      spokenRequest.current = false;
       return started ? '' : 'Message saved, but the response could not start. Check the computer and refresh before retrying.';
     } catch {
       return 'The computer could not save this message. Refresh the chat before retrying.';

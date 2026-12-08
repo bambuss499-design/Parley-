@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Workspace</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Workspace" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Workspace</h1>
+        <p class="lede">One folder the assistant can read and write. The boundary is the feature.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#why-a-folder-and-not-a-disk">Why a folder and not a disk</a></li>
+          <li><a href="#read-only-mode">Read-only mode</a></li>
+          <li><a href="#seeing-changes-first">Seeing changes first</a></li>
+          <li><a href="#what-an-agent-can-do-inside-it">What an agent can do inside it</a></li>
+          <li><a href="#files-it-will-not-touch">Files it will not touch</a></li>
+          <li><a href="#a-folder-per-project">A folder per project</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="why-a-folder-and-not-a-disk">Why a folder and not a disk</h2>
+        <p>Tools that touch files need a limit. Without one, "sort my notes" and "clean up the old files" are the same instruction, and only one of them is recoverable. The connected folder is the limit: every read and every write is resolved against it, and anything that escapes it is refused before it happens.</p>
+        <div class="note is-caution">The folder can still be damaged. A boundary is not a backup. If the folder matters, put it under version control; the app writes plain files precisely so that you can.</div>
+        <h2 id="read-only-mode">Read-only mode</h2>
+        <p>Read-only refuses every write, and the refusal is enforced in the core rather than by hiding a button. An agent in read-only mode can look at everything in the folder and change nothing, which is the right default for a chat you have not read the prompts of.</p>
+        <h2 id="seeing-changes-first">Seeing changes first</h2>
+        <p>A write arrives as a diff. You see the lines that will change, in place, before the file is touched. This is the single most useful thing the interface does: a model that is about to delete the wrong function looks exactly like a model that is about to delete the right one, until you read the diff.</p>
+        <h2 id="what-an-agent-can-do-inside-it">What an agent can do inside it</h2>
+        <table class="data-table">
+          <caption>Tools, and what each is bounded by.</caption>
+          <thead>
+          <tr><th>Tool</th><th>Can</th><th>Cannot</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Read file</td><td>Read anything inside the folder</td><td>Follow a path that escapes it</td></tr>
+          <tr><td>Write file</td><td>Create or replace a file, after a diff</td><td>Write when read-only is on</td></tr>
+          <tr><td>List</td><td>Walk the folder</td><td>See outside it</td></tr>
+          <tr><td>Run command</td><td>Run in the folder</td><td>Bypass the workspace mode</td></tr>
+          </tbody>
+        </table>
+        <h2 id="files-it-will-not-touch">Files it will not touch</h2>
+        <ul>
+          <li>Paths beginning with <code>..</code> after resolution.</li>
+          <li>Absolute paths outside the folder.</li>
+          <li>Symbolic links that point out of it.</li>
+        </ul>
+        <p>These are refused rather than sanitised. A sanitised path is a guess about what was meant; a refusal is a question you get to answer.</p>
+        <h2 id="a-folder-per-project">A folder per project</h2>
+        <p>The connection is per chat, not global, so a chat about one project cannot accidentally reach another. Switching conversations switches the folder.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

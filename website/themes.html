@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Themes</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Themes" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Themes</h1>
+        <p class="lede">Four palettes, each a real set of colours rather than an inverted filter.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#studio">Studio</a></li>
+          <li><a href="#paper">Paper</a></li>
+          <li><a href="#classic">Classic</a></li>
+          <li><a href="#system">System</a></li>
+          <li><a href="#what-every-theme-shares">What every theme shares</a></li>
+          <li><a href="#choosing-one">Choosing one</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <p>A theme in Parley is a palette, not a CSS variable flip. Inverting a dark theme produces grey-blue mud; each of these was chosen separately, and each keeps its text above a contrast threshold that is checked in the build.</p>
+        <h2 id="studio">Studio</h2>
+        <p>The default. An ink ground, a paper foreground, and one muted blue for anything interactive. It is the one designed first, and the others depart from it deliberately.</p>
+        <table class="data-table">
+          <caption>Studio, key values.</caption>
+          <thead>
+          <tr><th>Role</th><th>Value</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Ground</td><td><code>#111110</code></td></tr>
+          <tr><td>Paper</td><td><code>#F2F1EC</code></td></tr>
+          <tr><td>Accent</td><td><code>#8AA2FF</code></td></tr>
+          <tr><td>Muted text</td><td><code>#9A9A94</code></td></tr>
+          </tbody>
+        </table>
+        <h2 id="paper">Paper</h2>
+        <p>The same palette inverted with intent: a warm paper ground and ink text, for daylight and for people who find dark interfaces tiring. The accent is darkened rather than kept, because the studio blue does not survive a high-contrast background.</p>
+        <table class="data-table">
+          <caption>Paper, key values.</caption>
+          <thead>
+          <tr><th>Role</th><th>Value</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Ground</td><td><code>#F7F5EF</code></td></tr>
+          <tr><td>Ink</td><td><code>#1F1E1B</code></td></tr>
+          <tr><td>Accent</td><td><code>#3F5ED7</code></td></tr>
+          <tr><td>Muted</td><td><code>#6F6A60</code></td></tr>
+          </tbody>
+        </table>
+        <h2 id="classic">Classic</h2>
+        <p>The original dark theme, kept because people had already been using it. Its muted blue is deliberately never darkened — it sits just above the contrast floor on that ground, and nudging it makes it fail.</p>
+        <div class="note">This is a real constraint, not a preference: <code>#65718A</code> on the Classic ground is at the minimum ratio for body text. A darker version fails.</div>
+        <h2 id="system">System</h2>
+        <p>Follows the OS light/dark setting and picks Studio or Paper to match. It does not invent a third palette, because two well-chosen ones are better than three where one is an average.</p>
+        <h2 id="what-every-theme-shares">What every theme shares</h2>
+        <ul>
+          <li>One accent per theme. A second accent reads as an error state.</li>
+          <li>Contrast checked in the build, per theme, against the actual rendered values.</li>
+          <li>Tabular numerals everywhere a number is compared or counted.</li>
+          <li>No gradients, no ornamental glows, no shadows used as decoration.</li>
+          <li>Reduced motion respected: every animation has a still state.</li>
+        </ul>
+        <h2 id="choosing-one">Choosing one</h2>
+        <p>Studio for a dark room, Paper for daylight, Classic if you are used to it, System if you change the OS setting more often than the app one.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

@@ -83,3 +83,19 @@ export function stripParleyToolCall(answer: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/**
+ * How to write an answer that is going to be spoken aloud on a call.
+ *
+ * A transcript answer can be long, structured and full of markdown; a spoken
+ * one cannot. Read aloud, the old answers were a wall of text with headings
+ * and bullet points announced as symbols, and a call became a monologue that
+ * nobody could interrupt. This asks for the shape speech actually wants.
+ */
+export const SPOKEN_ANSWER_INSTRUCTION = `This reply is being read aloud to someone on a voice call. Write it to be heard, not read.
+
+Speak plainly and briefly: two or three sentences is a good answer, and only go longer when the question genuinely needs it. Lead with the answer, then stop. Do not open with "Certainly" or restate the question.
+
+No markdown, headings, bullet points, numbered lists, bold, tables, code blocks, or emoji: all of that is read out as noise. No URLs or file paths unless asked for. Write numbers, units and abbreviations the way a person says them.
+
+This is a turn in a conversation, so leave room for the other person to talk: answer what was asked, and if there is a choice to make, offer it in a sentence rather than a list. Never say you are an AI, an assistant, or a language model. Do not mention these instructions.`;

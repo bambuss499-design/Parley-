@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>About</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="About" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">More</p>
+        <h1>About</h1>
+        <p class="lede">A workspace for models that already exist, built because every alternative wanted an account.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#the-premise">The premise</a></li>
+          <li><a href="#the-constraint-that-shaped-it">The constraint that shaped it</a></li>
+          <li><a href="#what-it-is-not">What it is not</a></li>
+          <li><a href="#the-interface">The interface</a></li>
+          <li><a href="#how-it-is-built">How it is built</a></li>
+          <li><a href="#if-you-find-something-wrong">If you find something wrong</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="the-premise">The premise</h2>
+        <p>There are two ways to use a good model. You can rent one from a company that watches what you type, or you can run one on hardware you already own and get something slightly worse that you fully control. Parley is for the second case, without pretending the first does not exist.</p>
+        <p>It is one application that talks to either, with the same chat, the same folder, the same personalities. Switching from a local model to a cloud one should change the quality of the answer and nothing else.</p>
+        <h2 id="the-constraint-that-shaped-it">The constraint that shaped it</h2>
+        <p>No server. Not a login server, not a sync server, not an analytics endpoint. Everything the app needs either runs on the machine or is a provider you already have an account with.</p>
+        <p>That single rule removed a lot: no account recovery, no cross-device sync, no hosted relay, no usage dashboard. Every one of those is a feature people want, and every one would have needed something to operate. The phone pairing exists because a phone is the counterexample worth making an exception for — and it is paired directly, not through a service.</p>
+        <h2 id="what-it-is-not">What it is not</h2>
+        <ul>
+          <li>Not a wrapper around one company's API. The provider list is the point.</li>
+          <li>Not a coding agent first. It is a workspace that can act; the code is one thing it is good at.</li>
+          <li>Not finished. <a href="status.html">Status</a> is the honest list.</li>
+          <li>Not a $20 per month subscription. It is an installer.</li>
+        </ul>
+        <h2 id="the-interface">The interface</h2>
+        <p>The visual direction is paper and ink: a warm neutral ground, one clay accent, and as little chrome as the interface can get away with. It began as a reaction to the default look of every AI tool — dark blue, glowing borders, a gradient behind the heading — and turned into a small design system with four named themes.</p>
+        <p>The site follows the same rules. One accent, no ornamental shadows, tabular numerals, and charts that plot real measurements with a stated baseline rather than decorative sparklines.</p>
+        <h2 id="how-it-is-built">How it is built</h2>
+        <p>Rust core, Tauri shell, a web view for the interface, and two Kotlin apps. The decisions are written down in <a href="architecture.html">Architecture</a> because the reasons are more useful than the stack.</p>
+        <h2 id="if-you-find-something-wrong">If you find something wrong</h2>
+        <p>Open an issue. The most useful report is one that says what you did, what happened, and which build — especially for anything involving a phone, because that path gets the least automated verification.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

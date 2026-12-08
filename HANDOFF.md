@@ -657,3 +657,51 @@ there is a pause between turns and no live audio, and it is not a cellular or
 emergency call. If someone asks for continuous audio later, that is a different
 job: PCM frames over the existing encrypted socket, since there is no WebRTC
 stack here.
+
+### Reliability, voice, call UI, and the site
+
+**Calls kept disconnecting.** Three separate causes, all now fixed:
+
+1. `CallListenerService` returned `START_NOT_STICKY` and called `stopSelf()` from
+   `connectionLost()` on the first drop — it killed the very service that had to
+   retry. It is now `START_STICKY`, never stops itself, and re-arms on every start.
+2. `MainActivity` cleared `keepListening` on any drop and on `failed`, so the UI
+   then showed "Enable background listening" and stopped trying.
+3. The reconnect loop read `parley_calls` preferences while the UI wrote
+   `calls_settings`. It always found no address and gave up silently. This is the
+   worst of the three: a retry loop that could never have worked.
+
+`Reconnect.kt` now owns retry with backoff from 1 s to 30 s, disarms only on
+unpair or explicit stop, and is armed from `onStart`, the service, and the
+pairing effect.
+
+**The phone did not ring.** The alert lived inside the foreground service, so
+nothing rang unless that service was running; and `POST_NOTIFICATIONS` was only
+requested from a button in Settings. `CallAlerts.kt` now owns the ringtone,
+looping vibration and full-screen notification from an application context that
+does not need the service, and permission is requested in `onStart`. Answer and
+Decline are notification actions, handled without opening anything.
+
+**Speech quality.** Recognition now sends an explicit device language, asks for
+five candidates, and only prefers offline when an offline model actually exists
+(the old code always asked for offline, which several engines handle badly).
+Synthesis picks the best available voice in the device language — enhanced or
+network-quality over the default — and sets rate and pitch.
+
+**The AI's answers now suit speech.** A request that arrives from the phone sets
+`spokenRequest`, and the system prompt then carries `SPOKEN_ANSWER_INSTRUCTION`:
+two or three sentences, no markdown, no lists, numbers written as spoken.
+
+**The call UI is a call UI.** `CallScreen.kt` replaces the settings-page layout:
+dark ground, caller name, running timer, a live waveform that moves with sound,
+one large talk ring, a red end button, and mute. `IncomingActivity` is a real
+ringing screen with Answer and Decline over the lock screen.
+
+**The site is 24 pages.** `shell.js` owns the header, footer and catalogue so
+pages cannot drift; `website/pages/*.mjs` hold content and
+`website/build-pages.mjs` renders it. Charts draw from real JSON, with a table
+fallback. The landing page was rebuilt: the six uniform icon cards, the
+speculative "smart routing" claim and the "Claude theme" feature are gone.
+
+Tests: 119 behaviour tests including `callsResilience.test.mjs` (8) and
+`website.test.mjs` (8). Rust and Kotlin still compile only on CI.

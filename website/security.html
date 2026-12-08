@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Security</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Security" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Security</h1>
+        <p class="lede">What is protected, what is not, and who the protection is actually against.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#the-pairing">The pairing</a></li>
+          <li><a href="#what-the-phone-can-see">What the phone can see</a></li>
+          <li><a href="#what-the-relay-can-see">What the relay can see</a></li>
+          <li><a href="#model-providers">Model providers</a></li>
+          <li><a href="#agent-turns">Agent turns</a></li>
+          <li><a href="#known-gaps">Known gaps</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note">This page describes the design. It is not an audit, and no third party has reviewed the pairing implementation.</div>
+        <h2 id="the-pairing">The pairing</h2>
+        <p>Pairing establishes a shared key between one computer and one phone, using a password-authenticated key exchange over the room id. A short code proves intent, and a fingerprint is shown on both screens so the two humans can confirm they are looking at each other.</p>
+        <ul>
+          <li>The room id is 32 bytes and is never sent in the clear to the relay; the relay routes by an identifier derived from it.</li>
+          <li>The exchange is PAKE-based, which means an eavesdropper cannot mount an offline dictionary attack on the code.</li>
+          <li>The long-term secret is 32 bytes, stored in the platform key store on Android and in the OS credential store on Windows.</li>
+        </ul>
+        <div class="note is-caution"><strong>The code is eight characters.</strong> Its whole job is to bind the exchange to a human decision. The fingerprint comparison is the real check, and skipping it removes most of the value of pairing.</div>
+        <h2 id="what-the-phone-can-see">What the phone can see</h2>
+        <p>A paired phone can list the chats you open to it and read their contents. This is deliberate — it is what makes a voice call possible — and it means a stolen, unlocked phone with ParleyCalls installed can read the chats that were shared with it.</p>
+        <p>Unpairing removes the key from both ends. Remotely revoking a lost phone is not implemented; unpair on the computer and the phone can no longer complete the handshake, but it may still hold cached messages on disk.</p>
+        <h2 id="what-the-relay-can-see">What the relay can see</h2>
+        <p>A relay forwards encrypted frames and learns only that two endpoints are talking. If you run your own relay, that is you. If you use someone else's, they see connection metadata — timing, sizes, addresses — and not content.</p>
+        <h2 id="model-providers">Model providers</h2>
+        <p>Your key is stored locally, encrypted with the OS credentials where available, and sent only to the provider it belongs to. There is no Parley server in the path; the app talks to the provider directly.</p>
+        <p>What a provider then does with your messages is governed by their terms, not this page.</p>
+        <h2 id="agent-turns">Agent turns</h2>
+        <p>An agent can run commands and write files inside the connected folder. It cannot write outside it, and the workspace mode decides whether writes are allowed at all. Commands are still a real capability: an agent that is asked to delete something will try.</p>
+        <div class="note is-caution">Read-only mode exists and should be the default for a chat you do not trust. An agent with write access to a folder containing your keys will eventually be asked to "clean up".</div>
+        <h2 id="known-gaps">Known gaps</h2>
+        <ul>
+          <li>No remote revocation for a lost phone.</li>
+          <li>No certificate pinning on the relay path; it relies on the browser library's TLS.</li>
+          <li>The Windows credential store path has not been exercised on every supported Windows version.</li>
+          <li>No audit, and no fuzzing of the frame parser beyond size bounds.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

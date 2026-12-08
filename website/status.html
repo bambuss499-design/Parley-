@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Status</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Status" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Reference</p>
+        <h1>Status</h1>
+        <p class="lede">What is known to be broken right now, so it is not a surprise later.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#known-problems">Known problems</a></li>
+          <li><a href="#verification-honesty">Verification honesty</a></li>
+          <li><a href="#recently-fixed">Recently fixed</a></li>
+          <li><a href="#not-planned">Not planned</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note is-caution">This is a work-in-progress application. The list below is what is known; it is not a complete list of what is wrong.</div>
+        <h2 id="known-problems">Known problems</h2>
+        <table class="data-table">
+          <caption>Current known issues, most impactful first.</caption>
+          <thead>
+          <tr><th>Area</th><th>Problem</th><th>Workaround</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Calls</td><td>Turn-based, not live audio: there is a clear pause between speaking and hearing the answer</td><td>None; it is a design limit of on-device speech</td></tr>
+          <tr><td>Calls</td><td>Reconnect after a long sleep can take up to 30 seconds</td><td>Open the app; it reconnects immediately on foreground</td></tr>
+          <tr><td>Calls</td><td>Declining from the notification does not tell the computer</td><td>The call times out after 60 seconds either way</td></tr>
+          <tr><td>Android</td><td>Debug-signed builds cannot install over an older one</td><td>Uninstall first</td></tr>
+          <tr><td>Android</td><td>The companion needs notification permission or it cannot ring</td><td>Granted on first launch in current builds</td></tr>
+          <tr><td>Desktop</td><td>First token after loading a large model can take 10 seconds or more</td><td>Use a smaller model, or keep it warm</td></tr>
+          <tr><td>Desktop</td><td>A provider refusal is not retried with a fallback</td><td>Retry manually</td></tr>
+          </tbody>
+        </table>
+        <h2 id="verification-honesty">Verification honesty</h2>
+        <p>CI compiles the Rust, compiles both Android apps, runs the relay and crypto suites, and builds the installer. What CI cannot do is hold a phone. <strong>Nothing in the voice path has been verified on physical hardware by an automated test</strong> — only by hand, on one device.</p>
+        <p>So: if a call does not work on your phone, the most likely explanation is a real bug in code that was never tested on hardware like yours, not something you did wrong.</p>
+        <h2 id="recently-fixed">Recently fixed</h2>
+        <ul>
+          <li>The assistant refusing to call after pairing (studio-paper-10).</li>
+          <li>The launcher icon rendering as a dark square (studio-paper-10).</li>
+          <li>Answers never reaching the phone at the end of a spoken turn (studio-paper-9).</li>
+          <li>Answering a call from the lock screen losing the conversation (studio-paper-9).</li>
+          <li>The companion stopping its listener on the first dropped connection (studio-paper-10).</li>
+        </ul>
+        <h2 id="not-planned">Not planned</h2>
+        <p>Being explicit about these saves everyone time: real-time audio calling, cellular dialling, a hosted sync service, multi-user collaboration, and anything that requires a server the project has to operate.</p>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

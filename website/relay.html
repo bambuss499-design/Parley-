@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Relay</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Relay" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">How it works</p>
+        <h1>Relay</h1>
+        <p class="lede">When the computer and the phone are not on the same network, something has to carry the frames. This is what that something does, and what it costs.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#do-you-need-one">Do you need one?</a></li>
+          <li><a href="#what-it-does">What it does</a></li>
+          <li><a href="#running-your-own">Running your own</a></li>
+          <li><a href="#how-falling-back-works">How falling back works</a></li>
+          <li><a href="#the-honest-caveats">The honest caveats</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="do-you-need-one">Do you need one?</h2>
+        <p>If the phone and the computer are on the same Wi-Fi, no. The direct path is used, it is faster, and nothing leaves your network.</p>
+        <p>You need a relay when they are apart: phone on mobile data, computer at home. The direct path cannot work there without opening a port on your router, and this project is not going to ask you to do that.</p>
+        <h2 id="what-it-does">What it does</h2>
+        <p>A relay is a small WebSocket server that pairs two connections by room and forwards frames between them. It does not decrypt, and it cannot — the frames are already encrypted by the time they reach it.</p>
+        <table class="data-table">
+          <caption>What the relay can and cannot see.</caption>
+          <thead>
+          <tr><th>Visible to the relay</th><th>Not visible</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>That two endpoints connected</td><td>Message contents</td></tr>
+          <tr><td>Frame sizes and timing</td><td>Chat titles</td></tr>
+          <tr><td>Client addresses</td><td>Anything about the model or provider</td></tr>
+          </tbody>
+        </table>
+        <h2 id="running-your-own">Running your own</h2>
+        <p>The relay ships in the repository and is a single binary. Put it behind TLS — the phone will only talk to an <code>https</code> relay — and point both ends at it in settings.</p>
+        <pre><code># both ends, same URL
+https://relay.example.com</code></pre>
+        <div class="note">The app refuses a relay URL with credentials, a query string or a fragment in it. That is deliberate: those are the parts that leak into logs.</div>
+        <h2 id="how-falling-back-works">How falling back works</h2>
+        <p>When a direct connection fails or dies, the phone tries the relay on the same attempt. This is why a call sometimes connects more slowly than expected rather than failing: it tried the LAN, timed out, and is now going the long way.</p>
+        <p>The status line says which path is in use — "over LAN" or "through relay" — so you can tell them apart.</p>
+        <h2 id="the-honest-caveats">The honest caveats</h2>
+        <ul>
+          <li>A relay you do not operate is a third party that learns you are talking to your computer, and when.</li>
+          <li>Relaying adds latency: two hops instead of one, usually somewhere between 40 and 200 ms depending on distance.</li>
+          <li>The relay does not queue. If the phone disconnects, frames in flight are lost, and the handshake starts again.</li>
+          <li>There is no relay operated by this project. You run it, or you do not have one.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

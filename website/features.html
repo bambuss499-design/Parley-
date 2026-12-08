@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Features</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Features" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Features</h1>
+        <p class="lede">What the app does today, with the limits of each stated in the same breath.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#models">Models</a></li>
+          <li><a href="#the-workspace">The workspace</a></li>
+          <li><a href="#chats">Chats</a></li>
+          <li><a href="#the-phone">The phone</a></li>
+          <li><a href="#agents">Agents</a></li>
+          <li><a href="#interface">Interface</a></li>
+          <li><a href="#deliberately-missing">Deliberately missing</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="models">Models</h2>
+        <ul>
+          <li><strong>Local GGUF.</strong> Load a model file from disk and run it on your own hardware. Memory is the constraint, not the CPU.</li>
+          <li><strong>Your own provider keys.</strong> The providers on <a href="providers.html">Models</a>, each with a key stored locally.</li>
+          <li><strong>Streaming answers.</strong> Tokens appear as they are generated, and a generation can be stopped without losing the partial answer.</li>
+          <li><strong>Thinking models.</strong> A separate reasoning stream, shown collapsed so it does not bury the answer.</li>
+        </ul>
+        <h2 id="the-workspace">The workspace</h2>
+        <ul>
+          <li><strong>One connected folder.</strong> Every read and write resolves against it, and a path that escapes it is refused.</li>
+          <li><strong>Diff-before-write.</strong> You see what will change before it changes.</li>
+          <li><strong>Read-only mode.</strong> Writes refused outright, enforced in the core rather than hidden in the interface.</li>
+          <li><strong>Attachments.</strong> Files go into the conversation as content, not as a link the model cannot follow.</li>
+        </ul>
+        <h2 id="chats">Chats</h2>
+        <ul>
+          <li>Saved on disk, searchable, with a title the model can suggest and you can override.</li>
+          <li>Per-chat personality, so the same question can be asked of different assistants.</li>
+          <li>Long conversations are summarised rather than truncated, so the beginning is not silently dropped.</li>
+        </ul>
+        <h2 id="the-phone">The phone</h2>
+        <ul>
+          <li><strong>Chat from your phone.</strong> The paired app lists the chats you have opened to it and can send messages into them.</li>
+          <li><strong>Calls.</strong> The computer rings the phone; you speak; the phone reads the answer back. See <a href="calls.html">Calls</a>.</li>
+          <li><strong>Background listening.</strong> A persistent connection so a call can arrive when the app is closed, with automatic reconnection.</li>
+          <li><strong>Autopilot control.</strong> Start, pause and stop a long agent run from the phone.</li>
+        </ul>
+        <h2 id="agents">Agents</h2>
+        <ul>
+          <li>Tool requests parsed from the model's reply, with no provider-specific function-calling API required.</li>
+          <li>Autopilot with turn, time and consecutive-error limits, enforced in the core.</li>
+          <li>Shell commands shown in the transcript as they run, with their output.</li>
+        </ul>
+        <h2 id="interface">Interface</h2>
+        <ul>
+          <li>Four themes, each with a real palette rather than an inverted filter.</li>
+          <li>Every surface respects the system reduced-motion setting.</li>
+          <li>Keyboard-first: the composer takes focus, and the transcript is reachable without a mouse.</li>
+        </ul>
+        <h2 id="deliberately-missing">Deliberately missing</h2>
+        <table class="data-table">
+          <caption>Things that are absent, and why.</caption>
+          <thead>
+          <tr><th>Not included</th><th>Why</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Account or sync</td><td>There is no server to hold either</td></tr>
+          <tr><td>Team collaboration</td><td>Would need exactly the account system above</td></tr>
+          <tr><td>Telephone calling</td><td>The phone link is data, not a phone network</td></tr>
+          <tr><td>Plugin marketplace</td><td>A capability is a core change, on purpose</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Models</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Models" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">Product</p>
+        <h1>Models</h1>
+        <p class="lede">Run one on your own hardware, or bring a key to one you already pay for. The chat is the same either way.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#local-through-llama-cpp">Local, through llama.cpp</a></li>
+          <li><a href="#cloud-with-your-own-key">Cloud, with your own key</a></li>
+          <li><a href="#choosing">Choosing</a></li>
+          <li><a href="#switching-models-mid-chat">Switching models mid-chat</a></li>
+          <li><a href="#what-is-not-supported">What is not supported</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <h2 id="local-through-llama-cpp">Local, through llama.cpp</h2>
+        <p>Any GGUF file the runtime supports. The app does not download models for you, because a download is a network request with an opinion about where models come from; you point it at a file you already have.</p>
+        <p>The trade is honest: a local model is slower and generally weaker than the best hosted one, and it is the only option where nothing leaves the machine.</p>
+        <h2 id="cloud-with-your-own-key">Cloud, with your own key</h2>
+        <p>Each provider below needs its own key, entered in the app and stored locally. There is no Parley account in the middle; the request goes from your computer to the provider.</p>
+        <table class="data-table">
+          <caption>What is supported, and what each is for.</caption>
+          <thead>
+          <tr><th>Provider</th><th>What it is good for</th><th>Key needed</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Arena router</td><td>One endpoint, several models, no per-token price</td><td>Yes, an Arena key</td></tr>
+          <tr><td>Anthropic</td><td>Long reasoning and careful writing</td><td>Yes</td></tr>
+          <tr><td>OpenAI</td><td>Broad capability, wide model range</td><td>Yes</td></tr>
+          <tr><td>Google</td><td>Long context, strong at documents</td><td>Yes</td></tr>
+          <tr><td>xAI</td><td>Fast responses, current information</td><td>Yes</td></tr>
+          <tr><td>Groq</td><td>Very low latency on open models</td><td>Yes</td></tr>
+          <tr><td>OpenRouter</td><td>One key for many providers</td><td>Yes</td></tr>
+          </tbody>
+        </table>
+        <div class="note">A key is stored encrypted where the OS provides a store for it, and is sent only to the provider it belongs to. Nothing is proxied through a server operated by this project, because none exists.</div>
+        <h2 id="choosing">Choosing</h2>
+        <p>If privacy is the deciding factor, run locally. If quality is, use the best model you have access to. If cost is, local is free after the hardware, and the free tiers of hosted providers change often enough that any table here would be wrong within months.</p>
+        <h2 id="switching-models-mid-chat">Switching models mid-chat</h2>
+        <p>A chat remembers the model it started with. Changing model mid-conversation is possible and is sometimes what you want — it is also how you get an answer that contradicts the previous one, so the transcript marks where the change happened.</p>
+        <h2 id="what-is-not-supported">What is not supported</h2>
+        <ul>
+          <li>Fine-tuning or training anything.</li>
+          <li>Per-token price tracking. Several providers hide pricing behind a console, and a number the app guessed would be worse than no number.</li>
+          <li>Automatic failover between providers when one refuses. Retry by hand, with your own judgement about why it refused.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>

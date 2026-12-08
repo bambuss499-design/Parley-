@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Speech</title>
+  <meta name="description" content="undefined" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="icon" type="image/png" href="assets/parley-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta property="og:title" content="Speech" />
+  <meta property="og:description" content="undefined" />
+  <meta property="og:type" content="website" />
+  <script src="shell.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <main id="main">
+    <div class="wrap">
+      <header class="page-head">
+        <p class="page-kicker">How it works</p>
+        <h1>Speech</h1>
+        <p class="lede">The phone listens and speaks; the computer thinks. Understanding why that produces pauses rather than audio tells you what this is for.</p>
+      </header>
+    <div class="page-body">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#one-turn-end-to-end">One turn, end to end</a></li>
+          <li><a href="#why-it-is-built-this-way">Why it is built this way</a></li>
+          <li><a href="#quality-honestly">Quality, honestly</a></li>
+          <li><a href="#writing-for-speech">Writing for speech</a></li>
+          <li><a href="#what-is-not-implemented">What is not implemented</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+
+        <div class="note">This is not a voice call in the telephone sense. It is a conversation with your computer that happens to be spoken, and it takes turns.</div>
+        <h2 id="one-turn-end-to-end">One turn, end to end</h2>
+        <ol>
+          <li>The phone opens the platform speech recogniser on the device.</li>
+          <li>You speak. The recogniser streams partial results, which appear on screen as you talk.</li>
+          <li>A silence timeout ends the utterance and yields a final transcript.</li>
+          <li>The transcript is sent to the computer over the paired connection.</li>
+          <li>The computer generates an answer and pushes it back when it is saved.</li>
+          <li>The phone hands the text to the platform synthesiser, which speaks it.</li>
+          <li>When speech finishes, the recogniser opens again for your reply.</li>
+        </ol>
+        <figure class="chart">
+          <svg data-chart="bars" data-series="chart-data-5" aria-label="Where a turn spends its time" role="img"></svg>
+          <script type="application/json" id="chart-data-5">"turn-time"</script>
+          <figcaption><b>Where a turn spends its time</b> Typical breakdown of four seconds of end-to-end latency on one device. The model is the only part whose cost you can change by choosing a different model.</figcaption>
+        </figure>
+        <h2 id="why-it-is-built-this-way">Why it is built this way</h2>
+        <p>The transport is a message-oriented encrypted socket. It carries discrete encrypted frames, not a media stream. Voice over that connection would mean encoding audio, shipping it, and decoding at the far end — a codec pipeline in place of the platform speech services, with worse results on a phone than the recogniser the device already ships.</p>
+        <p>So the phone uses what the platform is good at, and only text crosses the wire. It is a smaller surface, it keeps speech on-device, and it means the thing that costs money — generation — happens where the model lives.</p>
+        <h2 id="quality-honestly">Quality, honestly</h2>
+        <p>Both halves depend almost entirely on what the device provides. The recogniser is whatever engine the phone has; the voice is whatever synthesiser it has. Parley asks for the better options — an explicit device language, more recognition candidates, an enhanced voice if one is installed — but it cannot make a device do something its engine cannot.</p>
+        <table class="data-table">
+          <caption>What the app controls, and what it does not.</caption>
+          <thead>
+          <tr><th>Part</th><th>App controls</th><th>Device controls</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>Recognition accuracy</td><td>Language, candidate count, offline preference</td><td>The engine and its model</td></tr>
+          <tr><td>Recogniser latency</td><td>Silence timeout</td><td>Processing speed</td></tr>
+          <tr><td>Voice quality</td><td>Which installed voice is chosen, rate, pitch</td><td>Which voices exist</td></tr>
+          <tr><td>No answer at all</td><td>Retrying, surfacing the error</td><td>Whether speech exists</td></tr>
+          </tbody>
+        </table>
+        <div class="note is-caution">If the voice sounds robotic, that is almost always the installed synthesiser rather than the app. Android: Settings → Accessibility → Text-to-speech, install a higher-quality voice for your language.</div>
+        <h2 id="writing-for-speech">Writing for speech</h2>
+        <p>An answer that will be read aloud is not the same as an answer that will be read. When a turn arrives from the phone, the model is instructed to reply in two or three spoken sentences, with no markdown, headings, lists or emoji — because a list read aloud is a list of symbols followed by fragments, and a heading read aloud is a sentence fragment shouted for no reason.</p>
+        <p>That instruction changes the answer you get. A spoken reply is shorter than the same question typed, deliberately.</p>
+        <h2 id="what-is-not-implemented">What is not implemented</h2>
+        <ul>
+          <li>Interrupting mid-sentence with barge-in beyond the talk button.</li>
+          <li>Speaker identification.</li>
+          <li>Live transcription of the computer's speech.</li>
+          <li>Anything that works with the screen off or the app suspended.</li>
+        </ul>
+      </article>
+    </div>
+  </main>
+
+  <script src="shell.js" defer></script>
+</body>
+</html>
