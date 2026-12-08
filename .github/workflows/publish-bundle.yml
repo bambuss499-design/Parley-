@@ -42,7 +42,7 @@ jobs:
           case "$run" in ''|*[!0-9]*) echo 'A numeric combined-build run ID is required.'; exit 1;; esac
           tag='${{ inputs.tag }}'
           # Default when the workflow runs from a .release/publish-bundle push.
-          [ -n "$tag" ] || tag='v1.0.0-studio-paper'
+          [ -n "$tag" ] || tag='v1.0.0-studio-paper-2'
           case "$tag" in ''|*[!a-zA-Z0-9._-]*|-*) echo 'Invalid release tag.'; exit 1;; esac
           sha=$(gh run view "$run" --json headSha --jq .headSha)
           [ -n "$sha" ] || { echo 'Could not resolve the source commit.'; exit 1; }
