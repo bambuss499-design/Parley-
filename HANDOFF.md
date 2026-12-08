@@ -633,11 +633,27 @@ each side.
 
 So: pair once, and both ends find each other on every later launch.
 
-### Stage 2 starts here
+### Stage 2 done: the loop comes back around
 
-Audio does not exist yet. Once the invitation is shown and accepted,
-`VoiceSession` on the phone and the desktop's `serve_companion` session need to
-carry audio frames. Check `calls/src/main/java/app/parley/calls/VoiceSession.kt`
-for what it already does before adding a codec — the transport is the encrypted
-`parley_calls_transport` session, not a WebRTC stack, so this is PCM frames over
-the existing socket, not a peer connection.
+Stage 2 was not audio, and it was a mistake to describe it as such. The phone
+already had `VoiceSession` (on-device speech recognition and text to speech),
+`VoiceConversation` (push-to-talk, auto-listen, barge-in) and the desktop already
+had the model. The loop simply never returned: the phone sent a transcript and
+waited for an answer that was never pushed to it.
+
+- `calls_notify_answer` pushes `assistant_answer` when an answer is saved. The
+  `send_result` reply only means the message was accepted; the model had not
+  answered yet, so that reply could never end the wait.
+- The phone appends the answer and clears `voiceWaiting`. The old check tested
+  `voicePending`, which `send_result` had already cleared, so it could never fire.
+- `IncomingActivity` now carries the chat id on its Intent, read in both
+  `onCreate` and `onNewIntent`, so a call answered from the lock screen opens the
+  conversation instead of the chat list.
+
+So a call is: computer asks, phone rings, answer, talk, hear the reply, talk
+again. What it still is **not**: a real-time audio stream. Each turn is a
+transcript round trip with speech recognition and synthesis on the phone, so
+there is a pause between turns and no live audio, and it is not a cellular or
+emergency call. If someone asks for continuous audio later, that is a different
+job: PCM frames over the existing encrypted socket, since there is no WebRTC
+stack here.
