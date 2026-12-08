@@ -168,7 +168,7 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
           {/* ── Spend ─────────────────────────────────────────────────────── */}
           <section className="stats-section" aria-labelledby="stats-spend">
             <h2 id="stats-spend">API spend</h2>
-            <dl className="stats-figures stats-figures-tight">
+            <dl className="stats-figures stats-figures-tight stats-figures-pair">
               <Figure
                 label={money.priced ? 'Spend, from billed tokens' : 'Spend'}
                 value={money.priced ? formatUsd(money.totalUsd) : 'not priced'}
@@ -213,6 +213,7 @@ export function StatisticsView({ onNavigate }: StatisticsViewProps) {
               />
             </dl>
 
+            <p className="stats-note stats-strip-label">Last 26 weeks</p>
             <div className="streak-strip" role="img" aria-label={`Activity for the last 26 weeks. ${runs.current} day streak.`}>
               {strip.map((cell) => (
                 <span
