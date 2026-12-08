@@ -47,10 +47,13 @@ test('the speak effect fires from the flag and clears it after speaking', () => 
   const body = phone.slice(start, start + 1200);
   assert.match(body, /!waiting/, 'it must gate on the wait flag');
   assert.match(body, /answer\.id == baseline\) return@LaunchedEffect/, 'it must not repeat an old answer');
-  assert.match(body, /voice\.speak\(answer\.text\)/, 'it must actually call speak');
+  // The receiver is a local holding the delegated session: a delegated property
+  // cannot be smart cast, so the effect must copy it out before using it.
+  const speakCall = body.match(/val (\w+) = voice[\s\S]{0,400}?\1\.speak\(answer\.text\)/);
+  assert.ok(speakCall, 'it must actually call speak on the session');
   assert.match(body, /onAnswerSpoken\(\)/, 'and release the call afterwards');
   // Must release even when synthesis fails, or the call sticks on "Thinking".
-  const afterSpeak = body.slice(body.indexOf('voice.speak'));
+  const afterSpeak = body.slice(body.indexOf('.speak(answer.text)'));
   assert.ok(afterSpeak.indexOf('onAnswerSpoken') > 0, 'release must not be conditional on success');
 });
 
