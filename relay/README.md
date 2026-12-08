@@ -20,10 +20,13 @@ With Node.js 22 or later and a Cloudflare account, from the repository root:
 
 ```sh
 cd relay
-npm test
+npm test                 # unit tests, no network
 npx wrangler@4 login
 npx wrangler@4 deploy
 ```
+
+To run the same live two-socket check CI runs, start `npx wrangler@4 dev` in one
+terminal and `npm run test:live` in another.
 
 Cloudflare will print the HTTPS Worker URL. Configure that base URL in both clients once those settings exist. The Worker requires Durable Objects on the Cloudflare account. To deploy again, run `npx wrangler@4 deploy` from `relay/`. Costs, limits and availability depend on the Cloudflare account.
 

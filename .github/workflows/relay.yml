@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      - run: node --test relay/test/*.test.mjs
+      - run: node --test relay/test/unit.test.mjs
 
       # Unit tests inject fake sockets, so they cannot catch a worker that the
       # real runtime refuses to boot. Start workerd and drive two live sockets
@@ -32,6 +32,6 @@ jobs:
           if [ "$ready" -ne 1 ]; then echo "worker never became ready"; cat wrangler.log; exit 1; fi
           # Stop the dev server on the way out, or the step hangs on the child.
           status=0
-          node test/live-room.test.mjs || status=$?
+          node test/live-room.mjs || status=$?
           pkill -f "wrangler@4 dev" || true
           exit "$status"
