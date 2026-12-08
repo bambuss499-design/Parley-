@@ -358,3 +358,36 @@ bundle was uploaded by the publisher; and this sandbox cannot reach
 `blob.core.windows.net`, so artifact downloads only work inside CI. The
 publisher is now idempotent, so an existing release receives the asset instead
 of failing on a duplicate tag.
+
+## Correction pass after review
+
+Three reports came back and all three were real:
+
+1. **Classic was not the old palette.** Compared token by token against the
+   original theme, exactly one had drifted: `--fg-3` shipped `#5E6A83` where the
+   original was `#65718A`, because I had darkened it to satisfy a check. Classic
+   is byte-exact again. Muted text on the sunk surface now uses a separate
+   `--fg-3-sunk` token, so no palette has to be repainted to pass a check.
+
+2. **The unslop guard was skipping the theme file.** `theme.css` was excluded
+   with a comment claiming the contrast check covered it. Contrast and slop are
+   different questions, and the file could have carried a gradient or a pill
+   with nothing looking. Nothing is skipped now. It immediately found a 999px
+   scrollbar thumb radius. The guard also only read `desktop/src` and only
+   `.ts/.tsx/.css`, so every Rust and Kotlin string was invisible; it now walks
+   106 files including the native sources, and has a rule for a second palette
+   hiding in a native string.
+
+3. **"Parley Bot" already existed, misspelled as "Payrus".** It is a built-in
+   personality. It and seven others each carried an emoji and their own Tailwind
+   accent hue, which is a second colour system that ignores the theme. All eight
+   now use a two-letter tag and the one accent, on desktop and Android, and the
+   name is spelled Parley.
+
+The team UI's eight pastel member accents were the same problem in a different
+place: members are now told apart by their initial on a flat chip, with one
+accent.
+
+Verified with renders of the team canvas and the CI panel against the shipped
+Studio tokens, plus build, 79 tests, 44 desktop and 28 Android contrast checks,
+and unslop clean over 106 files with no exclusions.
