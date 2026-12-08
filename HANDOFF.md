@@ -439,3 +439,38 @@ refreshes when the switch turns on and when the picker opens.
 Gates: build 741ms, 79/79 behaviour, 44+28 contrast, unslop clean (14 rules,
 106 files), relay 7/7 plus the live room check. CI green on all eight
 workflows at `50b52c8`, including the Android APK that compiles this Kotlin.
+
+## Parley Bot is a feature (2026-12-06)
+
+Parley Bot was seeded into every install and always listed, so eight personas
+where seven were asked for. It is now behind a switch, off by default.
+
+Desktop: the preset moved out of `built_in_personalities` into
+`parley_bot_personality()`. A persisted `parleyBotEnabled` setting drives it:
+`seed_defaults` writes the row only while the switch is on, `list_personalities`
+filters the id when it is off, and `set_parley_bot` writes or removes the row.
+The toggle lives in the Experimental tab. Turning it off moves an active Parley
+Bot selection back to Parley Core rather than leaving a dangling id.
+
+Mobile: the same split. The preset left `BuiltInPersonalities.presets` and joins
+through `visiblePresets(enabled)`, so it is always appended and never becomes
+the default. The ViewModel merges it only when the flag is set and keeps custom
+presets. The switch is a `ToggleRow` in Settings.
+
+Two bugs this exposed, both fixed and covered by tests:
+
+- `delete_personality` refuses `is_built_in = 1`, so the toggle could never
+  remove its own row. `remove_built_in_personality` handles that case. The Rust
+  test caught this on CI, not locally, because there is no cargo here.
+- An install that predates the change has the row seeded already, and
+  `INSERT OR IGNORE` would have kept the retired sarcastic prompt forever.
+  `reconcile_parley_bot` removes the row when the feature is off and replaces
+  only the retired prompt when it is on, leaving a user-edited copy alone.
+
+Mobile needed no cleanup: `getAllPersonalities` builds from the built-in list
+plus custom rows, so dropping the preset from that list covers existing phones.
+
+Tests: mobile asserts absent-when-off, appended-when-on, never-the-default;
+Rust covers seed/list/delete around the flag and the three migration cases.
+Gates: build, 79/79 behaviour, 44+28 contrast, unslop clean (14 rules, 106
+files), all eight workflows green.
