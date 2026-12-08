@@ -92,7 +92,8 @@ jobs:
             --target "$SOURCE_SHA" \
             --title "Parley $RELEASE_TAG" \
             --prerelease \
-            --notes-file notes.txt; then
-            echo "::error title=release create failed::tag=$RELEASE_TAG sha=$SOURCE_SHA zip=$(stat -c %s Parley-Windows-and-Android.zip) bytes"
+            --notes-file notes.txt 2> err.txt; then
+            err=$(tr '\n' ' ' < err.txt | cut -c1-800)
+            echo "::error title=release create failed::tag=$RELEASE_TAG sha=$SOURCE_SHA zip=$(stat -c %s Parley-Windows-and-Android.zip) bytes token_scopes=err=[$err]"
             exit 1
           fi
