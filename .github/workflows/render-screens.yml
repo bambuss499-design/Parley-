@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   render:
@@ -54,7 +54,27 @@ jobs:
         working-directory: desktop
         run: node screen/shoot.mjs
 
+      # The artifact blob host is not reachable from every environment, but the
+      # API is. Committing the images puts them where an audit can actually read
+      # them back; they are small and deliberately few.
+      - name: Publish the screenshots
+        if: always()
+        shell: bash
+        run: |
+          cd desktop/screen/shots
+          ls -la
+          git -C "$GITHUB_WORKSPACE" config user.name "parley-bot"
+          git -C "$GITHUB_WORKSPACE" config user.email "parley-bot@users.noreply.github.com"
+          git -C "$GITHUB_WORKSPACE" add -f desktop/screen/shots
+          if git -C "$GITHUB_WORKSPACE" diff --cached --quiet; then
+            echo "no change in the rendered screens"
+          else
+            git -C "$GITHUB_WORKSPACE" commit -m "Render screens at $GITHUB_SHA"
+            git -C "$GITHUB_WORKSPACE" push
+          fi
+
       - name: Upload screenshots
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: screens

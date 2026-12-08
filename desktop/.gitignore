@@ -8,3 +8,4 @@ src-tauri/resources/engine/LICENSE*
 *.log
 Parley-Bridge.zip
 shots/
+!shots/
