@@ -54,8 +54,18 @@ assert.match(fg, MARK_GLYPH, 'app icon glyph must use the current mark');
 assert.match(mono, MARK_GLYPH, 'monochrome layer must use the current mark');
 for (const attribute of ['icon', 'roundIcon']) {
   const ref = manifest.match(new RegExp(`android:${attribute}="@mipmap/([^"/]+)"`));
-  const adaptive = (await read(`app/src/main/res/mipmap-anydpi-v26/${ref[1]}.xml`)).toString();
-  assert.match(adaptive, /<monochrome android:drawable="@drawable\/ic_launcher_monochrome"/,
+  // <monochrome> only exists from API 33. Declaring it in the -v26 resource is
+  // what made launchers on 31-32 refuse to inflate the icon and fall back to the
+  // generic Android one, so it is asserted in -v33 and forbidden in -v26.
+  const legacy = (await read(`app/src/main/res/mipmap-anydpi-v26/${ref[1]}.xml`)).toString();
+  assert.doesNotMatch(legacy, /<monochrome/,
+    `Android ${attribute}: <monochrome> must not appear in the -v26 icon`);
+  for (const part of ['background', 'foreground']) {
+    assert.match(legacy, new RegExp(`<${part} android:drawable=`),
+      `Android ${attribute} needs a ${part} layer`);
+  }
+  const themed = (await read(`app/src/main/res/mipmap-anydpi-v33/${ref[1]}.xml`)).toString();
+  assert.match(themed, /<monochrome android:drawable="@drawable\/ic_launcher_monochrome"/,
     `Android ${attribute} needs a monochrome layer for themed icons`);
 }
 
