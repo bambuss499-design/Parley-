@@ -812,7 +812,7 @@ mod command_settings_tests {
         let directory = std::env::temp_dir().join(format!("parley-duration-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
         db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
-        let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, created_at: 2 };
+        let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, input_tokens: None, output_tokens: None, created_at: 2 };
         db.upsert_message(&message).unwrap();
         assert_eq!(db.list_messages("chat").unwrap()[0].work_duration_ms, None);
         message.work_duration_ms = Some(1234);
@@ -837,7 +837,8 @@ mod command_settings_tests {
         let message = |id: &str, role: &str, model: Option<&str>, at: i64, tokens: Option<u32>| ChatMessage {
             id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(),
             thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None,
-            token_count: tokens, work_duration_ms: Some(500), model_id: model.map(str::to_string), created_at: at,
+            token_count: tokens, work_duration_ms: Some(500), model_id: model.map(str::to_string),
+            input_tokens: None, output_tokens: None, created_at: at,
         };
         // Day one: one user turn, two answers. Day two: one answer.
         db.upsert_message(&message("u1", "user", None, day + 10, None)).unwrap();
@@ -925,7 +926,7 @@ mod command_settings_tests {
         let directory = std::env::temp_dir().join(format!("parley-edit-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
         db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
-        let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, created_at: at };
+        let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, input_tokens: None, output_tokens: None, created_at: at };
         let mut user = message("user", "user", 2);
         db.upsert_message(&user).unwrap();
         db.upsert_message(&message("answer", "assistant", 3)).unwrap();
