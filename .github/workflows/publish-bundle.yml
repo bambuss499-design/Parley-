@@ -88,11 +88,18 @@ jobs:
           NOTES
           # Fail loudly with the reason: a bare non-zero exit here is invisible
           # outside the runner, because run logs are not always reachable.
-          if ! gh release create "$RELEASE_TAG" Parley-Windows-and-Android.zip \
-            --target "$SOURCE_SHA" \
-            --title "Parley $RELEASE_TAG" \
-            --prerelease \
-            --notes-file notes.txt 2> err.txt; then
+          # Idempotent: a release that already exists gets the asset uploaded
+          # rather than causing the whole run to fail on a duplicate tag.
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            publish=(release upload "$RELEASE_TAG" Parley-Windows-and-Android.zip --clobber)
+          else
+            publish=(release create "$RELEASE_TAG" Parley-Windows-and-Android.zip
+              --target "$SOURCE_SHA"
+              --title "Parley $RELEASE_TAG"
+              --prerelease
+              --notes-file notes.txt)
+          fi
+          if ! gh "${publish[@]}" 2> err.txt; then
             err=$(tr '\n' ' ' < err.txt | cut -c1-800)
             echo "::error title=release create failed::tag=$RELEASE_TAG sha=$SOURCE_SHA zip=$(stat -c %s Parley-Windows-and-Android.zip) bytes token_scopes=err=[$err]"
             exit 1
