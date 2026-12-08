@@ -57,6 +57,7 @@ fun SettingsSheet(
     onToggleMechanicalKeys: (Boolean) -> Unit,
     onToggleSpaceTheme: (Boolean) -> Unit,
     onToggleParticles: (Boolean) -> Unit,
+    onToggleParleyBot: (Boolean) -> Unit,
     onToggleArenaApi: (Boolean) -> Unit,
     onSetArenaModel: (String) -> Unit,
     onToggleArenaPersonality: (Boolean) -> Unit,
@@ -274,6 +275,13 @@ fun SettingsSheet(
                     subtitle = "Read replies aloud automatically during Voice Mode",
                     checked = settings.voiceAutoSpeak,
                     onCheckedChange = { onUpdateSettings(null, null, null, null, null, it) }
+                )
+
+                ToggleRow(
+                    title = "Parley Bot",
+                    subtitle = "A feature persona: warm, concise, works alongside you. Off by default.",
+                    checked = settings.parleyBotEnabled,
+                    onCheckedChange = onToggleParleyBot
                 )
 
                 ToggleRow(

@@ -53,9 +53,100 @@ pub fn rename_builtin(conn: &Connection) -> Result<(), String> {
     Ok(())
 }
 
+/// Parley Bot became a feature after it shipped as a standing preset, and its
+/// prompt was rewritten once it did. Reconcile an existing install:
+///
+/// - feature off: the row is removed, so the picker matches a fresh install;
+/// - feature on: the prompt is replaced with the shipped text, because the seed
+///   uses INSERT OR IGNORE and would otherwise leave the old sarcastic prompt in
+///   place forever. A row the user edited is left alone.
+pub fn reconcile_parley_bot(conn: &Connection) -> Result<(), String> {
+    let enabled = conn
+        .query_row(
+            "SELECT v FROM settings WHERE k = 'parley_bot_enabled'",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .is_some_and(|v| v == "true");
+    if !enabled {
+        conn.execute(
+            "DELETE FROM personalities WHERE id = 'parley-bot' AND is_built_in = 1",
+            [],
+        )
+        .map_err(|e| format!("Cannot retire the Parley Bot preset: {e}"))?;
+        return Ok(());
+    }
+    // Only rewrite a row that still carries the retired prompt.
+    conn.execute(
+        "UPDATE personalities SET system_prompt = ?1 WHERE id = 'parley-bot' AND is_built_in = 1 AND system_prompt LIKE '%irreverent%'",
+        rusqlite::params![crate::models::parley_bot_personality().system_prompt],
+    )
+    .map_err(|e| format!("Cannot refresh the Parley Bot prompt: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn feature_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE settings(k TEXT, v TEXT);
+             CREATE TABLE personalities(
+                id TEXT PRIMARY KEY, name TEXT, tagline TEXT, emoji TEXT, accent_hex TEXT,
+                system_prompt TEXT, temperature REAL, top_p REAL, top_k INTEGER,
+                repeat_penalty REAL, tts_pitch REAL, tts_rate REAL, is_built_in INTEGER);",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn insert_bot(conn: &Connection, prompt: &str) {
+        conn.execute(
+            "INSERT INTO personalities VALUES ('parley-bot','Parley Bot','t','PB','#E2603C',?1,0.7,0.9,40,1.06,1.0,1.06,1)",
+            rusqlite::params![prompt],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_retired_parley_bot_row_is_removed_while_the_feature_is_off() {
+        let conn = feature_db();
+        insert_bot(&conn, "You are Parley, an irreverent, witty assistant");
+        reconcile_parley_bot(&conn).unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT COUNT(*) FROM personalities WHERE id='parley-bot'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn an_enabled_parley_bot_gets_the_new_prompt_not_the_old_one() {
+        let conn = feature_db();
+        conn.execute("INSERT INTO settings VALUES ('parley_bot_enabled','true')", []).unwrap();
+        insert_bot(&conn, "You are Parley, an irreverent, witty assistant");
+        reconcile_parley_bot(&conn).unwrap();
+        let prompt: String = conn
+            .query_row("SELECT system_prompt FROM personalities WHERE id='parley-bot'", [], |r| r.get(0))
+            .unwrap();
+        assert!(prompt.starts_with("You are Parley Bot, a warm, concise assistant"));
+        assert!(!prompt.contains("irreverent"));
+    }
+
+    #[test]
+    fn a_user_edited_parley_bot_is_left_alone() {
+        let conn = feature_db();
+        conn.execute("INSERT INTO settings VALUES ('parley_bot_enabled','true')", []).unwrap();
+        insert_bot(&conn, "My own Parley Bot prompt");
+        reconcile_parley_bot(&conn).unwrap();
+        let prompt: String = conn
+            .query_row("SELECT system_prompt FROM personalities WHERE id='parley-bot'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(prompt, "My own Parley Bot prompt");
+    }
+
     #[test]
     fn backup_preserves_wal_and_never_replaces_destination() {
         let root = std::env::temp_dir().join(format!("parley-test-{}", uuid::Uuid::new_v4()));

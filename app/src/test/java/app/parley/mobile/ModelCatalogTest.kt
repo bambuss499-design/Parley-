@@ -33,6 +33,24 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun parleyBotIsAFeatureNotAStandingPreset() {
+        // Off by default: the list the picker shows must not contain it, and the
+        // standing presets must be untouched so the default persona never moves.
+        assertFalse(BuiltInPersonalities.presets.any { it.id == "parley-bot" })
+        assertFalse(BuiltInPersonalities.visiblePresets(false).any { it.id == "parley-bot" })
+        assertEquals(
+            BuiltInPersonalities.presets,
+            BuiltInPersonalities.visiblePresets(false)
+        )
+
+        // On: it is appended, not inserted, so it never becomes the default.
+        val visible = BuiltInPersonalities.visiblePresets(true)
+        assertTrue(visible.any { it.id == "parley-bot" })
+        assertEquals(visible.last().id, "parley-bot")
+        assertEquals(BuiltInPersonalities.defaultPreset().id, "unrestricted")
+    }
+
+    @Test
     fun allThemeStylesResolvePalettesWithOneAccent() {
         // Whatever the theme, the preview swatch and every accent-derived field
         // must agree: one accent per palette, never a gradient.

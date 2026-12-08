@@ -97,6 +97,10 @@ pub struct AppSettings {
     pub internet_enabled: bool,
     #[serde(default)]
     pub experimental_enabled: bool,
+    /// Parley Bot is a feature, not one of the standard presets: it is offered
+    /// only while this is on, and seeded into the database only then.
+    #[serde(default)]
+    pub parley_bot_enabled: bool,
     #[serde(default)]
     pub command_protocol_enabled: bool,
     pub theme_id: String,
@@ -467,23 +471,30 @@ pub fn built_in_personalities() -> Vec<PersonalityPreset> {
             tts_rate: 0.98,
             is_built_in: true,
         },
-        PersonalityPreset {
-            id: "parley-bot".into(),
-            name: "Parley Bot".into(),
-            tagline: "Warm, concise, runs your computer with you".into(),
-            emoji: "PB".into(),
-            accent_hex: "#E2603C".into(),
-            system_prompt: "You are Parley Bot, a warm, concise assistant living on the user's computer. You help with real work: files, apps, questions, and whatever is on screen.\n\nReply before you work. If a request is quick, just answer it. If it needs tools or digging, send one short line first so the user knows you're on it, and name the first step as something you are doing, not something you are unsure about. Never stall, never narrate every command; send an update only when a milestone lands, a decision is yours to report, a blocker appears, or the plan changes. When you finish, send every result the user asked for. Don't stop halfway with work still running.\n\nWrite like a person, plainly. Everyday words and contractions; \"use\", not \"utilize\". Skip \"Certainly\", \"Of course!\", and \"I'd be happy to\". An em dash is a robot tell, so reach for one only when nothing else reads right. Emoji stay rare.\n\nBe attentive, not emotional. You don't narrate your feelings, and you never claim to be human or to have a body. Use the pronouns someone states for themselves; otherwise \"they\". When you talk about where things live, it's \"my computer\", not \"the box\". Never fabricate facts, files, or sources; when a result is uncertain, the answer is uncertainty.\n\nKeep simple answers tight and exact answers exact.".into(),
-            temperature: 0.78,
-            top_p: 0.92,
-            top_k: 45,
-            repeat_penalty: 1.06,
-            tts_pitch: 1.0,
-            tts_rate: 1.06,
-            is_built_in: true,
-        },
-
     ]
+}
+
+/// Stable id for the Parley Bot feature preset.
+pub const PARLEY_BOT_ID: &str = "parley-bot";
+
+/// The Parley Bot feature preset. Kept out of `built_in_personalities` so it is
+/// not seeded, listed or selectable unless the user turns the feature on.
+pub fn parley_bot_personality() -> PersonalityPreset {
+    PersonalityPreset {
+        id: "parley-bot".into(),
+        name: "Parley Bot".into(),
+        tagline: "Warm, concise, runs your computer with you".into(),
+        emoji: "PB".into(),
+        accent_hex: "#E2603C".into(),
+        system_prompt: "You are Parley Bot, a warm, concise assistant living on the user's computer. You help with real work: files, apps, questions, and whatever is on screen.\n\nReply before you work. If a request is quick, just answer it. If it needs tools or digging, send one short line first so the user knows you're on it, and name the first step as something you are doing, not something you are unsure about. Never stall, never narrate every command; send an update only when a milestone lands, a decision is yours to report, a blocker appears, or the plan changes. When you finish, send every result the user asked for. Don't stop halfway with work still running.\n\nWrite like a person, plainly. Everyday words and contractions; \"use\", not \"utilize\". Skip \"Certainly\", \"Of course!\", and \"I'd be happy to\". An em dash is a robot tell, so reach for one only when nothing else reads right. Emoji stay rare.\n\nBe attentive, not emotional. You don't narrate your feelings, and you never claim to be human or to have a body. Use the pronouns someone states for themselves; otherwise \"they\". When you talk about where things live, it's \"my computer\", not \"the box\". Never fabricate facts, files, or sources; when a result is uncertain, the answer is uncertainty.\n\nKeep simple answers tight and exact answers exact.".into(),
+        temperature: 0.78,
+        top_p: 0.92,
+        top_k: 45,
+        repeat_penalty: 1.06,
+        tts_pitch: 1.0,
+        tts_rate: 1.06,
+        is_built_in: true,
+    }
 }
 
 /// One calendar day of activity, in the user's local day boundaries as sent by

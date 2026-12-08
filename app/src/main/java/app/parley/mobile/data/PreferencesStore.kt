@@ -31,6 +31,8 @@ data class UserSettings(
     val voiceAutoSpeak: Boolean = true,
     val mechanicalKeys: Boolean = false,
     val spaceTheme: Boolean = false,
+    /** Parley Bot is a feature: off by default, listed only while on. */
+    val parleyBotEnabled: Boolean = false,
     val particles: Boolean = false,
     val arenaApiEnabled: Boolean = false,
     val arenaApiModel: String = ArenaApiClient.DEFAULT_MODEL,
@@ -56,6 +58,7 @@ class PreferencesStore(context: Context) {
             voiceAutoSpeak = prefs[KEY_VOICE_AUTO_SPEAK] ?: true,
             mechanicalKeys = prefs[KEY_MECHANICAL_KEYS] ?: false,
             spaceTheme = prefs[KEY_SPACE_THEME] ?: false,
+            parleyBotEnabled = prefs[KEY_PARLEY_BOT] ?: false,
             particles = prefs[KEY_PARTICLES] ?: false,
             arenaApiEnabled = prefs[KEY_ARENA_ENABLED] ?: false,
             arenaApiModel = prefs[KEY_ARENA_MODEL]?.takeIf { it.isNotBlank() } ?: ArenaApiClient.DEFAULT_MODEL,
@@ -112,6 +115,10 @@ class PreferencesStore(context: Context) {
         dataStore.edit { it[KEY_SPACE_THEME] = enabled }
     }
 
+    suspend fun setParleyBotEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_PARLEY_BOT] = enabled }
+    }
+
     suspend fun setParticles(enabled: Boolean) {
         dataStore.edit { it[KEY_PARTICLES] = enabled }
     }
@@ -155,6 +162,7 @@ class PreferencesStore(context: Context) {
         private val KEY_VOICE_AUTO_SPEAK = booleanPreferencesKey("voice_auto_speak")
         private val KEY_MECHANICAL_KEYS = booleanPreferencesKey("mechanical_keys")
         private val KEY_SPACE_THEME = booleanPreferencesKey("space_theme")
+        private val KEY_PARLEY_BOT = booleanPreferencesKey("parley_bot_enabled")
         private val KEY_PARTICLES = booleanPreferencesKey("particles")
         private val KEY_ARENA_ENABLED = booleanPreferencesKey("arena_api_enabled")
         private val KEY_ARENA_MODEL = stringPreferencesKey("arena_api_model")

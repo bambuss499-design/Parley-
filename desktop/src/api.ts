@@ -94,6 +94,7 @@ export const api = {
   cancelChatStream: (streamId: string) =>
     invoke<void>('cancel_chat_stream', { streamId }),
   listPersonalities: () => invoke<PersonalityPreset[]>('list_personalities'),
+  setParleyBot: (enabled: boolean) => invoke<void>('set_parley_bot', { enabled }),
   savePersonality: (preset: PersonalityPreset) =>
     invoke<void>('save_personality', { preset }),
   deletePersonality: (id: string) => invoke<void>('delete_personality', { id }),

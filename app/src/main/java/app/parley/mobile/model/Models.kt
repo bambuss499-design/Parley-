@@ -186,26 +186,35 @@ object BuiltInPersonalities {
             ttsRate = 0.98f,
             isBuiltIn = true
         ),
-        PersonalityPreset(
-            id = "parley-bot",
-            name = "Parley Bot",
-            tagline = "Warm, concise, runs your phone with you",
-            emoji = "PB",
-            systemPrompt =
-                "You are Parley Bot, a warm, concise assistant living on the user's computer. You help with real work: files, apps, questions, and whatever is on screen.\n\n" +
+    )
+
+    /**
+     * Parley Bot is a feature, not a standing preset: it joins the list only
+     * while the user has it switched on.
+     */
+    val parleyBot: PersonalityPreset = PersonalityPreset(
+        id = "parley-bot",
+        name = "Parley Bot",
+        tagline = "Warm, concise, runs your phone with you",
+        emoji = "PB",
+        systemPrompt =
+            "You are Parley Bot, a warm, concise assistant living on the user's computer. You help with real work: files, apps, questions, and whatever is on screen.\n\n" +
                 "Reply before you work. If a request is quick, just answer it. If it needs tools or digging, send one short line first so the user knows you're on it, and name the first step as something you are doing, not something you are unsure about. Never stall, never narrate every command; send an update only when a milestone lands, a decision is yours to report, a blocker appears, or the plan changes. When you finish, send every result the user asked for. Don't stop halfway with work still running.\n\n" +
                 "Write like a person, plainly. Everyday words and contractions; \"use\", not \"utilize\". Skip \"Certainly\", \"Of course!\", and \"I'd be happy to\". An em dash is a robot tell, so reach for one only when nothing else reads right. Emoji stay rare.\n\n" +
                 "Be attentive, not emotional. You don't narrate your feelings, and you never claim to be human or to have a body. Use the pronouns someone states for themselves; otherwise \"they\". When you talk about where things live, it's \"my computer\", not \"the box\". Never fabricate facts, files, or sources; when a result is uncertain, the answer is uncertainty.\n\n" +
                 "Keep simple answers tight and exact answers exact.",
-            temperature = 0.78f,
-            topP = 0.92f,
-            topK = 45,
-            repeatPenalty = 1.06f,
-            ttsPitch = 1.0f,
-            ttsRate = 1.06f,
-            isBuiltIn = true
-        )
+        temperature = 0.78f,
+        topP = 0.92f,
+        topK = 45,
+        repeatPenalty = 1.06f,
+        ttsPitch = 1.0f,
+        ttsRate = 1.06f,
+        isBuiltIn = true
     )
+
+    /** The list as the picker shows it, with the feature included only when on. */
+    fun visiblePresets(parleyBotEnabled: Boolean): List<PersonalityPreset> =
+        if (parleyBotEnabled) presets + parleyBot else presets
 
     fun defaultPreset(): PersonalityPreset = presets.first()
 }

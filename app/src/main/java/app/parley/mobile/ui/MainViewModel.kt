@@ -138,8 +138,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) { list, cfg ->
         val saved = list.firstOrNull { it.id == cfg.activePersonalityId }
         // Parley Bot shipped under the id "payrus" before it was named, so a
-        // saved selection from then still resolves to it.
-        val renamed = if (cfg.activePersonalityId == "payrus") list.firstOrNull { it.id == "parley-bot" } else null
+        // saved selection from then still resolves to it. While the feature is
+        // on it also resolves even if the list has not caught up yet.
+        val featureWanted = cfg.parleyBotEnabled &&
+            (cfg.activePersonalityId == "parley-bot" || cfg.activePersonalityId == "payrus")
+        val renamed: PersonalityPreset? = if (featureWanted) {
+            list.firstOrNull { it.id == "parley-bot" } ?: BuiltInPersonalities.parleyBot
+        } else {
+            null
+        }
         saved ?: renamed ?: BuiltInPersonalities.defaultPreset()
     }.stateIn(
         scope = viewModelScope,
@@ -217,7 +224,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun refreshPersonalities() {
-        _personalities.value = withContext(Dispatchers.IO) { db.getAllPersonalities() }
+        val stored = withContext(Dispatchers.IO) { db.getAllPersonalities() }
+        _personalities.value = withParleyBot(stored)
+    }
+
+    /**
+     * Parley Bot is a feature, so it joins the list only while the switch is on.
+     * `visiblePresets` owns that rule; the stored rows supply custom presets and
+     * any edited copy of the feature.
+     */
+    private suspend fun withParleyBot(stored: List<PersonalityPreset>): List<PersonalityPreset> {
+        val enabled = prefs.settingsFlow.first().parleyBotEnabled
+        val custom = stored.filter { !it.isBuiltIn }
+        val edited = stored.firstOrNull { it.id == "parley-bot" }
+        val base = BuiltInPersonalities.visiblePresets(enabled)
+        return if (enabled && edited != null) base.filter { it.id != "parley-bot" } + edited + custom
+        else base + custom
+    }
+
+    fun setParleyBotEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setParleyBotEnabled(enabled)
+            // If the persona in use is about to disappear, move to the default
+            // instead of leaving the chat pointing at something gone.
+            if (!enabled && prefs.settingsFlow.first().activePersonalityId == "parley-bot") {
+                prefs.setActivePersonalityId(BuiltInPersonalities.defaultPreset().id)
+            }
+            refreshPersonalities()
+        }
     }
 
     fun dismissBanner() {

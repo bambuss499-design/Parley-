@@ -884,6 +884,7 @@ fun ParleyMainScreen(viewModel: MainViewModel) {
             onToggleMechanicalKeys = { viewModel.setMechanicalKeys(it) },
             onToggleSpaceTheme = { viewModel.setSpaceTheme(it) },
             onToggleParticles = { viewModel.setParticles(it) },
+            onToggleParleyBot = { viewModel.setParleyBotEnabled(it) },
             onToggleArenaApi = { viewModel.setArenaApiEnabled(it) },
             onSetArenaModel = { viewModel.setArenaApiModel(it) },
             onToggleArenaPersonality = { viewModel.setArenaUsePersonality(it) },

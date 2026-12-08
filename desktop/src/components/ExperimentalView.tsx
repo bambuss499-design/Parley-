@@ -17,6 +17,8 @@ import type { BridgeStatus } from '../types';
 
 interface ExperimentalViewProps {
   bridgeStatus: BridgeStatus;
+  parleyBotEnabled: boolean;
+  onToggleParleyBot: (enabled: boolean) => void;
   onRefreshBridge: () => Promise<void>;
   onStartArenaChat: () => void;
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
@@ -24,6 +26,8 @@ interface ExperimentalViewProps {
 
 export function ExperimentalView({
   bridgeStatus,
+  parleyBotEnabled,
+  onToggleParleyBot,
   onRefreshBridge,
   onStartArenaChat,
   onToast,
@@ -175,6 +179,41 @@ export function ExperimentalView({
             <div className="text-xs font-semibold leading-snug">{c.label}</div>
           </div>
         ))}
+      </section>
+
+      {/* Parley Bot is a feature, not a standing preset. */}
+      <section
+        className="rounded-xl p-4 border aero-glass space-y-3"
+        style={{ borderColor: parleyBotEnabled ? 'var(--accent-line)' : 'var(--glass-border)' }}
+      >
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="space-y-1 max-w-xl">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md text-[10px] font-semibold bg-[var(--sunk)] text-[var(--accent)]">
+                PB
+              </span>
+              <h2 className="text-sm font-semibold">Parley Bot</h2>
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm bg-[var(--sunk)] text-[var(--fg-3)]">
+                {parleyBotEnabled ? 'On' : 'Feature'}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              A warm, concise persona that works the machine alongside you: it answers
+              first, says one line when a task needs tools, reports at milestones, and
+              ends with every result. Off by default so your persona list stays the
+              seven you already know. Turn it on to add it to Personalities.
+            </p>
+          </div>
+          <button
+            onClick={() => onToggleParleyBot(!parleyBotEnabled)}
+            className={`px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+              parleyBotEnabled ? 'aero-btn-primary' : 'hover:bg-[var(--sunk)]'
+            }`}
+            style={!parleyBotEnabled ? { borderColor: 'var(--glass-border)' } : undefined}
+          >
+            {parleyBotEnabled ? 'On · show Parley Bot' : 'Turn on Parley Bot'}
+          </button>
+        </div>
       </section>
 
       {/* Step-by-Step Extension Download & Setup */}

@@ -126,6 +126,8 @@ export interface AppSettings {
   workspaceMode: 'full' | 'read_only';
   internetEnabled: boolean;
   experimentalEnabled: boolean;
+  /** Parley Bot is a feature: off by default, listed only when on. */
+  parleyBotEnabled: boolean;
   commandProtocolEnabled: boolean;
   themeId: ThemeId;
   glassBlur: number;

@@ -30,6 +30,7 @@ use crate::hardware::{detect_hardware, get_disk_space};
 use crate::models::{
     curated_pc_models, AppSettings, ChatMessage, Conversation, CuratedModel, DiskSpaceInfo,
     EngineStatus, HardwareProfile, LocalModelEntry, PersonalityPreset, UsageReport,
+    parley_bot_personality, PARLEY_BOT_ID,
 };
 use crate::voice::{list_offline_tts_voices, listen_offline_speech, SpeechListenResult};
 use crate::workspace::{
@@ -774,7 +775,30 @@ async fn cancel_chat_stream(
 
 #[tauri::command]
 fn list_personalities(state: State<'_, AppState>) -> Result<Vec<PersonalityPreset>, String> {
-    state.db.list_personalities()
+    let mut presets = state.db.list_personalities()?;
+    // Parley Bot is a feature, not a standing preset. While the feature is off
+    // it stays out of the list even if an older build left a row behind.
+    let enabled = state
+        .db
+        .load_settings(&state.default_model_dir.to_string_lossy())
+        .map(|s| s.parley_bot_enabled)
+        .unwrap_or(false);
+    if !enabled {
+        presets.retain(|p| p.id != PARLEY_BOT_ID);
+    }
+    Ok(presets)
+}
+
+/// Add or remove the Parley Bot row when the user switches the feature on or
+/// off. The list command also filters, so a stale row can never show up, but
+/// deleting keeps the database honest about what is enabled.
+#[tauri::command]
+fn set_parley_bot(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    if enabled {
+        state.db.upsert_personality(&parley_bot_personality())
+    } else {
+        state.db.delete_personality(PARLEY_BOT_ID)
+    }
 }
 
 #[tauri::command]
@@ -1004,6 +1028,7 @@ pub fn run() {
             export_arena_extension_zip,
             open_arena_website,
             list_personalities,
+            set_parley_bot,
             save_personality,
             delete_personality,
             list_conversations,

@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::models::{
-    built_in_personalities, AppSettings, ChatMessage, Conversation, PersonalityPreset, UsageDay,
+    built_in_personalities, parley_bot_personality, AppSettings, ChatMessage, Conversation, PersonalityPreset, UsageDay,
     UsageModel, UsageReport,
 };
 use crate::workspace::ToolExecutionRecord;
@@ -146,6 +146,7 @@ impl Database {
         {
             let conn = db.conn.lock().map_err(|e| e.to_string())?;
             crate::migration::rename_builtin(&conn)?;
+            crate::migration::reconcile_parley_bot(&conn)?;
         }
         db.seed_defaults(default_model_dir)?;
         Ok(db)
@@ -154,8 +155,19 @@ impl Database {
     fn seed_defaults(&self, default_model_dir: &str) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
 
+        // Parley Bot is a feature. Seed it only when it is switched on, so a
+        // default install has no trace of it in the picker or the database.
+        let feature_enabled = self
+            .get_kv(&conn, "parley_bot_enabled")
+            .map(|v| v == "true")
+            .unwrap_or(false);
+        let mut presets = built_in_personalities();
+        if feature_enabled {
+            presets.push(parley_bot_personality());
+        }
+
         // Ensure built-in personalities exist
-        for p in built_in_personalities() {
+        for p in presets {
             conn.execute(
                 "INSERT OR IGNORE INTO personalities (
                     id, name, tagline, emoji, accent_hex, system_prompt,
@@ -251,6 +263,10 @@ impl Database {
                 .get_kv(&conn, "experimental_enabled")
                 .map(|s| s == "true")
                 .unwrap_or(false),
+            parley_bot_enabled: self
+                .get_kv(&conn, "parley_bot_enabled")
+                .map(|s| s == "true")
+                .unwrap_or(false),
             command_protocol_enabled: self.get_kv(&conn, "command_protocol_enabled").map(|s| s == "true").unwrap_or(false),
             theme_id,
             glass_blur: self
@@ -336,6 +352,11 @@ impl Database {
             &conn,
             "experimental_enabled",
             if s.experimental_enabled { "true" } else { "false" },
+        )?;
+        self.set_kv(
+            &conn,
+            "parley_bot_enabled",
+            if s.parley_bot_enabled { "true" } else { "false" },
         )?;
         self.set_kv(&conn, "command_protocol_enabled", if s.command_protocol_enabled { "true" } else { "false" })?;
         self.set_kv(&conn, "theme_id", &s.theme_id)?;
@@ -894,6 +915,36 @@ mod command_settings_tests {
         assert_eq!(db.list_messages("chat").unwrap().len(), 2);
         db.truncate_from_message("chat", "answer", 3).unwrap();
         assert_eq!(db.list_messages("chat").unwrap().len(), 1);
+        drop(db);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn parley_bot_is_seeded_only_when_the_feature_is_on() {
+        use crate::models::{parley_bot_personality, PARLEY_BOT_ID};
+
+        let directory =
+            std::env::temp_dir().join(format!("parley-parleybot-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("test.db");
+
+        // A default install must have no Parley Bot row at all.
+        let db = Database::open(&path, "models").unwrap();
+        assert!(!db.load_settings("models").unwrap().parley_bot_enabled);
+        assert!(!db.list_personalities().unwrap().iter().any(|p| p.id == PARLEY_BOT_ID));
+
+        // Switching it on seeds it; it lands at the end so the default stays put.
+        let mut settings = db.load_settings("models").unwrap();
+        settings.parley_bot_enabled = true;
+        db.save_settings(&settings).unwrap();
+        db.upsert_personality(&parley_bot_personality()).unwrap();
+        let listed = db.list_personalities().unwrap();
+        assert!(listed.iter().any(|p| p.id == PARLEY_BOT_ID));
+
+        // Switching it off removes the row again.
+        db.delete_personality(PARLEY_BOT_ID).unwrap();
+        assert!(!db.list_personalities().unwrap().iter().any(|p| p.id == PARLEY_BOT_ID));
+
         drop(db);
         std::fs::remove_dir_all(directory).unwrap();
     }

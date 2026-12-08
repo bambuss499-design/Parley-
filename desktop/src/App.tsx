@@ -594,6 +594,26 @@ export function App() {
     }
   };
 
+  /**
+   * Parley Bot is a feature: turning it on writes the preset so it appears in
+   * Personalities; turning it off removes it from the list and, if it was in
+   * use, moves the user to Parley Core rather than leaving a dangling id.
+   */
+  const handleToggleParleyBot = async (enabled: boolean) => {
+    if (!settings) return;
+    await api.setParleyBot(enabled);
+    const activeId =
+      !enabled && settings.activePersonalityId === 'parley-bot'
+        ? 'unrestricted'
+        : settings.activePersonalityId;
+    await handleUpdateSettings({ ...settings, parleyBotEnabled: enabled, activePersonalityId: activeId });
+    setPersonalities(await api.listPersonalities());
+    pushToast(
+      'success',
+      enabled ? 'Parley Bot added to Personalities.' : 'Parley Bot removed from Personalities.'
+    );
+  };
+
   const handleCycleTheme = () => {
     if (!settings) return;
     // Only cycle through the themes people can actually see in the picker.
@@ -1354,6 +1374,8 @@ export function App() {
           {activeTab === 'experimental' && (
             <ExperimentalView
               bridgeStatus={bridgeStatus}
+              parleyBotEnabled={settings?.parleyBotEnabled ?? false}
+              onToggleParleyBot={(enabled) => void handleToggleParleyBot(enabled)}
               onRefreshBridge={async () => {
                 const st = await api.getBridgeStatus();
                 setBridgeStatus(st);
