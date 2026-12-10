@@ -104,6 +104,11 @@ export function App() {
   // the system prompt can state the real tool list on the turn a Roblox chat
   // sends, whichever provider that chat uses.
   const [robloxTools, setRobloxTools] = useState<RobloxTool[]>([]);
+  // The stream listeners below are registered once and keep the closure they
+  // were created with. Reading the tool list from state there froze it at the
+  // initial empty array, which made every tool request look like an unknown
+  // one, so nothing was ever surfaced for approval. This ref is always current.
+  const robloxToolsRef = useRef<RobloxTool[]>([]);
   // A Studio tool the model asked for, held until the person presses Run. This
   // is the only gate between an answer and the open place, so it lives in App
   // rather than inside the chat view: the tool result has to go back into the
@@ -486,10 +491,13 @@ export function App() {
         // change to someone's place is always a decision they made. The request
         // is taken out of the transcript, because it is already visible in the
         // approval card and a wall of JSON is not an answer.
-        const robloxRequest = ev.error ? null : findRobloxToolCall(split.content, robloxTools);
+        const robloxRequest = ev.error ? null : findRobloxToolCall(split.content, robloxToolsRef.current);
         if (robloxRequest) setPendingRobloxTool(robloxRequest);
 
         let answerText = callRequest ? stripParleyToolCall(split.content) : split.content;
+        // Strip only what was surfaced: a request with no card is the only trace
+        // of what the model asked for, and removing it would hide the reason the
+        // conversation stopped.
         if (robloxRequest) answerText = stripRobloxToolCall(answerText);
 
         const finished: ChatMessage = {
@@ -575,9 +583,14 @@ export function App() {
         // A bridge chat can be a Roblox chat too: the tab may be running a model
         // that has no tool API at all, which is exactly the case this mode is
         // built to cover. The request is parsed out of the text that came back.
-        const bridgeRoblox = ev.error ? null : findRobloxToolCall(rawFinal, robloxTools);
+        const bridgeRoblox = ev.error ? null : findRobloxToolCall(rawFinal, robloxToolsRef.current);
         if (bridgeRoblox) setPendingRobloxTool(bridgeRoblox);
         const finalContent = bridgeRoblox ? stripRobloxToolCall(rawFinal) : rawFinal;
+        // If the model asked for a tool and no card could be produced, say so
+        // instead of showing the block as prose the person cannot act on.
+        if (!bridgeRoblox && /```(?:json)?\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/.test(rawFinal)) {
+          pushToast('info', 'The model asked for a Studio tool, but no Studio connection is available to run it.');
+        }
 
         const finished: ChatMessage = {
           ...cur.initialMessage,
@@ -797,6 +810,7 @@ export function App() {
         const st = await api.robloxStatus();
         setRobloxConnected(st.connected);
         setRobloxTools(st.tools);
+        robloxToolsRef.current = st.tools;
         pushToast(
           st.connected ? 'success' : 'info',
           st.connected

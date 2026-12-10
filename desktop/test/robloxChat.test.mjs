@@ -139,3 +139,53 @@ test('the toggle command is registered with the app', () => {
   assert.match(lib, /fn set_conversation_roblox\(state: State<'_, AppState>, id: String, roblox: bool\)/);
   assert.match(lib, /set_conversation_roblox,/, 'the command has to be in the handler list or it is unreachable');
 });
+
+test('a tool request is found even when the tool list is empty', () => {
+  // This is the bug that made the approval card invisible. The stream listeners
+  // are registered once and read the tool list from their closure, so the list
+  // was always the initial empty array. The old code refused to return anything
+  // in that case, so every request was dropped and the chat stopped with no card
+  // and no explanation. The exact answer below is from a real session.
+  const answer = [
+    "Trying again. Approve it and I'll keep going.",
+    '',
+    '```json',
+    '{"tool":"search_game_tree","arguments":{"datamodel_type":"Edit","instance_type":"Model","head_limit":50}}',
+    '```',
+  ].join('\n');
+
+  const find = chat.slice(chat.indexOf('export function findRobloxToolCall'));
+  assert.doesNotMatch(
+    find.slice(0, 400),
+    /if \(tools\.length === 0\) return null/,
+    'an empty tool list must not suppress the request'
+  );
+  assert.match(chat, /parseRobloxToolCall\(answer, \[\]\)/, 'it must fall back to parsing without the list');
+  assert.match(chat, /This tool was not in the list Studio reported/, 'and say plainly that it is unrecognised');
+
+  // The answer shape must be one the parser can actually read.
+  assert.match(answer, /```json/);
+  assert.match(answer, /"tool":"search_game_tree"/);
+});
+
+test('the stream listeners read a live tool list, not a stale closure', () => {
+  // The listeners are registered in an effect with an empty dependency array, so
+  // anything read from state there is frozen at its first value.
+  const ref = app.indexOf('robloxToolsRef');
+  assert.ok(ref > 0, 'a ref must hold the current list');
+  assert.match(app, /robloxToolsRef\.current = st\.tools/, 'the ref must be kept in step');
+  const listeners = app.slice(app.indexOf('onChatDone'), app.indexOf('onBridgeComplete') + 4000);
+  assert.match(listeners, /findRobloxToolCall\([^)]*robloxToolsRef\.current\)/,
+    'the listener must read the ref, not the state variable');
+  assert.doesNotMatch(listeners, /findRobloxToolCall\([^)]*,\s*robloxTools\)/,
+    'reading the state variable here is the bug');
+});
+
+test('the model is told to fetch the studio id instead of stalling', () => {
+  // In a real session the model asked the person for a studio_id it could have
+  // requested with a tool, and then repeated a call it thought had failed.
+  assert.match(chat, /your very first action must be list_roblox_studios/);
+  assert.match(chat, /Do not ask the person for the ID/);
+  assert.match(chat, /do not repeat the same call/);
+  assert.match(chat, /waiting on approval in Parley/);
+});

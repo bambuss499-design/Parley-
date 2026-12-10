@@ -36,7 +36,11 @@ To call one, reply with exactly one fenced json block and no other text:
 {"tool":"tool_name","arguments":{"studio_id":"...","other":"..."}}
 \`\`\`
 
-Use the exact tool name and its inputSchema field names. Get studio_id from list_roblox_studios when needed; never invent an ID or a tool name. After a tool result arrives, continue the person's request. If no tool is needed, answer normally. Tools can read or modify the place and the person must approve every call, so do not claim a change succeeded unless a tool result says it did.
+Use the exact tool name and its inputSchema field names. Never invent an ID or a tool name.
+
+If a tool needs a studio_id and you do not already have one in this conversation, your very first action must be list_roblox_studios with empty arguments. Do not ask the person for the ID, and do not explain that you need it: call the tool. If the tool result does not come back, do not repeat the same call and do not claim it failed. Say once that the request is waiting on approval in Parley, and stop.
+
+After a tool result arrives, continue the person's request without asking permission again. If no tool is needed, answer normally. Tools can read or modify the place and the person must approve every call, so do not claim a change succeeded unless a tool result says it did.
 
 Available tools:
 ${described}`;
@@ -51,10 +55,40 @@ export function answerIsOnlyToolCall(answer: string): boolean {
   return answer.replace(/```(?:json)?[\s\S]*?```/gi, '').replace(/[\s.,;:!?]/g, '').length === 0;
 }
 
-/** Find a Studio tool request in an answer, if the chat is a Roblox chat. */
+/**
+ * Find a Studio tool request in an answer.
+ *
+ * The tool list is a hint, not a gate. An earlier version refused to return
+ * anything when the list was empty, and the list was read from a stale closure,
+ * so every request was silently dropped and the approval card never appeared.
+ * The model naming a tool is the fact that matters; whether it is in the list
+ * decides only how much the card can say about it.
+ */
 export function findRobloxToolCall(answer: string, tools: RobloxTool[]): PendingTool | null {
-  if (tools.length === 0) return null;
-  return parseRobloxToolCall(answer, tools);
+  const known = parseRobloxToolCall(answer, tools);
+  if (known) return known;
+  // Not in the list: still surface it, with a tool record that says so. The
+  // request cannot run without approval either way, and a card that says
+  // "unknown tool" is far better than a chat that stops with no explanation.
+  const loose = parseRobloxToolCall(answer, []);
+  if (loose) return loose;
+  const raw = answer.match(/```(?:json)?\s*(\{[\s\S]*?"tool"[\s\S]*?\})\s*```/i)?.[1]
+    ?? answer.match(/(\{\s*"tool"\s*:[\s\S]*?\})/)?.[1];
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as { tool?: unknown; name?: unknown; arguments?: unknown };
+    const name = typeof value.tool === "string" ? value.tool : typeof value.name === "string" ? value.name : null;
+    if (!name) return null;
+    return {
+      tool: { name, description: "This tool was not in the list Studio reported.", inputSchema: {}, requiresApproval: true },
+      args: value.arguments && typeof value.arguments === "object" && !Array.isArray(value.arguments)
+        ? (value.arguments as Record<string, unknown>)
+        : {},
+      raw: raw.slice(0, 4000),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**

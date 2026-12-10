@@ -728,9 +728,11 @@ export function ChatView({
                   Run <code className="text-xs">{pendingTool.tool.name}</code>?
                 </p>
                 <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-secondary)' }}>
-                  {pendingTool.tool.requiresApproval
-                    ? 'This tool can change your open place. Read the arguments before running it.'
-                    : 'This tool only reads from your open place.'}
+                  {pendingTool.tool.description === 'This tool was not in the list Studio reported.'
+                    ? 'Studio did not list this tool. Run it only if you recognise the name.'
+                    : pendingTool.tool.requiresApproval
+                      ? 'This tool can change your open place. Read the arguments before running it.'
+                      : 'This tool only reads from your open place.'}
                 </p>
                 <pre
                   className="text-[11px] rounded-lg p-2 overflow-x-auto max-h-40 m-0"
@@ -741,7 +743,8 @@ export function ChatView({
                 <div className="flex items-center gap-2 mt-2.5">
                   <button
                     type="button"
-                    disabled={toolBusy}
+                    disabled={toolBusy || roblox?.connected === false}
+                    title={roblox?.connected === false ? 'Connect Roblox Studio first' : undefined}
                     onClick={() => onRunTool?.(pendingTool)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
                     style={{ background: 'var(--accent-primary)', color: '#0b0d12' }}
@@ -757,8 +760,10 @@ export function ChatView({
                   >
                     Decline
                   </button>
-                  <span className="text-[11px] ml-auto" style={{ color: 'var(--text-muted)' }}>
-                    Nothing reaches Studio until you run it.
+                  <span className="text-[11px] ml-auto" style={{ color: roblox?.connected === false ? 'var(--warn)' : 'var(--text-muted)' }}>
+                    {roblox?.connected === false
+                      ? 'Studio is not connected. Connect it in Experimental, then run this.'
+                      : 'Nothing reaches Studio until you run it.'}
                   </span>
                 </div>
               </div>
