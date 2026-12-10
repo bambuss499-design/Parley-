@@ -25,3 +25,6 @@ third_party/
 # wrangler dev state from relay/test/live-room.test.mjs
 /relay/.wrangler/
 /relay/wrangler.log
+
+# Local browser-test harness, not part of the app
+/.browsertest/
