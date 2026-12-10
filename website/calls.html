@@ -9,6 +9,7 @@
   <meta name="color-scheme" content="dark" />
   <link rel="icon" type="image/png" href="assets/parley-icon.png" />
   <link rel="stylesheet" href="styles.css" />
+  <script>document.documentElement.classList.add("js-motion")</script>
   <meta property="og:title" content="Calls" />
   <meta property="og:description" content="undefined" />
   <meta property="og:type" content="website" />
@@ -16,10 +17,12 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="page-atmos" aria-hidden="true"></div>
+  <div class="page-grain" aria-hidden="true"></div>
 
   <main id="main">
     <div class="wrap">
-      <header class="page-head">
+      <header class="page-head" data-reveal>
         <p class="page-kicker">Product</p>
         <h1>Calls</h1>
         <p class="lede">Your computer rings your phone, you talk, it answers out loud. It is not a telephone call, and the difference matters.</p>
@@ -90,5 +93,6 @@
   </main>
 
   <script src="shell.js" defer></script>
+  <script src="assets/motion.js" defer></script>
 </body>
 </html>

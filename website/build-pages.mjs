@@ -29,6 +29,7 @@ function head({ title, description }) {
   <meta name="color-scheme" content="dark" />
   <link rel="icon" type="image/png" href="assets/parley-icon.png" />
   <link rel="stylesheet" href="styles.css" />
+  <script>document.documentElement.classList.add("js-motion")</script>
   <meta property="og:title" content="${title}" />
   <meta property="og:description" content="${description}" />
   <meta property="og:type" content="website" />
@@ -146,10 +147,12 @@ ${toc(page.blocks) ? '    </div>\n' : ''}  </main>`;
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
+  <div class="page-atmos" aria-hidden="true"></div>
+  <div class="page-grain" aria-hidden="true"></div>
 
   <main id="main">
     <div class="wrap">
-      <header class="page-head">
+      <header class="page-head" data-reveal>
         <p class="page-kicker">${page.kicker || 'Parley'}</p>
         <h1>${page.title}</h1>
         <p class="lede">${page.lede}</p>
@@ -157,6 +160,7 @@ ${toc(page.blocks) ? '    </div>\n' : ''}  </main>`;
 ${body}
 
   <script src="shell.js" defer></script>
+  <script src="assets/motion.js" defer></script>
 </body>
 </html>
 `;
