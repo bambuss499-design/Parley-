@@ -31,6 +31,7 @@
         <h2>On this page</h2>
         <ol>
           <li><a href="#what-a-turn-is">What a turn is</a></li>
+          <li><a href="#roblox-studio">Roblox Studio</a></li>
           <li><a href="#the-limits">The limits</a></li>
           <li><a href="#pause-and-resume">Pause and resume</a></li>
           <li><a href="#the-tool-protocol">The tool protocol</a></li>
@@ -43,6 +44,23 @@
         <div class="note is-caution">An agent with write access can change your files. Read-only mode is there for a reason and should be the default for anything you have not read the code of.</div>
         <h2 id="what-a-turn-is">What a turn is</h2>
         <p>The model produces text, optionally asks to run a command or write a file, sees the result, and continues. One turn is one request–response cycle including whatever tools it used. Autopilot repeats that until a limit is reached or the work is done.</p>
+        <h2 id="roblox-studio">Roblox Studio</h2>
+        <p>A chat can be a Roblox Studio chat. Turn <strong>Roblox</strong> on in the message toolbar and the same chat window, model picker and history stay put; what changes is that the model is told about the place open in Studio and may ask to inspect or script it.</p>
+        <p>It is not a provider tool API. The request is a fenced JSON block at the end of an answer, which is why it works with a local GGUF, with every cloud provider, and through the browser bridge: the bridge carries text, and a JSON block is text. A model with no tool support at all can still drive Studio.</p>
+        <table class="data-table">
+          <caption>What the mode does with a request.</caption>
+          <thead>
+          <tr><th>Step</th><th>What happens</th></tr>
+          </thead>
+          <tbody>
+          <tr><td>The model asks</td><td>The request is removed from the answer and shown as a card with its arguments</td></tr>
+          <tr><td>You read it</td><td>Nothing reaches the place until you press Run</td></tr>
+          <tr><td>You press Run</td><td>The tool runs in Studio and the result is sent back to the model in the same chat</td></tr>
+          <tr><td>You press Decline</td><td>The model is told the call was refused and not to retry it</td></tr>
+          </tbody>
+        </table>
+        <div class="note is-caution"><strong>The place is live.</strong> These tools change the open place, not a copy. Work on a copy if the place matters, and read the arguments before running a call you did not expect.</div>
+        <p>Studio must be running with its built-in MCP server turned on: <strong>Assistant → … → Manage MCP Servers → Enable Studio as MCP server</strong>. The connection is local; Parley never sends the Studio session anywhere and never stores a Roblox password. If Studio is not connected the chat says so rather than pretending it can see a place.</p>
         <h2 id="the-limits">The limits</h2>
         <table class="data-table">
           <caption>Every one of these is enforced in the core, not in the interface.</caption>

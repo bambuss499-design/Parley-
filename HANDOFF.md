@@ -752,3 +752,72 @@ generic icon, the launcher is caching the old resource, and uninstall plus
 reinstall is the test); whether an incoming call actually rings and vibrates
 with the app closed; whether the answer is audible on a real speaker; and
 whether the recogniser now transcribes a normal sentence without clipping.
+
+## paper-13: Roblox chats, the motion site, and the Yes/No card
+
+Release `v1.0.0-studio-paper-13`, asset 102,447,736 B from combined build
+48665514115 on commit `a8bfa39`. All nine workflows green: Rust compiled, both
+Android APKs built, the Windows installer built, the extension built.
+
+**Roblox Studio is a mode on a chat, not a panel.** A toggle in the message
+toolbar turns the open chat into a Roblox chat and stores that on the
+conversation row, so reopening an old Roblox chat restores it and a new chat
+starts plain. The schema change is `ALTER TABLE conversations ADD COLUMN roblox
+INTEGER NOT NULL DEFAULT 0`, which leaves existing chats as normal chats.
+
+**It works with any model because the protocol is text.** The request is a
+fenced JSON block rather than a vendor tool API, so a local GGUF, every cloud
+provider, and the browser bridge all work: the bridge sends text to a tab and
+reads text back. The extension therefore also supports it, which was the point.
+
+**No tool runs without a decision.** The request is stripped from the answer,
+shown with its arguments, and only runs when Run is pressed. Declining sends a
+refusal the model is told not to retry. A tool-only answer leaves no empty
+bubble.
+
+**The extension stopped answering the Yes/No card.** It was clicking Yes on
+Arena's "Was this task successful?" card on a timer. That click is attributed to
+the person and the question is being asked of them. The card is now only read,
+so its text stays out of the answer, and never pressed.
+
+**Shift-click New chat** arms a bridge chat: the modifier is read in the capture
+phase on pointerdown and the click is left alone, so the page still opens the
+chat it would have opened. The arming expires after ten minutes.
+
+### The website
+
+The site gained a scroll-motion layer: a hero that splits its headline and
+assembles its mockup, a pinned evidence scene whose four memory bars grow to
+their true proportions of the 20 GB maximum, a horizontal decisions track, a
+phone-link timeline, a staggered directory and a closing section that moves to
+the accent. The other 23 pages get reveals, a nav that hides on scroll down, a
+progress bar and a ruled backdrop.
+
+Two things had to be fixed after running the pages in a real DOM with the real
+GSAP: `motion.js` only defined its loader and nothing called it, so the inner
+pages had no animation at all; and `home.js` returned early under reduced motion
+before the code that creates the pins, which left the three pinned scenes
+registered for exactly the reader who asked for none. Every pin now also carries
+an explicit `disabled` flag.
+
+The libraries are vendored in `website/assets/vendor` rather than loaded from
+jsDelivr. The repository's own test says a third-party request from a page about
+privacy is a contradiction, and the brief asked for the CDN; the vendored copies
+win, and `website/scripts/check-motion.mjs` enforces it. The first design pass
+also used gradients, pill radii and a glow, all of which the site's own audit
+bans. Those are flat fills and rules now.
+
+### Not verified
+
+Roblox chat has not been tried against a live Studio session. Nobody has clicked
+Run on a real tool call, and whether Roblox's MCP server is still reachable by
+the same stdio path in the current Studio release is unknown. The shift-click
+arming depends on the page's New chat button matching one of several label
+patterns; if Arena renames it, the modifier simply stops being seen and the chat
+opens as a normal chat, which fails safe but silently.
+
+The site's animation was run in jsdom with real GSAP, not in a browser: this
+environment cannot install a Chromium (it needs libnspr4, which is not
+available). What that does verify is that every page builds its animation graph
+without throwing and that nothing is left invisible; what it cannot verify is
+how it looks. Nobody has watched the pins.
