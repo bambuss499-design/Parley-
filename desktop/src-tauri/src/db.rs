@@ -129,6 +129,11 @@ impl Database {
             "ALTER TABLE messages ADD COLUMN tool_events_json TEXT NOT NULL DEFAULT '[]'",
             [],
         );
+        // Roblox chats: chat-level, default off, so existing chats stay plain.
+        let _ = conn.execute(
+            "ALTER TABLE conversations ADD COLUMN roblox INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
 
         let _ = conn.execute("ALTER TABLE messages ADD COLUMN work_duration_ms INTEGER", []);
         let has_model_id = {
@@ -605,7 +610,7 @@ impl Database {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, title, personality_id, kind, created_at, updated_at, last_preview
+                "SELECT id, title, personality_id, kind, roblox, created_at, updated_at, last_preview
                  FROM conversations ORDER BY updated_at DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -616,9 +621,10 @@ impl Database {
                     title: r.get(1)?,
                     personality_id: r.get(2)?,
                     kind: r.get(3)?,
-                    created_at: r.get(4)?,
-                    updated_at: r.get(5)?,
-                    last_preview: r.get(6)?,
+                    roblox: r.get::<_, i64>(4)? != 0,
+                    created_at: r.get(5)?,
+                    updated_at: r.get(6)?,
+                    last_preview: r.get(7)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -632,17 +638,34 @@ impl Database {
     pub fn create_conversation(&self, c: &Conversation) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
-            "INSERT INTO conversations (id, title, personality_id, kind, created_at, updated_at, last_preview)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO conversations (id, title, personality_id, kind, roblox, created_at, updated_at, last_preview)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 c.id,
                 c.title,
                 c.personality_id,
                 c.kind,
+                if c.roblox { 1 } else { 0 },
                 c.created_at,
                 c.updated_at,
                 c.last_preview
             ],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Turn Roblox chat mode on or off for one conversation.
+    ///
+    /// A separate method from update_conversation_meta because this is a mode
+    /// switch, not a rename: it is called from a toggle that the person expects
+    /// to take effect immediately, and it must not touch the title or the
+    /// preview of the chat while doing it.
+    pub fn set_conversation_roblox(&self, id: &str, roblox: bool) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE conversations SET roblox = ?2 WHERE id = ?1",
+            params![id, if roblox { 1 } else { 0 }],
         )
         .map_err(|e| e.to_string())?;
         Ok(())
@@ -817,7 +840,7 @@ mod command_settings_tests {
         use crate::models::{ChatMessage, Conversation};
         let directory = std::env::temp_dir().join(format!("parley-duration-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
-        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), roblox: false, created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
         let mut message = ChatMessage { id: "message".into(), conversation_id: "chat".into(), role: "assistant".into(), content: "Hello".into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, input_tokens: None, output_tokens: None, created_at: 2 };
         db.upsert_message(&message).unwrap();
         assert_eq!(db.list_messages("chat").unwrap()[0].work_duration_ms, None);
@@ -838,7 +861,7 @@ mod command_settings_tests {
         use crate::models::{ChatMessage, Conversation};
         let directory = std::env::temp_dir().join(format!("parley-usage-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
-        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 0, updated_at: 0, last_preview: String::new() }).unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), roblox: false, created_at: 0, updated_at: 0, last_preview: String::new() }).unwrap();
         let day = 86_400_000i64;
         let message = |id: &str, role: &str, model: Option<&str>, at: i64, tokens: Option<u32>| ChatMessage {
             id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(),
@@ -931,7 +954,7 @@ mod command_settings_tests {
         use crate::models::{ChatMessage, Conversation};
         let directory = std::env::temp_dir().join(format!("parley-edit-{}", uuid::Uuid::new_v4()));
         let db = Database::open(&directory.join("test.db"), "models").unwrap();
-        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
+        db.create_conversation(&Conversation { id: "chat".into(), title: "Chat".into(), personality_id: "default".into(), kind: "local".into(), roblox: false, created_at: 1, updated_at: 1, last_preview: String::new() }).unwrap();
         let message = |id: &str, role: &str, at: i64| ChatMessage { id: id.into(), conversation_id: "chat".into(), role: role.into(), content: id.into(), thinking: String::new(), images: vec![], tool_events: vec![], tokens_per_sec: None, token_count: None, work_duration_ms: None, model_id: None, input_tokens: None, output_tokens: None, created_at: at };
         let mut user = message("user", "user", 2);
         db.upsert_message(&user).unwrap();

@@ -99,7 +99,13 @@ export function ExperimentalView({
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 pb-10">
-      <RobloxStudioPanel onToast={onToast} />
+      {/* Roblox Studio used to be a panel here. It is now a mode on a chat, so
+          the panel moved: a Roblox chat is the same chat window with the same
+          model picker, and the Studio connection is managed from its toolbar.
+          The old panel is kept as the place to connect Studio before you start
+          a Roblox chat, because connecting requires a place to already be open
+          and that is what someone comes here to set up. */}
+      <RobloxStudioPanel onToast={onToast} compact />
       {/* Header Banner */}
       <section
         className="rounded-xl p-6 border aero-glass-elevated aero-gloss space-y-4"

@@ -173,6 +173,12 @@ pub struct Conversation {
     pub personality_id: String,
     #[serde(default = "default_conv_kind")]
     pub kind: String, // "local" | "arena_agent"
+    /// True when this chat is a Roblox Studio chat. Stored on the chat itself
+    /// rather than in a setting, because the mode belongs to a conversation:
+    /// opening an old Roblox chat has to restore it, and a new plain chat must
+    /// not inherit it.
+    #[serde(default)]
+    pub roblox: bool,
     pub created_at: i64,
     pub updated_at: i64,
     pub last_preview: String,

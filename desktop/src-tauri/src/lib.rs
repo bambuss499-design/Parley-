@@ -847,6 +847,11 @@ fn update_conversation_meta(
 }
 
 #[tauri::command]
+fn set_conversation_roblox(state: State<'_, AppState>, id: String, roblox: bool) -> Result<(), String> {
+    state.db.set_conversation_roblox(&id, roblox)
+}
+
+#[tauri::command]
 fn delete_conversation(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.db.delete_conversation(&id)
 }
@@ -1037,6 +1042,7 @@ pub fn run() {
             get_usage_report,
             create_conversation,
             update_conversation_meta,
+            set_conversation_roblox,
             delete_conversation,
             list_messages,
             save_message,

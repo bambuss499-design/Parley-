@@ -163,6 +163,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return false;
   }
 
+  // A chat opened with shift held is a bridge chat. The desktop app is told so
+  // the chat can be labelled as one; nothing else about the turn changes.
+  if (msg?.type === "PARLEY_BRIDGE_CHAT") {
+    postBridge("/bridge/bridge-chat", msg.payload || {}).catch(() => {});
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (msg?.type === "PARLEY_POPUP_STATUS") {
     (async () => {
       const tab = await findArenaTab();

@@ -68,6 +68,25 @@ for (const needle of required) {
   if (!motion.includes(needle)) fail('assets/motion.js', `missing required wiring: ${needle}`);
 }
 
+// 6b. No third-party request from any page or from the shared motion file. This
+// is the site's own rule, asserted here because the motion layer is the one
+// part that could sneak a CDN in.
+for (const file of [...pages, 'assets/motion.js']) {
+  const body = readFileSync(join(ROOT, file), 'utf8');
+  for (const [, url] of body.matchAll(/(?:src|href)=["'](https?:[^"']+)|['"](https?:\/\/[^'"]+\.js)['"]/g)) {
+    const target = url || '';
+    if (!target) continue;
+    if (target.startsWith('https://github.com/bambuss499-design/Parley-')) continue;
+    fail(file, `loads something off-site: ${target.slice(0, 70)}`);
+  }
+}
+
+// 6c. The vendored libraries must actually be there and be the real builds.
+for (const lib of ['gsap.min.js', 'ScrollTrigger.min.js', 'SplitText.min.js', 'lenis.min.js']) {
+  const body = readFileSync(join(ROOT, 'assets/vendor', lib), 'utf8');
+  if (body.length < 4000) fail('assets/vendor/' + lib, 'suspiciously small; is it a real build?');
+}
+
 // 7. No transition on a layout property: those are what a 60fps budget is
 // spent on. Width and height in a transition reflow every frame.
 const css = readFileSync(join(ROOT, 'styles.css'), 'utf8');

@@ -160,6 +160,8 @@ export const api = {
   wsRestoreDeletedBackup: (workspaceDir: string, id: string) => invoke<string>('ws_restore_deleted_backup', { workspaceDir, id }),
 
   // Experimental Arena.ai Agent Mode Bridge
+  setConversationRoblox: (id: string, roblox: boolean) =>
+    invoke<void>('set_conversation_roblox', { id, roblox }),
   getBridgeStatus: () => invoke<BridgeStatus>('get_bridge_status'),
   sendArenaBridgePrompt: (params: {
     promptId: string;

@@ -6,6 +6,7 @@ import {
   Mic,
   Send,
   Square,
+  Wrench,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -31,6 +32,14 @@ interface ComposerProps {
   activePersonality?: PersonalityPreset;
   brand?: 'Claude' | 'Parley';
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
+  /** Roblox Studio chat mode for this chat, and how to change it. */
+  roblox?: {
+    on: boolean;
+    connected: boolean;
+    toolCount: number;
+    onToggle: () => void;
+    busy?: boolean;
+  };
 }
 
 export function Composer({
@@ -53,6 +62,7 @@ export function Composer({
   activePersonality,
   brand = 'Parley',
   onToast,
+  roblox,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -181,6 +191,49 @@ export function Composer({
         {/* Bottom Toolbar */}
         <div className="flex items-center justify-between pt-1.5 px-1">
           <div className="flex items-center gap-1.5">
+            {/* The Roblox mode toggle sits with the message controls rather
+                than in a settings panel: it changes what this chat is for, and
+                the moment someone wants it is the moment they are typing. */}
+            {roblox && (
+              <button
+                type="button"
+                onClick={roblox.onToggle}
+                aria-pressed={roblox.on}
+                disabled={roblox.busy}
+                title={
+                  roblox.on
+                    ? "This chat is a Roblox Studio chat. Turn it off to get a normal chat."
+                    : "Make this chat a Roblox Studio chat: the model can inspect and script your open place, with approval for every change."
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer disabled:opacity-50 disabled:cursor-wait ${
+                  roblox.on ? '' : 'hover:bg-[var(--sunk)]'
+                }`}
+                style={{
+                  borderColor: roblox.on
+                    ? roblox.connected
+                      ? 'var(--ok)'
+                      : 'var(--warn)'
+                    : 'var(--glass-border)',
+                  color: roblox.on
+                    ? roblox.connected
+                      ? 'var(--ok)'
+                      : 'var(--warn)'
+                    : 'var(--text-secondary)',
+                  background: roblox.on ? 'var(--glass-bg)' : 'var(--glass-bg-soft)',
+                }}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{roblox.on ? 'Roblox chat' : 'Roblox'}</span>
+                {roblox.on && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ background: roblox.connected ? 'var(--ok)' : 'var(--warn)' }}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            )}
+
             <button
               onClick={handlePickImages}
               title={

@@ -70,11 +70,16 @@
     // The second caller must get the same promise, not a second copy of every
     // script and a duplicate animation graph.
     if (pending) return pending;
+    // The libraries are served from this site, not a CDN. A page that argues
+    // for local files and no third-party requests cannot then load four of
+    // them from a host nobody here controls, and the repo already asserts it
+    // ("a third-party request from a page about privacy is a contradiction").
+    // They are the published builds, unmodified: GSAP 3.15.1 and Lenis 1.3.30.
     pending = (window.gsap ? Promise.resolve() : loadScripts([
-        'https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js',
-        'https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js',
-        'https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js',
-        'https://cdn.jsdelivr.net/npm/lenis@1.3.30/dist/lenis.min.js'
+        'assets/vendor/gsap.min.js',
+        'assets/vendor/ScrollTrigger.min.js',
+        'assets/vendor/SplitText.min.js',
+        'assets/vendor/lenis.min.js'
       ])).then(function () {
       try {
         return setup();

@@ -5,7 +5,12 @@
   let keepalivePort = null;
   let activePromptId = null;
   let cancelRequested = false;
-  let lastTaskSuccessClickAt = 0;
+  // Arena appends a "Was this task successful?" card with Yes and No buttons
+  // when a turn ends. Parley used to press Yes automatically, on the reasoning
+  // that the question is noise. It is not: it is a question the page is asking
+  // the person, the click is attributed to them, and a card that answers itself
+  // is worse than one that sits there. The card is now only recognised, never
+  // clicked: it marks the end of a turn, and its text stays out of the answer.
 
   function findTaskSuccessContainer() {
     const all = Array.from(document.querySelectorAll("div, section, form, aside, [role='dialog']"));
@@ -30,53 +35,62 @@
     return best;
   }
 
-  function autoClickTaskSuccessYes(force = false) {
-    const now = Date.now();
-    if (!force && now - lastTaskSuccessClickAt < 1100) return false;
-    const card = findTaskSuccessContainer();
-    if (!card) return false;
+  /**
+   * Shift-click "New chat" and the chat you get is a Parley bridge chat.
+   *
+   * The page cannot be told to open a chat "for the extension": what it has is a
+   * button. So the button is watched, and a shift-click is recorded before the
+   * page handles it. The next prompt sent to this tab then carries the bridge
+   * instructions, which is what makes that chat a bridge chat into Parley.
+   * Nothing is clicked on the person's behalf and nothing is intercepted: the
+   * click still does exactly what it would have done.
+   */
+  let shiftNewChatPending = false;
+  let shiftNewChatAt = 0;
 
-    const candidates = Array.from(
-      card.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], a, li, div, span')
-    ).filter((el) => {
+  function findNewChatControls() {
+    return Array.from(document.querySelectorAll('button, a, [role="button"], [role="menuitem"]')).filter((el) => {
       if (!isVisible(el)) return false;
-      const raw = (el.innerText || el.textContent || "").replace(/[^\w\s]/g, "").trim();
-      return /^yes$/i.test(raw);
+      const label = `${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""} ${el.innerText || ""}`.trim();
+      return /^(new\s*(chat|conversation)|start\s*(a\s*)?new\s*chat)$/i.test(label) || /\bnew\s*(chat|conversation)\b/i.test(label);
     });
-
-    if (candidates.length === 0) return false;
-
-    const preferred =
-      candidates.find((el) =>
-        el.matches('button, [role="button"], [role="option"], [role="menuitem"], a')
-      ) ||
-      candidates.sort(
-        (a, b) => (a.innerText || "").length - (b.innerText || "").length
-      )[0];
-
-    if (!preferred) return false;
-    lastTaskSuccessClickAt = now;
-    preferred.click();
-    return true;
   }
 
-  function setupTaskSuccessObserver() {
-    const tryAutoClick = () => {
-      if (!activePromptId) {
-        autoClickTaskSuccessYes(false);
-      }
-    };
-    const obs = new MutationObserver(() => {
-      if (!activePromptId && findTaskSuccessContainer()) {
-        setTimeout(tryAutoClick, 250);
-      }
-    });
-    const root = document.body || document.documentElement;
-    if (root) {
-      obs.observe(root, { childList: true, subtree: true });
-    }
-    setInterval(tryAutoClick, 900);
+  function armShiftNewChat() {
+    // Capture phase: read the modifier before the page can act on the click, and
+    // never call preventDefault, because the page must still open the chat.
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!event.shiftKey) return;
+        const target = event.target;
+        if (!target || !typeof_has_closest(target)) return;
+        const control = target.closest('button, a, [role="button"], [role="menuitem"]');
+        if (!control) return;
+        const label = `${control.getAttribute("aria-label") || ""} ${control.getAttribute("title") || ""} ${control.innerText || ""}`.trim();
+        if (/\bnew\s*(chat|conversation)\b/i.test(label)) {
+          shiftNewChatPending = true;
+          shiftNewChatAt = Date.now();
+        }
+      },
+      true
+    );
   }
+
+  function typeof_has_closest(node) {
+    return typeof node.closest === "function";
+  }
+
+  /** True once, if a shift-clicked New chat happened recently. */
+  function consumeShiftNewChat() {
+    if (!shiftNewChatPending) return false;
+    shiftNewChatPending = false;
+    // A shift-click that was never followed by a prompt goes stale, so a chat
+    // opened long afterwards is not silently treated as a bridge chat.
+    return Date.now() - shiftNewChatAt < 10 * 60 * 1000;
+  }
+
+  armShiftNewChat();
 
   function connectKeepalive() {
     try {
@@ -213,7 +227,6 @@
     while (Date.now() < deadline) {
       const el = findComposerInput();
       if (el) return el;
-      autoClickTaskSuccessYes(false);
       await new Promise((r) => setTimeout(r, 180));
     }
     return findComposerInput();
@@ -433,6 +446,13 @@
     const promptId = job.promptId;
     activePromptId = promptId;
     cancelRequested = false;
+    // A chat opened with shift held is a bridge chat: the turn is tagged so the
+    // transcript in Parley can say which chat it belongs to, and the tag is
+    // cleared so it applies to the first message after the shift-click only.
+    const bridgeChat = consumeShiftNewChat();
+    if (bridgeChat) {
+      chrome.runtime.sendMessage({ type: "PARLEY_BRIDGE_CHAT", payload: { promptId } });
+    }
 
     const sendError = (errorMsg) => {
       activePromptId = null;
@@ -455,10 +475,6 @@
         );
         return;
       }
-    }
-
-    if (autoClickTaskSuccessYes(true)) {
-      await new Promise((r) => setTimeout(r, 350));
     }
 
     const inputEl = await waitForComposerInput(4500);
@@ -556,7 +572,6 @@
                 error: null,
               },
             });
-            setTimeout(() => autoClickTaskSuccessYes(true), 200);
             return;
           }
         }
@@ -576,21 +591,16 @@
         error: latestParts.content ? null : "Arena response timed out after 4 minutes.",
       },
     });
-    setTimeout(() => autoClickTaskSuccessYes(true), 200);
   }
-
-  setupTaskSuccessObserver();
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "PARLEY_QUERY_STATUS") {
-      if (!activePromptId) {
-        autoClickTaskSuccessYes(false);
-      }
       sendResponse({
         arenaTabOpen: true,
         agentModeReady: detectAgentMode(),
         signedInHint: detectSignedIn(),
         busy: Boolean(activePromptId),
+        shiftNewChatArmed: shiftNewChatPending,
       });
       return false;
     }

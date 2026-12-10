@@ -21,7 +21,17 @@ function describeTools(tools: RobloxTool[]): string {
   }).join('\n').slice(0, 12000);
 }
 
-export function RobloxStudioPanel({ onToast }: { onToast: (tone: 'info' | 'success' | 'error', msg: string) => void }) {
+/**
+ * The Studio panel, kept for connecting and for the standalone test chat.
+ *
+ * `compact` hides the built-in chat and keeps only the connection controls: in
+ * a Roblox chat the conversation is the chat window, so a second chat box here
+ * would be two places to type and no way to tell which one the model answers.
+ */
+export function RobloxStudioPanel({ onToast, compact = false }: {
+  onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
+  compact?: boolean;
+}) {
   const [status, setStatus] = useState<RobloxStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Turn[]>([]);
@@ -211,24 +221,35 @@ export function RobloxStudioPanel({ onToast }: { onToast: (tone: 'info' | 'succe
         </details>
       )}
 
-      <div className="roblox-chat" aria-live="polite">
-        {history.length === 0 && <p className="roblox-empty">Connect Studio, choose a model, then ask for something like “List the scripts in this place and explain them.” No changes happen until you approve a tool call.</p>}
-        {history.map((turn, index) => <div key={index} className={`roblox-turn ${turn.role}`}><strong>{turn.role === 'user' ? 'You' : provider === 'local' ? `Local · ${engine?.modelName ?? 'model'}` : `${provider} · ${model}`}</strong><pre>{turn.content}</pre></div>)}
-        {running && <p className="roblox-empty">Model is working…</p>}
-      </div>
-
-      {pending && (
-        <div className="roblox-approval" role="alertdialog" aria-label="Approve Roblox tool call">
-          <strong><AlertTriangle size={15} /> Approve `{pending.tool.name}`</strong>
-          <p>{pending.tool.requiresApproval ? 'This tool can change your open place. Read the arguments before running it.' : 'This tool is read-only.'}</p>
-          <pre>{JSON.stringify(pending.args, null, 2).slice(0, 4000)}</pre>
-          <div>
-            <button className="roblox-btn roblox-primary" disabled={busy} onClick={() => void callTool(pending.tool, pending.args)}>Run tool</button>
-            <button className="roblox-btn" disabled={busy} onClick={() => { setPending(null); void continueAfterTool('The user declined this tool call. Do not retry it unless they ask.'); }}>Decline</button>
+      {compact ? (
+        <p className="roblox-empty">
+          Studio is connected from here. To use it, open or start a chat and turn on
+          <strong> Roblox</strong> in the message toolbar: every tool call is shown there and
+          still needs your approval.
+        </p>
+      ) : (
+        <>
+          <div className="roblox-chat" aria-live="polite">
+            {history.length === 0 && <p className="roblox-empty">Connect Studio, choose a model, then ask for something like "List the scripts in this place and explain them." No changes happen until you approve a tool call.</p>}
+            {history.map((turn, index) => <div key={index} className={`roblox-turn ${turn.role}`}><strong>{turn.role === 'user' ? 'You' : provider === 'local' ? `Local · ${engine?.modelName ?? 'model'}` : `${provider} · ${model}`}</strong><pre>{turn.content}</pre></div>)}
+            {running && <p className="roblox-empty">Model is working…</p>}
           </div>
-        </div>
+
+          {pending && (
+            <div className="roblox-approval" role="alertdialog" aria-label="Approve Roblox tool call">
+              <strong><AlertTriangle size={15} /> Approve `{pending.tool.name}`</strong>
+              <p>{pending.tool.requiresApproval ? 'This tool can change your open place. Read the arguments before running it.' : 'This tool is read-only.'}</p>
+              <pre>{JSON.stringify(pending.args, null, 2).slice(0, 4000)}</pre>
+              <div>
+                <button className="roblox-btn roblox-primary" disabled={busy} onClick={() => void callTool(pending.tool, pending.args)}>Run tool</button>
+                <button className="roblox-btn" disabled={busy} onClick={() => { setPending(null); void continueAfterTool('The user declined this tool call. Do not retry it unless they ask.'); }}>Decline</button>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
+      {!compact && (
       <div className="roblox-composer">
         <div className="roblox-model-row">
           <label>Provider
@@ -247,6 +268,7 @@ export function RobloxStudioPanel({ onToast }: { onToast: (tone: 'info' | 'succe
         </div>
         {activity.length > 0 && <p className="roblox-activity">Recent: {activity.join(' · ')}</p>}
       </div>
+      )}
     </section>
   );
 }

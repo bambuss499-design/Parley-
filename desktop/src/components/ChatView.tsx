@@ -6,6 +6,7 @@ import { brandForTheme } from '../brand';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { save } from '@tauri-apps/plugin-dialog';
 import {
+  AlertTriangle,
   ArrowDown,
   Users,
   Brain,
@@ -42,6 +43,7 @@ import type {
   PersonalityPreset,
 } from '../types';
 import { Composer } from './Composer';
+import type { PendingTool } from '../robloxToolCall';
 import { MessageBubble } from './MessageBubble';
 import { WorkspacePanel } from './WorkspacePanel';
 import { CiTerminal } from './CiTerminal';
@@ -93,6 +95,18 @@ interface ChatViewProps {
   onEditUser: (userMsg: ChatMessage, newText: string) => void;
   onNavigate: (tab: NavTab) => void;
   onToast: (tone: 'info' | 'success' | 'error', msg: string) => void;
+  /** Roblox Studio chat mode for this conversation. */
+  roblox?: {
+    on: boolean;
+    connected: boolean;
+    toolCount: number;
+    onToggle: () => void;
+  };
+  /** A Studio tool the model asked for, waiting on an explicit yes. */
+  pendingTool?: PendingTool | null;
+  onRunTool?: (tool: PendingTool) => void;
+  onDeclineTool?: () => void;
+  toolBusy?: boolean;
 }
 
 const STARTER_PROMPTS = [
@@ -166,6 +180,11 @@ export function ChatView({
   onEditUser,
   onNavigate,
   onToast,
+  roblox,
+  pendingTool,
+  onRunTool,
+  onDeclineTool,
+  toolBusy,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -263,7 +282,23 @@ export function ChatView({
   return (
     <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
-        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>{spend.totalTokens > 0 && <span className="chat-spend" title={spend.anyEstimate ? 'Estimated from message length; provider usage may differ.' : 'Token usage reported by the model.'}>{formatSpend(spend.totalTokens, spend.totalUsd, spend.priced, spend.anyEstimate)}</span>}<button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle"><Users size={16} /> Team canvas</button>}<button onClick={() => { setCiOpen(true); setActivityOpen(false); setDrawerOpen(false); setTeamOpen(false); }} className="activity-toggle" title="Run local build and test commands"><Terminal size={16} /> CI</button><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
+        <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>
+          {roblox?.on && (
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-md border flex items-center gap-1 shrink-0"
+              style={{
+                borderColor: roblox.connected ? 'var(--ok)' : 'var(--warn)',
+                color: roblox.connected ? 'var(--ok)' : 'var(--warn)',
+                background: 'var(--glass-bg-soft)',
+              }}
+              title={roblox.connected
+                ? `${roblox.toolCount} Roblox Studio tools available. Every change needs your approval.`
+                : 'This is a Roblox chat, but Studio is not connected.'}
+            >
+              Roblox {roblox.connected ? `· ${roblox.toolCount} tools` : '· not connected'}
+            </span>
+          )}
+          {spend.totalTokens > 0 && <span className="chat-spend" title={spend.anyEstimate ? 'Estimated from message length; provider usage may differ.' : 'Token usage reported by the model.'}>{formatSpend(spend.totalTokens, spend.totalUsd, spend.priced, spend.anyEstimate)}</span>}<button onClick={() => { setMechanicalKeys(!keysOn); playMechanicalKey('type'); }} aria-pressed={keysOn} title="Mechanical key sounds while typing and generating" className="activity-toggle">⌨ Keys {keysOn ? 'on' : 'off'}</button>{conversation && <button onClick={() => { setTeamOpen(open => !open); setActivityOpen(false); setDrawerOpen(false); }} disabled={devTeamBusy} aria-expanded={teamOpen} className="activity-toggle"><Users size={16} /> Team canvas</button>}<button onClick={() => { setCiOpen(true); setActivityOpen(false); setDrawerOpen(false); setTeamOpen(false); }} className="activity-toggle" title="Run local build and test commands"><Terminal size={16} /> CI</button><button onClick={() => { setActivityOpen((open) => !open); setDrawerOpen(false); if (!devTeamBusy) setTeamOpen(false); }} disabled={devTeamBusy} aria-expanded={activityOpen} className="activity-toggle"><PanelRight size={16} /> Sources and activity</button></div>
         {autoRunning && <div role="status" className="px-4 py-2 border-b flex items-center justify-between text-sm" style={{ borderColor: 'var(--line)', color: 'var(--fg-2)' }}><span>Read-only autopilot: {autoStatus}</span><button className="rounded-lg border px-3 py-1" onClick={onStopAutopilot}>Stop</button></div>}
         {/* Top Chat Toolbar */}
         <div
@@ -675,6 +710,62 @@ export function ChatView({
           <button type="button" onClick={onDisableCooldown} className="rounded-lg border px-2.5 py-1 font-semibold" style={{ borderColor: 'var(--accent-line)' }}>Turn off cooldown</button>
         </div>
       )}
+      {pendingTool && (
+        <div className="px-4 pb-2 max-w-[752px] w-full mx-auto">
+          <div
+            className="rounded-xl border p-3.5"
+            style={{
+              borderColor: 'var(--warn)',
+              background: 'var(--glass-bg)',
+            }}
+            role="alertdialog"
+            aria-label={`Approve ${pendingTool.tool.name}`}
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--warn)' }} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold m-0" style={{ color: 'var(--text-primary)' }}>
+                  Run <code className="text-xs">{pendingTool.tool.name}</code>?
+                </p>
+                <p className="text-xs mt-1 mb-2" style={{ color: 'var(--text-secondary)' }}>
+                  {pendingTool.tool.requiresApproval
+                    ? 'This tool can change your open place. Read the arguments before running it.'
+                    : 'This tool only reads from your open place.'}
+                </p>
+                <pre
+                  className="text-[11px] rounded-lg p-2 overflow-x-auto max-h-40 m-0"
+                  style={{ background: 'var(--sunk)', color: 'var(--text-secondary)' }}
+                >
+                  {JSON.stringify(pendingTool.args, null, 2).slice(0, 4000)}
+                </pre>
+                <div className="flex items-center gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    disabled={toolBusy}
+                    onClick={() => onRunTool?.(pendingTool)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    style={{ background: 'var(--accent-primary)', color: '#0b0d12' }}
+                  >
+                    {toolBusy ? 'Running…' : 'Run tool'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={toolBusy}
+                    onClick={() => onDeclineTool?.()}
+                    className="px-3 py-1.5 rounded-lg text-xs border cursor-pointer disabled:opacity-50"
+                    style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
+                  >
+                    Decline
+                  </button>
+                  <span className="text-[11px] ml-auto" style={{ color: 'var(--text-muted)' }}>
+                    Nothing reaches Studio until you run it.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <Composer
         input={input}
         onChangeInput={onChangeInput}
@@ -695,6 +786,7 @@ export function ChatView({
         activePersonality={activePersonality}
         brand={brand}
         onToast={onToast}
+        roblox={roblox}
       />
       </div>
 

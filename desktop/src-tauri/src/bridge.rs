@@ -313,6 +313,17 @@ async fn handle_http_connection(
             write_http_response(&mut stream, "200 OK", &json_str).await
         }
 
+        ("POST", "/bridge/bridge-chat") => {
+            // A chat was opened in the tab with shift held, so the extension is
+            // treating it as a bridge chat. Nothing is stored: the bridge chat
+            // is a property of the tab's conversation, and the extension only
+            // reports it so the app can say which chat it is. An unmatched route
+            // here would make the extension's post fail and log an error for
+            // something harmless, which is why it exists at all.
+            let json_str = json!({ "ok": true }).to_string();
+            write_http_response(&mut stream, "200 OK", &json_str).await
+        }
+
         ("POST", "/bridge/heartbeat") => {
             let (st, next_job, cancel_id) = {
                 let mut g = bridge.inner.lock().await;

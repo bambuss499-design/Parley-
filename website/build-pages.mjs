@@ -148,7 +148,6 @@ ${toc(page.blocks) ? '    </div>\n' : ''}  </main>`;
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="page-atmos" aria-hidden="true"></div>
-  <div class="page-grain" aria-hidden="true"></div>
 
   <main id="main">
     <div class="wrap">

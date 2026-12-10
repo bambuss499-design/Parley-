@@ -213,6 +213,8 @@ export interface Conversation {
   title: string;
   personalityId: string;
   kind: 'local' | 'arena_agent' | 'arena_api';
+  /** This chat is a Roblox Studio chat: answers may request Studio tools. */
+  roblox?: boolean;
   createdAt: number;
   updatedAt: number;
   lastPreview: string;
