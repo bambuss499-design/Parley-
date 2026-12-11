@@ -214,14 +214,21 @@ impl ArenaBridge {
     ) -> bool {
         let resolved = {
             let mut g = self.inner.lock().await;
-            match g.choices.iter_mut().find(|c| c.choice_id == choice_id) {
-                Some(choice) => {
+            // The borrow has to end before `g.last_choice` is written: holding a
+            // mutable borrow of `g.choices` while assigning through `g` is two
+            // borrows of the same struct, which the compiler refuses.
+            let recorded = g
+                .choices
+                .iter_mut()
+                .find(|c| c.choice_id == choice_id)
+                .map(|choice| {
                     choice.chosen = Some(chosen.to_string());
-                    g.last_choice = Some(choice.clone());
-                    Some(choice.clone())
-                }
-                None => None,
+                    choice.clone()
+                });
+            if let Some(ref choice) = recorded {
+                g.last_choice = Some(choice.clone());
             }
+            recorded
         };
         match resolved {
             Some(choice) => {
