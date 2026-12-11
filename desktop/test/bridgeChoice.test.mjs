@@ -86,6 +86,7 @@ function loadChoiceModule() {
     grab('hasShortLabels'),
     grab('readTaskSuccessCard'),
     grab('rememberAnswer'),
+    grab('wasJustAnswered'),
     grab('applyChoice'),
   ].join('\n');
 
@@ -124,14 +125,22 @@ test('only the label that was chosen is pressed, and only for the live card', ()
   const { readTaskSuccessCard, applyChoice, clicked } = loadChoiceModule();
   const card = readTaskSuccessCard();
 
-  assert.equal(applyChoice('not-the-card', 'Yes'), false, 'a stale id must not click anything');
+  // A label the card does not offer is never pressed.
+  assert.equal(applyChoice(card.choiceId, 'Definitely'), false);
   assert.equal(clicked.length, 0);
 
   assert.equal(applyChoice(card.choiceId, 'No'), true);
   assert.deepEqual(clicked, ['No'], 'exactly the chosen label, exactly once');
 
+  // The same card is not answered twice while the answer is fresh.
   assert.equal(applyChoice(card.choiceId, 'Yes'), false, 'the same card is not answered twice');
   assert.deepEqual(clicked, ['No']);
+
+  // A stale id is fine when the label is on the card in front of the person: the
+  // page re-renders between reporting and answering, and requiring the id to
+  // match silently dropped the answer.
+  assert.equal(applyChoice('an-older-id', 'Yes'), true);
+  assert.deepEqual(clicked, ['No', 'Yes']);
 });
 
 test('an unknown label is refused rather than guessed at', () => {

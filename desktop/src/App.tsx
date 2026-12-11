@@ -3,7 +3,7 @@ import { brandForTheme } from './brand';
 import { closeDecision } from './windowClose';
 import { clearTeamStorage, loadTeamConfig, teamContext } from './team';
 import { getDefaultChatKind } from './chatDefaults';
-import { robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
+import { robloxCompactInstructions, robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
 import type { PendingTool, RobloxTool } from './robloxToolCall';
 import type { BridgeChoice } from './types';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
@@ -1232,7 +1232,7 @@ export function App() {
       // types `text` into the tab's composer, so anything concatenated here is a
       // message the person can read and that is resent every turn: that is why
       // a Studio system prompt was visible in their chat and repeated.
-      const bridgeInstructions = robloxChat ? robloxSystemPrompt(robloxTools) : null;
+      const bridgeInstructions = robloxChat ? robloxCompactInstructions(robloxTools) : null;
       try {
         await api.sendArenaBridgePrompt({
           promptId: streamId,

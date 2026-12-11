@@ -59,7 +59,9 @@ ${described}`;
  */
 export function robloxCompactInstructions(tools: RobloxTool[]): string {
   if (tools.length === 0) {
-    return 'Roblox Studio is not connected in Parley, so you have no Studio tools. Do not write a json block or invent a tool name. Say once that Studio is not connected and stop.';
+    return `This is a Parley Roblox chat. Roblox Studio is NOT connected, so you have no tools and cannot see or change any place.
+
+If the person asks for anything in Studio, say exactly that: "Roblox Studio is not connected in Parley." Then tell them to press the Roblox button in Parley's message toolbar with a place open in Studio. Do not say anything about Arena connectors or which apps are turned on — that is a different product's setting and it is not the reason. Do not write a json block. Do not invent a tool name.`;
   }
   const names = tools.map((tool) => tool.name).slice(0, 40).join(', ');
   return `You are in a Parley Roblox chat. To call a Studio tool, reply with exactly one fenced json block and no other prose: {"tool":"<name>","arguments":{...}} using only these names: ${names}. Get studio_id from list_roblox_studios first if you do not have it. Never send placeholder text. Every call is approved by the person before it runs.`;

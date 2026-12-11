@@ -5,9 +5,6 @@
   let keepalivePort = null;
   let activePromptId = null;
   let cancelRequested = false;
-  // The last instruction block sent into this tab, so an identical one is not
-  // typed again on the next turn. One conversation, one set of instructions.
-  let lastInstructionsKey = "";
   // Identity for a card element, so two cards with identical words are still
   // two questions. Declared here because the reader below runs before the
   // helper that used to hold it.
@@ -15,6 +12,62 @@
   const cardIds = new WeakMap();
   const INSTRUCTIONS_MARKER = "--- Parley instructions (not written by you) ---";
   const INSTRUCTIONS_END = "--- end Parley instructions ---";
+  const HIDDEN_ATTR = "data-parley-hidden";
+
+  /**
+   * Hide the instruction block in the tab, so only the person's words are on
+   * screen.
+   *
+   * The instructions have to be in the submitted text: the tab has no system
+   * channel and the model needs them every turn or it forgets what it is. But
+   * nobody needs to read them, and a wall of prompt above every message is what
+   * made the chat look broken.
+   *
+   * So the text is sent and the element that renders it is hidden. The model
+   * reads what was submitted; the person sees their own sentence.
+   */
+  function hideInstructionEcho() {
+    sweepInstructionNodes();
+    if (hideObserverStarted) return;
+    hideObserverStarted = true;
+    try {
+      const root = document.body || document.documentElement;
+      if (!root) return;
+      let scheduled = null;
+      new MutationObserver(() => {
+        if (scheduled) return;
+        scheduled = setTimeout(() => {
+          scheduled = null;
+          try { sweepInstructionNodes(); } catch { /* page changed under us */ }
+        }, 300);
+      }).observe(root, { childList: true, subtree: true });
+    } catch {
+      // No observer: the sweep still runs once per prompt.
+    }
+  }
+
+  let hideObserverStarted = false;
+
+  /**
+   * Hide the smallest element that contains the marker.
+   *
+   * Smallest, because the marker and the person's sentence usually render as
+   * sibling blocks in one message. Hiding the message would hide what they wrote.
+   */
+  function sweepInstructionNodes() {
+    for (const el of document.querySelectorAll("p, pre, div, span, li")) {
+      if (el.getAttribute(HIDDEN_ATTR) === "1") continue;
+      if (!(el.textContent || "").includes(INSTRUCTIONS_MARKER)) continue;
+      let smallest = el;
+      for (const child of el.children) {
+        if ((child.textContent || "").includes(INSTRUCTIONS_MARKER)) { smallest = child; break; }
+      }
+      if (smallest === el) {
+        el.setAttribute(HIDDEN_ATTR, "1");
+        el.style.display = "none";
+      }
+    }
+  }
   // Arena appends a "Was this task successful?" card with Yes and No buttons
   // when a turn ends.
   //
@@ -143,12 +196,20 @@
    */
   function applyChoice(choiceId, chosen) {
     if (!choiceId || !chosen) return false;
-    if (appliedChoiceId === choiceId) return false;
+    if (appliedChoiceId === choiceId && wasJustAnswered(choiceId)) return false;
     const live = readTaskSuccessCard();
-    if (!live || live.choiceId !== choiceId) {
-      // The card changed under us. Do not guess: the app will show the new one.
-      return false;
-    }
+    if (!live) return false;
+
+    // The id identifies the element that was reported, and the page re-renders
+    // between reporting it and the answer arriving. Requiring an exact id match
+    // meant the answer came back, the card was on screen, the button was there,
+    // and nothing happened.
+    //
+    // So: if the id still matches, this is certainly the same card. If it does
+    // not, the button is only pressed when the label exists in the card that is
+    // actually on screen, which is still strictly narrower than clicking Yes
+    // somewhere on the page. A card that has gone produces no button, and no
+    // click.
     const button = live.buttons.find(
       (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim() === chosen
     );
@@ -169,7 +230,9 @@
    */
   let announcedChoiceId = null;
   function announceChoiceIfAny() {
-    if (activePromptId) return; // mid-turn: not the end-of-turn card
+    // No `activePromptId` guard: it stays set until the job clears it, and the
+    // card can render before that. Guarding on it announced the first card and
+    // dropped every later one.
     const asked = reportableChoice();
     if (!asked.choice) {
       if (!asked.choiceId) announcedChoiceId = null;
@@ -187,11 +250,32 @@
   const answeredCards = new Map();
 
   function rememberAnswer(choiceId, chosen) {
-    answeredCards.set(choiceId, chosen);
-    if (answeredCards.size > 60) {
-      const first = answeredCards.keys().next().value;
-      answeredCards.delete(first);
+    // Bounded by time as well as count. A card id belongs to one element, and
+    // elements are replaced; an entry that never expires is a card that can
+    // never be asked about again. That is how the picker stopped working after
+    // the first turn: the map filled with ids that could never match again.
+    answeredCards.set(choiceId, { chosen, at: Date.now() });
+    if (answeredCards.size > 40) {
+      let oldestId = null;
+      let oldestAt = Infinity;
+      for (const [id, entry] of answeredCards) {
+        if (entry.at < oldestAt) { oldestAt = entry.at; oldestId = id; }
+      }
+      if (oldestId) answeredCards.delete(oldestId);
     }
+  }
+
+  /** True only while the card that was answered is still the one on screen. */
+  function wasJustAnswered(choiceId) {
+    const entry = answeredCards.get(choiceId);
+    if (!entry) return false;
+    // Long enough to stop a double click, short enough that the next card, which
+    // is a different element, is never mistaken for this one.
+    if (Date.now() - entry.at > 8000) {
+      answeredCards.delete(choiceId);
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -204,7 +288,7 @@
   function reportableChoice() {
     const live = readTaskSuccessCard();
     if (!live) return { choice: null, choiceId: null };
-    if (answeredCards.has(live.choiceId)) return { choice: null, choiceId: live.choiceId };
+    if (wasJustAnswered(live.choiceId)) return { choice: null, choiceId: live.choiceId };
 
     // Auto mode is the old behaviour, but chosen by the person. It answers the
     // yes option here rather than waiting a heartbeat, so the card does not sit
@@ -689,15 +773,18 @@
     // person's own chat, in full, over and over.
     //
     // The tab has no separate system channel, so the instructions are carried
-    // above the message behind a marker the person can see is not them talking,
-    // and only when they changed. `lastInstructionsKey` skips the resend when
-    // the tool list is the same as the previous turn.
+    // above the message behind a marker. They go out on every turn: skipping the
+    // resend is what made the model forget it was a Studio chat on message two.
+    // The rendered block is hidden by hideInstructionEcho(), so the person does
+    // not read it, but the model still receives it.
     const instructions = typeof job.instructions === "string" ? job.instructions.trim() : "";
-    const instructionKey = instructions ? `${instructions.length}:${instructions.slice(0, 64)}` : "";
     let composed = job.text || "";
-    if (instructions && instructionKey !== lastInstructionsKey) {
-      lastInstructionsKey = instructionKey;
+    if (instructions) {
+      // Every turn. Skipping the resend is what broke the mode: on the second
+      // message the model had no idea it was a Studio chat, so it answered like
+      // a plain chat model and said Studio was not offered there.
       composed = `${INSTRUCTIONS_MARKER}\n${instructions}\n${INSTRUCTIONS_END}\n\n${composed}`;
+      hideInstructionEcho();
     }
 
     await pasteImagesIfPresent(inputEl, job.images);

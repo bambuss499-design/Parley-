@@ -47,7 +47,8 @@ function load() {
   const code = [
     'let appliedChoiceId = null; let choiceAutoMode = false; const answeredCards = new Map(); let cardSerial = 0; const cardIds = new WeakMap();',
     grab('isVisible'), grab('findTaskSuccessContainer'), grab('hasShortLabels'),
-    grab('readTaskSuccessCard'), grab('rememberAnswer'), grab('applyChoice'),
+    grab('readTaskSuccessCard'), grab('rememberAnswer'),
+    grab('wasJustAnswered'), grab('applyChoice'),
   ].join('\n');
   let cards = [];
   const document = {
@@ -98,14 +99,27 @@ test('answering a card does not silence the next one', () => {
   assert.equal(second._buttons[1]._clicked, 1);
 });
 
-test('an id that does not match the live card clicks nothing', () => {
+test('an answer only presses a label that exists on the live card', () => {
   const page = load();
   const card = makeCard(['Yes', 'No']);
   page.setCards([card]);
   const live = page.readTaskSuccessCard();
-  assert.equal(page.applyChoice('card-from-an-older-page', 'Yes'), false);
-  assert.equal(card._buttons[0]._clicked, undefined, 'a stale answer must press nothing');
-  assert.equal(page.applyChoice(live.choiceId, 'Yes'), true);
+
+  // A label the card does not offer cannot be pressed, whatever the id says.
+  assert.equal(page.applyChoice(live.choiceId, 'Definitely not'), false);
+  assert.equal(card._buttons[0]._clicked, undefined);
+
+  // A stale id is accepted when the label really is on the card in front of the
+  // person. The page re-renders between reporting a card and the answer coming
+  // back, and requiring the id to match meant the answer arrived and nothing
+  // happened. Pressing a label that is present is still narrower than clicking
+  // Yes somewhere on the page.
+  assert.equal(page.applyChoice('card-from-an-older-page', 'Yes'), true);
+  assert.equal(card._buttons[0]._clicked, 1);
+
+  // And with no card at all, nothing is pressed.
+  page.setCards([]);
+  assert.equal(page.applyChoice(live.choiceId, 'No'), false);
 });
 
 test('the identity does not come from the question text', () => {
