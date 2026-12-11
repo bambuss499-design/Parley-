@@ -277,6 +277,20 @@ export interface BridgeStatus {
   note: string;
 }
 
+/**
+ * A question the Arena page is asking, held open until the person answers.
+ *
+ * The extension reads the card's real question and option labels; it never
+ * assumes the buttons say Yes and No, and it never presses one on its own.
+ */
+export interface BridgeChoice {
+  choiceId: string;
+  prompt: string;
+  options: string[];
+  chosen: string | null;
+  note: string;
+}
+
 export interface BridgeStreamEvent {
   promptId: string;
   content: string;

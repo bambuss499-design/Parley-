@@ -5,6 +5,7 @@ import type {
   BridgeCompleteEvent,
   BridgeStatus,
   BridgeStreamEvent,
+  BridgeChoice,
   ChatDeltaEvent,
   ChatDoneEvent,
   ChatMessage,
@@ -176,6 +177,14 @@ export const api = {
   exportArenaExtensionZip: (destZipPath: string) =>
     invoke<string>('export_arena_extension_zip', { destZipPath }),
   openArenaWebsite: () => invoke<void>('open_arena_website'),
+  // Questions the arena.ai page is asking, answered from here rather than in a
+  // background tab. The extension reports the card; these decide it.
+  setBridgeChoiceAuto: (enabled: boolean): Promise<boolean> =>
+    invoke<boolean>('set_bridge_choice_auto', { enabled }),
+  bridgeChoices: (): Promise<BridgeChoice[]> =>
+    invoke<BridgeChoice[]>('get_pending_bridge_choices'),
+  answerBridgeChoice: (choiceId: string, chosen: string): Promise<boolean> =>
+    invoke<boolean>('answer_bridge_choice', { choiceId, chosen }),
 };
 
 export const events = {
@@ -199,6 +208,8 @@ export const events = {
     listen('workspace-changed', () => cb()),
   onBridgeStatus: (cb: (st: BridgeStatus) => void): Promise<UnlistenFn> =>
     listen<BridgeStatus>('bridge-status', (e) => cb(e.payload)),
+  onBridgeChoice: (cb: (ev: BridgeChoice) => void): Promise<UnlistenFn> =>
+    listen<BridgeChoice>('bridge-choice', (e) => cb(e.payload)),
   onBridgeStream: (cb: (ev: BridgeStreamEvent) => void): Promise<UnlistenFn> =>
     listen<BridgeStreamEvent>('bridge-stream', (e) => cb(e.payload)),
   onBridgeComplete: (cb: (ev: BridgeCompleteEvent) => void): Promise<UnlistenFn> =>

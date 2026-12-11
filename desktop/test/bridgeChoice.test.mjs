@@ -1,0 +1,165 @@
+// The card the page shows is mirrored into the app and pressed only when the
+// person answers. These run the real functions from content.js against a DOM,
+// so a pass is a trace of the shipped path rather than a restatement of it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const content = readFileSync(resolve(ROOT, '../extension/content.js'), 'utf8');
+const background = readFileSync(resolve(ROOT, '../extension/background.js'), 'utf8');
+
+/**
+ * Load the choice functions out of the content script into a fake page.
+ *
+ * The functions are extracted by brace matching rather than copied, so they
+ * cannot drift from what ships.
+ */
+async function loadChoiceModule(html) {
+  const { JSDOM } = await import('../node_modules/jsdom/lib/api.js').catch(() =>
+    import('/home/user/Parley-/.browsertest/node_modules/jsdom/lib/api.js')
+  );
+  const dom = new JSDOM(html);
+  const w = dom.window;
+
+  // jsdom has no innerText and no layout. The script uses both, as a browser
+  // does, so provide them.
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', {
+    get() { return (this.textContent || '').replace(/\s+/g, ' ').trim(); },
+    configurable: true,
+  });
+  Object.defineProperty(w.HTMLElement.prototype, 'offsetParent', {
+    get() { return this.ownerDocument.body; },
+    configurable: true,
+  });
+  w.HTMLElement.prototype.getBoundingClientRect = () => ({
+    width: 100, height: 20, top: 0, left: 0, bottom: 20, right: 100,
+  });
+
+  const clicked = [];
+  for (const button of w.document.querySelectorAll('button')) {
+    button.addEventListener('click', () => clicked.push(button.textContent.trim()));
+  }
+
+  const grab = (name) => {
+    const start = content.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `${name} must exist in content.js`);
+    let depth = 0;
+    let i = content.indexOf('{', start);
+    for (; i < content.length; i += 1) {
+      if (content[i] === '{') depth += 1;
+      else if (content[i] === '}') { depth -= 1; if (depth === 0) break; }
+    }
+    return content.slice(start, i + 1);
+  };
+
+  const code = [
+    'let appliedChoiceId = null;',
+    'let choiceAutoMode = false;',
+    'const answeredCards = new Map();',
+    grab('isVisible'),
+    grab('findTaskSuccessContainer'),
+    grab('hasShortLabels'),
+    grab('readTaskSuccessCard'),
+    grab('fnv1a'),
+    grab('rememberAnswer'),
+    grab('applyChoice'),
+  ].join('\n');
+
+  const build = new Function('document', 'window', `${code}
+    return { readTaskSuccessCard, applyChoice, answeredCards };`);
+  return { ...build(w.document, w), clicked, window: w };
+}
+
+const CARD = `<!doctype html><html><body>
+  <div id="card"><p>Was this task successful?</p>
+    <button>Yes</button><button>No</button></div>
+</body></html>`;
+
+test('the card is read as a question with the page\'s own option labels', async () => {
+  const { readTaskSuccessCard } = await loadChoiceModule(CARD);
+  const card = readTaskSuccessCard();
+  assert.ok(card, 'the card must be found');
+  assert.match(card.question, /was this task successful/i);
+  assert.deepEqual(card.options, ['Yes', 'No'], 'the labels come from the buttons, not from us');
+  assert.ok(card.choiceId.length > 0);
+});
+
+test('the card is found even when its labels render without separators', () => {
+  // The earlier detector required `\byes\b` in the card's text. A card laid out
+  // with inline-flex produces "successful?YesNo", where neither word has a
+  // boundary on both sides, so the card was invisible and no question ever
+  // reached the app. Detection is by buttons now, not by string matching.
+  assert.ok(
+    !content.includes('\\byes\\b'),
+    'the boundary test was the bug and must not survive in either detector'
+  );
+  assert.match(content, /function hasShortLabels\(/);
+  assert.match(content, /hasShortLabels\(el\)/);
+});
+
+test('only the label that was chosen is pressed, and only for the live card', async () => {
+  const { readTaskSuccessCard, applyChoice, clicked } = await loadChoiceModule(CARD);
+  const card = readTaskSuccessCard();
+
+  assert.equal(applyChoice('not-the-card', 'Yes'), false, 'a stale id must not click anything');
+  assert.equal(clicked.length, 0);
+
+  assert.equal(applyChoice(card.choiceId, 'No'), true);
+  assert.deepEqual(clicked, ['No'], 'exactly the chosen label, exactly once');
+
+  assert.equal(applyChoice(card.choiceId, 'Yes'), false, 'the same card is not answered twice');
+  assert.deepEqual(clicked, ['No']);
+});
+
+test('an unknown label is refused rather than guessed at', async () => {
+  const { readTaskSuccessCard, applyChoice, clicked } = await loadChoiceModule(CARD);
+  const card = readTaskSuccessCard();
+  assert.equal(applyChoice(card.choiceId, 'Definitely'), false);
+  assert.equal(clicked.length, 0);
+});
+
+test('nothing is clicked until the person answers, unless they asked for auto', () => {
+  // The old content script pressed Yes on a timer. That is what was removed, and
+  // it must not come back as a default.
+  assert.doesNotMatch(content, /setInterval\([^)]*autoClick/i, 'no polling clicker');
+  assert.match(content, /choiceAutoMode/, 'auto-answering exists only as an opt-in');
+  assert.match(content, /localStorage\.getItem\(CHOICE_AUTO_KEY\) === "1"/,
+    'and it starts off');
+  assert.match(content, /Always answer yes for me|choiceAuto/);
+});
+
+test('the extension reports the card on the heartbeat and obeys the answer', () => {
+  assert.match(background, /choice: st\?\.choice \|\| null/, 'the card travels with the heartbeat');
+  assert.match(background, /PARLEY_APPLY_CHOICE/, 'the answer goes to the tab');
+  // Acknowledge after the click, never before: a re-rendered card must keep its
+  // question rather than losing it to an answer that landed on nothing.
+  const applyBlock = background.slice(background.indexOf('data?.choice?.chosen'));
+  assert.ok(
+    applyBlock.indexOf('PARLEY_APPLY_CHOICE') < applyBlock.indexOf('choice-ack'),
+    'the click must happen before the acknowledgement'
+  );
+});
+
+test('the core keeps a question until it is answered or the page drops it', () => {
+  const bridge = readFileSync(resolve(ROOT, '../src-tauri/src/bridge.rs'), 'utf8');
+  assert.match(bridge, /pub async fn report_choice/, 'the card is recorded');
+  assert.match(bridge, /pub struct BridgeChoice/);
+  assert.match(bridge, /choice_id/, 'and carries an id so a stale answer cannot land on a new card');
+  assert.ok(bridge.includes('/bridge/choice-ack'), 'the extension can confirm consumption');
+  // Same card seen on many heartbeats is one question.
+  assert.match(bridge, /iter\(\)\s*\.find\(\|c\| c\.choice_id == incoming\.choice_id\)/);
+});
+
+test('the app shows the question and sends the answer', () => {
+  const app = readFileSync(resolve(ROOT, '../src/App.tsx'), 'utf8');
+  const view = readFileSync(resolve(ROOT, '../src/components/BridgeChoiceCard.tsx'), 'utf8');
+  assert.match(app, /onBridgeChoice/, 'the app listens for the question');
+  assert.match(app, /handleAnswerBridgeChoice/, 'and can answer it');
+  assert.match(view, /choice\.options\.map/, 'the buttons are the options the page reported');
+  assert.match(view, /Always answer yes for me/, 'auto is a choice the person makes');
+  // The card must not invent an answer of its own.
+  assert.doesNotMatch(view, /useEffect\([^)]*onAnswer/, 'the card must not answer itself');
+});

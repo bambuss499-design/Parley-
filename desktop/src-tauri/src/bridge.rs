@@ -61,11 +61,40 @@ pub struct BridgeCompleteEvent {
     pub error: Option<String>,
 }
 
+/// A question the page is asking the person, held open until they answer in
+/// the app.
+///
+/// The extension sees a "Was this task successful?" card and cannot decide it:
+/// the click is attributed to the person, and they may well want to say no. So
+/// the card becomes a row in Parley instead. The app owns the decision; the
+/// extension only reports that the card exists and obeys what comes back.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BridgeChoice {
+    /// Identifies one card, so a stale answer cannot resolve a newer card.
+    pub choice_id: String,
+    pub prompt: String,
+    pub options: Vec<String>,
+    /// Set once the person has answered; the value is one of `options`.
+    pub chosen: Option<String>,
+    /// Why the choice will be answered without the person if it is not.
+    pub note: String,
+}
+
 struct BridgeInner {
     status: BridgeStatus,
     queue: VecDeque<BridgePromptJob>,
     in_flight: Option<BridgePromptJob>,
     cancel_prompt_id: Option<String>,
+    /// Questions waiting on the person, oldest first.
+    choices: Vec<BridgeChoice>,
+    /// The most recent decision, kept until the extension confirms it consumed
+    /// the card. Without this an answer could be lost between two heartbeats.
+    last_choice: Option<BridgeChoice>,
+    /// Whether the person asked Parley to answer that card for them. Off by
+    /// default: a question is not answered on someone's behalf unless they say
+    /// so, which is the whole reason the auto-click was removed.
+    choice_auto: bool,
 }
 
 pub struct ArenaBridge {
@@ -93,6 +122,9 @@ impl Default for ArenaBridge {
                 queue: VecDeque::new(),
                 in_flight: None,
                 cancel_prompt_id: None,
+                choices: Vec::new(),
+                last_choice: None,
+                choice_auto: false,
             }),
         }
     }
@@ -118,6 +150,108 @@ impl ArenaBridge {
             g.status.note = "Extension disconnected — check that Chrome/Edge is open.".into();
         }
         g.status.clone()
+    }
+
+    /// Record a card the page is showing and that the extension will not press.
+    ///
+    /// Called on every heartbeat while the card is visible, so it must be
+    /// idempotent: the same card seen twice is one question, not two.
+    pub async fn report_choice(
+        &self,
+        app: &AppHandle,
+        incoming: BridgeChoice,
+    ) -> BridgeChoice {
+        let (choice, is_new) = {
+            let mut g = self.inner.lock().await;
+            if let Some(existing) = g
+                .choices
+                .iter()
+                .find(|c| c.choice_id == incoming.choice_id)
+            {
+                (existing.clone(), false)
+            } else {
+                // Do not stack up questions. One card at a time is what the page
+                // shows, and a queue of them would be a queue of guesses.
+                g.choices.clear();
+                g.choices.push(incoming.clone());
+                (incoming, true)
+            }
+        };
+        if is_new {
+            let _ = app.emit("bridge-choice", choice.clone());
+        }
+        choice
+    }
+
+    /// What the extension should do on this heartbeat: an answer to an
+    /// outstanding card, or nothing.
+    async fn take_choice_answer(&self, extension_seen: Option<&str>) -> Option<BridgeChoice> {
+        let mut g = self.inner.lock().await;
+
+        // The extension says which card is on screen. Anything else is stale:
+        // the page dismissed it or replaced it, and clicking into it later would
+        // press a button on a card about a different task.
+        match extension_seen {
+            Some(seen) => g.choices.retain(|c| c.choice_id == seen),
+            None => g.choices.clear(),
+        }
+
+        // Hand back a decision exactly once. It stays in `choices` until the
+        // extension acknowledges, so a lost heartbeat cannot lose the answer.
+        g.choices
+            .iter()
+            .find(|c| c.chosen.is_some())
+            .cloned()
+    }
+
+    /// The person's answer to a card. Returns false if the card is gone, which
+    /// happens if the page dismissed it before they got to it.
+    pub async fn resolve_choice(
+        &self,
+        app: &AppHandle,
+        choice_id: &str,
+        chosen: &str,
+    ) -> bool {
+        let resolved = {
+            let mut g = self.inner.lock().await;
+            match g.choices.iter_mut().find(|c| c.choice_id == choice_id) {
+                Some(choice) => {
+                    choice.chosen = Some(chosen.to_string());
+                    g.last_choice = Some(choice.clone());
+                    Some(choice.clone())
+                }
+                None => None,
+            }
+        };
+        match resolved {
+            Some(choice) => {
+                let _ = app.emit("bridge-choice", choice);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The cards waiting right now, for the app to render on open.
+    pub async fn pending_choices(&self) -> Vec<BridgeChoice> {
+        let g = self.inner.lock().await;
+        g.choices.iter().filter(|c| c.chosen.is_none()).cloned().collect()
+    }
+
+    /// Turn automatic Yes on or off, and return the state now in force.
+    pub async fn set_choice_auto(&self, enabled: bool) -> bool {
+        let mut g = self.inner.lock().await;
+        g.choice_auto = enabled;
+        g.choice_auto
+    }
+
+    /// Let the extension confirm it consumed the answer.
+    pub async fn ack_choice(&self, choice_id: &str) {
+        let mut g = self.inner.lock().await;
+        g.choices.retain(|c| c.choice_id != choice_id);
+        if g.last_choice.as_ref().map(|c| c.choice_id.as_str()) == Some(choice_id) {
+            g.last_choice = None;
+        }
     }
 
     pub async fn enqueue_prompt(
@@ -313,6 +447,15 @@ async fn handle_http_connection(
             write_http_response(&mut stream, "200 OK", &json_str).await
         }
 
+        // The extension pressed the button the person chose. Clearing here is
+        // what stops the same decision being delivered on every heartbeat.
+        ("POST", "/bridge/choice-ack") => {
+            if let Some(id) = payload.get("choiceId").and_then(|v| v.as_str()) {
+                bridge.ack_choice(id).await;
+            }
+            write_http_response(&mut stream, "200 OK", r#"{"ok":true}"#).await
+        }
+
         ("POST", "/bridge/bridge-chat") => {
             // A chat was opened in the tab with shift held, so the extension is
             // treating it as a bridge chat. Nothing is stored: the bridge chat
@@ -387,11 +530,31 @@ async fn handle_http_connection(
                 (g.status.clone(), next_job, cancel_id)
             };
 
+            // The card the page is showing, if any. Reported every heartbeat, so
+            // recording it is idempotent and a card that vanished clears itself.
+            if let Some(choice) = payload.get("choice").filter(|v| !v.is_null()) {
+                if let Ok(incoming) = serde_json::from_value::<BridgeChoice>(choice.clone()) {
+                    let _ = bridge.report_choice(&app, incoming).await;
+                }
+            }
+            let seen = payload
+                .get("choiceId")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let answer = bridge.take_choice_answer(seen.as_deref()).await;
+            let choice_auto = {
+                let g = bridge.inner.lock().await;
+                g.choice_auto
+            };
+
             let _ = app.emit("bridge-status", st);
             let resp = json!({
                 "ok": true,
                 "prompt": next_job,
-                "cancelPromptId": cancel_id
+                "cancelPromptId": cancel_id,
+                // Present only when the person has answered a card.
+                "choice": answer,
+                "choiceAuto": choice_auto
             })
             .to_string();
             write_http_response(&mut stream, "200 OK", &resp).await

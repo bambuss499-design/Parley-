@@ -703,6 +703,28 @@ async fn cancel_arena_bridge_prompt(
 }
 
 #[tauri::command]
+async fn set_bridge_choice_auto(state: State<'_, AppState>, enabled: bool) -> Result<bool, String> {
+    Ok(state.bridge.set_choice_auto(enabled).await)
+}
+
+#[tauri::command]
+async fn get_pending_bridge_choices(
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::bridge::BridgeChoice>, String> {
+    Ok(state.bridge.pending_choices().await)
+}
+
+#[tauri::command]
+async fn answer_bridge_choice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    choice_id: String,
+    chosen: String,
+) -> Result<bool, String> {
+    Ok(state.bridge.resolve_choice(&app, &choice_id, &chosen).await)
+}
+
+#[tauri::command]
 fn export_arena_extension_folder(
     app: AppHandle,
     target_parent_dir: String,
@@ -1031,6 +1053,9 @@ pub fn run() {
             get_bridge_status,
             send_arena_bridge_prompt,
             cancel_arena_bridge_prompt,
+            get_pending_bridge_choices,
+            answer_bridge_choice,
+            set_bridge_choice_auto,
             export_arena_extension_folder,
             export_arena_extension_zip,
             open_arena_website,

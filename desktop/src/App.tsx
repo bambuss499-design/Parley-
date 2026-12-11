@@ -5,6 +5,7 @@ import { clearTeamStorage, loadTeamConfig, teamContext } from './team';
 import { getDefaultChatKind } from './chatDefaults';
 import { robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
 import type { PendingTool, RobloxTool } from './robloxToolCall';
+import type { BridgeChoice } from './types';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
 import { historyForPrompt } from './chatHistory';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
@@ -114,6 +115,11 @@ export function App() {
   // rather than inside the chat view: the tool result has to go back into the
   // same conversation the request came from.
   const [pendingRobloxTool, setPendingRobloxTool] = useState<PendingTool | null>(null);
+  // A question the arena.ai page is asking, mirrored here so it can be answered
+  // without leaving the app. The extension reports it; this side decides it.
+  const [bridgeChoice, setBridgeChoice] = useState<BridgeChoice | null>(null);
+  const [choiceBusy, setChoiceBusy] = useState(false);
+  const [choiceAuto, setChoiceAuto] = useState(false);
   const [robloxToolBusy, setRobloxToolBusy] = useState(false);
   const [robloxConnected, setRobloxConnected] = useState(false);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>({
@@ -544,6 +550,19 @@ export function App() {
       })
       .then((u) => cleanups.push(u));
 
+    void api.bridgeChoices().then((list) => {
+      if (list.length > 0) setBridgeChoice(list[0]);
+    }).catch(() => {});
+
+    events
+      .onBridgeChoice((ev) => {
+        // A decision on this side echoes back with `chosen` set; that is the
+        // answer leaving, not a new question, so it must not re-render a card.
+        if (ev.chosen) return;
+        setBridgeChoice(ev);
+      })
+      .then((u) => cleanups.push(u));
+
     events
       .onBridgeStream((ev) => {
         const cur = activeStreamRef.current;
@@ -831,6 +850,43 @@ export function App() {
    * same chat. The answer is a normal turn, so it works exactly like any other
    * message: it streams in, it is saved, and it can be stopped.
    */
+  /**
+   * Answer the page's question.
+   *
+   * The choice is sent to the core, which hands it to the extension on its next
+   * heartbeat; the extension presses the button and acknowledges. Nothing here
+   * clicks anything directly, which is why the answer survives a slow heartbeat
+   * and why a card that vanished before the click simply stops being asked.
+   */
+  const handleAnswerBridgeChoice = async (chosen: string) => {
+    const current = bridgeChoice;
+    if (!current || choiceBusy) return;
+    setChoiceBusy(true);
+    try {
+      const ok = await api.answerBridgeChoice(current.choiceId, chosen);
+      if (!ok) {
+        pushToast('info', 'That question is no longer on the page, so there was nothing to click.');
+      }
+      setBridgeChoice(null);
+    } catch (err) {
+      setBridgeChoice(null);
+      pushToast('error', `Could not answer the page: ${String(err)}`);
+    } finally {
+      setChoiceBusy(false);
+    }
+  };
+
+  const handleToggleChoiceAuto = (enabled: boolean) => {
+    setChoiceAuto(enabled);
+    void api.setBridgeChoiceAuto(enabled).catch(() => {});
+    pushToast(
+      'info',
+      enabled
+        ? 'Parley will press Yes on that card for you from now on.'
+        : 'That card will wait for you to answer it in Parley.'
+    );
+  };
+
   const handleRunRobloxTool = async (tool: PendingTool) => {
     setRobloxToolBusy(true);
     try {
@@ -1608,6 +1664,11 @@ ${result.text}`;
                 toolCount: robloxTools.length,
                 onToggle: () => void handleToggleRobloxChat(),
               } : undefined}
+              bridgeChoice={bridgeChoice}
+              choiceBusy={choiceBusy}
+              choiceAuto={choiceAuto}
+              onAnswerChoice={(chosen) => void handleAnswerBridgeChoice(chosen)}
+              onToggleChoiceAuto={handleToggleChoiceAuto}
               pendingTool={pendingRobloxTool}
               onRunTool={(tool) => void handleRunRobloxTool(tool)}
               onDeclineTool={() => void handleDeclineRobloxTool()}

@@ -6,11 +6,19 @@
   let activePromptId = null;
   let cancelRequested = false;
   // Arena appends a "Was this task successful?" card with Yes and No buttons
-  // when a turn ends. Parley used to press Yes automatically, on the reasoning
-  // that the question is noise. It is not: it is a question the page is asking
-  // the person, the click is attributed to them, and a card that answers itself
-  // is worse than one that sits there. The card is now only recognised, never
-  // clicked: it marks the end of a turn, and its text stays out of the answer.
+  // when a turn ends.
+  //
+  // Parley used to press Yes automatically, on the reasoning that the question
+  // is noise. It is not: it is a question the page is asking the person, the
+  // click is attributed to them, and someone who wants to say no should be able
+  // to. But making the person leave the app, find the tab and click it
+  // themselves is also wrong, because they are working in Parley.
+  //
+  // So the card is neither pressed on their behalf nor left for them to find.
+  // It is reported to the app as a question with its options, the person picks
+  // one in Parley, and only then is the matching button pressed. Nothing here
+  // decides anything: this side reads the card and obeys the answer.
+  const CHOICE_AUTO_KEY = "parleyChoiceAuto";
 
   function findTaskSuccessContainer() {
     const all = Array.from(document.querySelectorAll("div, section, form, aside, [role='dialog']"));
@@ -23,8 +31,12 @@
         txt.length > 12 &&
         txt.length < 600 &&
         /was\s+this\s+task\s+successful\??/i.test(txt) &&
-        /\byes\b/i.test(txt) &&
-        /\bno\b/i.test(txt)
+        // Two short clickable labels must exist. Checking the container's text
+        // for the words is not enough: a card laid out with inline-flex renders
+        // as "successful?YesNo", where neither word has a boundary on both sides
+        // and no regex over that string can tell "YesNo" from "Yes" + "No"
+        // without guessing. The buttons are separate elements, so ask them.
+        hasShortLabels(el)
       ) {
         if (txt.length < bestLen) {
           best = el;
@@ -33,6 +45,150 @@
       }
     }
     return best;
+  }
+
+  /**
+   * The card the page is asking about, as a question with its options.
+   *
+   * The options are read from the card rather than assumed to be Yes and No:
+   * the page owns the wording, and a card that eventually says "Perfect" and
+   * "Not quite" should still work. The id is derived from the question text and
+   * the option labels, so the same card keeps the same id across heartbeats and
+   * a new card looks like a new question.
+   */
+  try {
+    choiceAutoMode = localStorage.getItem(CHOICE_AUTO_KEY) === "1";
+  } catch {
+    // No storage: auto mode simply starts off.
+  }
+
+  /**
+   * Does this element contain at least two short clickable labels?
+   *
+   * Yes and No are the labels today, but the page owns the wording and the
+   * question may be phrased differently later. What matters is that there are
+   * buttons with brief text, because those are the options the card offers.
+   */
+  function hasShortLabels(el) {
+    const buttons = el.querySelectorAll('button, [role="button"], [role="option"], a');
+    let count = 0;
+    for (const button of buttons) {
+      if (!isVisible(button) || button.disabled) continue;
+      const label = (button.innerText || button.textContent || "").replace(/\s+/g, " ").trim();
+      if (label.length > 0 && label.length <= 24) count += 1;
+      if (count >= 2) return true;
+    }
+    return false;
+  }
+
+  function readTaskSuccessCard() {
+    const card = findTaskSuccessContainer();
+    if (!card) return null;
+    const question =
+      (Array.from(card.querySelectorAll("p, div, span, h1, h2, h3, h4, label"))
+        .map((el) => (el.innerText || "").trim())
+        .find((txt) => /was\s+this\s+task\s+successful\??/i.test(txt))) ||
+      "Was this task successful?";
+
+    const clickable = Array.from(
+      card.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], a')
+    ).filter((el) => {
+      if (!isVisible(el) || el.disabled) return false;
+      const label = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+      // Short labels only: a card's own body text must not become an option.
+      return label.length > 0 && label.length <= 24;
+    });
+
+    const options = [];
+    for (const el of clickable) {
+      const label = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!options.includes(label)) options.push(label);
+    }
+    if (options.length === 0) return null;
+
+    const id = fnv1a(`${question}|${options.join("|")}`);
+    return { card, question, options, choiceId: id, buttons: clickable };
+  }
+
+  function fnv1a(text) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return (hash >>> 0).toString(36);
+  }
+
+  // The decision handed back by the app, applied once.
+  let appliedChoiceId = null;
+  let choiceAutoMode = false;
+
+  /**
+   * Press the button the person chose in Parley.
+   *
+   * `chosen` is matched against the label that was reported, so the app never
+   * has to know a selector and this never clicks a button it was not told about.
+   */
+  function applyChoice(choiceId, chosen) {
+    if (!choiceId || !chosen) return false;
+    if (appliedChoiceId === choiceId) return false;
+    const live = readTaskSuccessCard();
+    if (!live || live.choiceId !== choiceId) {
+      // The card changed under us. Do not guess: the app will show the new one.
+      return false;
+    }
+    const button = live.buttons.find(
+      (el) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim() === chosen
+    );
+    if (!button) return false;
+    appliedChoiceId = choiceId;
+    rememberAnswer(choiceId, chosen);
+    button.click();
+    return true;
+  }
+
+  // Answers already given, so a re-rendered card is not answered twice.
+  const answeredCards = new Map();
+
+  function rememberAnswer(choiceId, chosen) {
+    answeredCards.set(choiceId, chosen);
+    if (answeredCards.size > 60) {
+      const first = answeredCards.keys().next().value;
+      answeredCards.delete(first);
+    }
+  }
+
+  /**
+   * What to report on the next heartbeat.
+   *
+   * When the person has asked Parley to answer automatically, the card is
+   * reported as already decided and the click happens on this side. That is the
+   * old behaviour, but chosen by the person rather than assumed.
+   */
+  function reportableChoice() {
+    const live = readTaskSuccessCard();
+    if (!live) return { choice: null, choiceId: null };
+    if (answeredCards.has(live.choiceId)) return { choice: null, choiceId: live.choiceId };
+
+    // Auto mode is the old behaviour, but chosen by the person. It answers the
+    // yes option here rather than waiting a heartbeat, so the card does not sit
+    // on screen for a second and a half looking unanswered.
+    if (choiceAutoMode) {
+      const yes = live.options.find((label) => /^\s*(yes|yep|yeah|correct)\b/i.test(label));
+      if (yes && applyChoice(live.choiceId, yes)) {
+        return { choice: null, choiceId: live.choiceId };
+      }
+    }
+    return {
+      choice: {
+        choiceId: live.choiceId,
+        prompt: live.question,
+        options: live.options,
+        chosen: null,
+        note: choiceAutoMode ? "Answering Yes automatically (set in Parley)." : "",
+      },
+      choiceId: live.choiceId,
+    };
   }
 
   /**
@@ -422,14 +578,18 @@
       t.remove();
     });
 
-    // Strip any embedded "Was this task successful?" feedback card from assistant text
+    // Strip any embedded "Was this task successful?" feedback card from the
+    // answer text. `textContent` concatenates children with no separator, so the
+    // same reasoning as findTaskSuccessContainer applies: the question identifies
+    // the card, and its buttons are what prove it offers a choice. Testing for the
+    // words "yes" and "no" here would miss "successful?YesNo" and leak the card
+    // into the answer.
     clone.querySelectorAll("div, section, form").forEach((d) => {
       const txt = (d.textContent || "").trim();
       if (
         txt.length < 400 &&
         /was\s+this\s+task\s+successful\??/i.test(txt) &&
-        /\byes\b/i.test(txt) &&
-        /\bno\b/i.test(txt)
+        d.querySelector("button, [role='button']")
       ) {
         d.remove();
       }
@@ -595,13 +755,38 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "PARLEY_QUERY_STATUS") {
+      const asked = reportableChoice();
       sendResponse({
         arenaTabOpen: true,
         agentModeReady: detectAgentMode(),
         signedInHint: detectSignedIn(),
         busy: Boolean(activePromptId),
         shiftNewChatArmed: shiftNewChatPending,
+        // The question the page is showing, with its real option labels, so the
+        // app can offer them rather than assuming Yes and No.
+        choice: asked.choice,
+        choiceId: asked.choiceId,
       });
+      return false;
+    }
+
+    if (msg?.type === "PARLEY_APPLY_CHOICE") {
+      // The person answered in Parley. Press exactly that button, if the card is
+      // still the one they were looking at.
+      const ok = applyChoice(msg.choiceId, msg.chosen);
+      sendResponse({ ok });
+      return false;
+    }
+
+    if (msg?.type === "PARLEY_SET_CHOICE_AUTO") {
+      choiceAutoMode = Boolean(msg.enabled);
+      try {
+        if (msg.enabled) localStorage.setItem(CHOICE_AUTO_KEY, "1");
+        else localStorage.removeItem(CHOICE_AUTO_KEY);
+      } catch {
+        // Storage is optional; the mode still applies to this page.
+      }
+      sendResponse({ ok: true, enabled: choiceAutoMode });
       return false;
     }
 

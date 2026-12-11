@@ -73,6 +73,10 @@ async function tickBridge() {
         tabUrl: tab.url || null,
         tabTitle: tab.title || null,
         busy: Boolean(inFlightPromptId || st?.busy),
+        // The card the page is asking about, if any. This is what puts the
+        // question in the app instead of leaving it in a tab.
+        choice: st?.choice || null,
+        choiceId: st?.choiceId || null,
       };
     }
 
@@ -88,6 +92,32 @@ async function tickBridge() {
           promptId: data.cancelPromptId,
         })
         .catch(() => {});
+    }
+
+    // The person's auto-answer preference, applied to the tab so the click can
+    // happen there rather than waiting for a round trip this page did not have.
+    if (tab && typeof data?.choiceAuto === "boolean") {
+      chrome.tabs
+        .sendMessage(tab.id, { type: "PARLEY_SET_CHOICE_AUTO", enabled: data.choiceAuto })
+        .catch(() => {});
+    }
+
+    if (data?.choice?.chosen && tab) {
+      const { choiceId, chosen } = data.choice;
+      try {
+        const applied = await chrome.tabs.sendMessage(tab.id, {
+          type: "PARLEY_APPLY_CHOICE",
+          choiceId,
+          chosen,
+        });
+        // Only acknowledge once the click actually happened. A card that
+        // re-rendered before the answer arrived must keep its question.
+        if (applied?.ok) {
+          await postBridge("/bridge/choice-ack", { choiceId }).catch(() => {});
+        }
+      } catch {
+        // The tab is gone or busy; the question stays pending in the app.
+      }
     }
 
     if (data?.prompt && tab) {

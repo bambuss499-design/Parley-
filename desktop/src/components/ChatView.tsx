@@ -1,4 +1,6 @@
 import { ProviderModelPicker } from './ProviderModelPicker';
+import BridgeChoiceCard from './BridgeChoiceCard';
+import type { BridgeChoice } from '../types';
 import { mechanicalKeysEnabled, playMechanicalKey, setMechanicalKeys, subscribeMechanicalKeys } from '../mechanicalKeys';
 import { getDefaultChatKind } from '../chatDefaults';
 import { TeamCanvas } from './TeamCanvas';
@@ -104,6 +106,11 @@ interface ChatViewProps {
   };
   /** A Studio tool the model asked for, waiting on an explicit yes. */
   pendingTool?: PendingTool | null;
+  bridgeChoice?: BridgeChoice | null;
+  choiceBusy?: boolean;
+  choiceAuto?: boolean;
+  onAnswerChoice?: (chosen: string) => void;
+  onToggleChoiceAuto?: (enabled: boolean) => void;
   onRunTool?: (tool: PendingTool) => void;
   onDeclineTool?: () => void;
   toolBusy?: boolean;
@@ -182,6 +189,11 @@ export function ChatView({
   onToast,
   roblox,
   pendingTool,
+  bridgeChoice,
+  choiceBusy,
+  choiceAuto,
+  onAnswerChoice,
+  onToggleChoiceAuto,
   onRunTool,
   onDeclineTool,
   toolBusy,
@@ -710,6 +722,16 @@ export function ChatView({
           <button type="button" onClick={onDisableCooldown} className="rounded-lg border px-2.5 py-1 font-semibold" style={{ borderColor: 'var(--accent-line)' }}>Turn off cooldown</button>
         </div>
       )}
+      {bridgeChoice && onAnswerChoice && (
+        <BridgeChoiceCard
+          choice={bridgeChoice}
+          busy={Boolean(choiceBusy)}
+          autoAnswer={Boolean(choiceAuto)}
+          onAnswer={onAnswerChoice}
+          onToggleAuto={(enabled) => onToggleChoiceAuto?.(enabled)}
+        />
+      )}
+
       {pendingTool && (
         <div className="px-4 pb-2 max-w-[752px] w-full mx-auto">
           <div
