@@ -89,6 +89,15 @@ export function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Mirrors of the two pieces of state that a tool result depends on. The
+  // listener that runs a tool is registered inside an effect whose callbacks are
+  // captured once; reading these from state there produced a conversation id of
+  // null (so the result created a new chat) and an empty history (so the model
+  // was never told what the tool returned).
+  const activeConvIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  activeConvIdRef.current = activeConvId;
+  messagesRef.current = messages;
   const [ttsVoices, setTtsVoices] = useState<string[]>([]);
 
   const [engineStatus, setEngineStatus] = useState<EngineStatus>({
@@ -531,8 +540,13 @@ export function App() {
           answerText = stripRobloxToolCall(answerText);
         }
         // Run after the message is placed, so the transcript shows the request
-        // as an action rather than as a block of json the person has to read.
-        if (robloxAuto && robloxRequest) void runRobloxTool(robloxRequest);
+        // as an action rather than as a block of json the person has to read,
+        // and so the history that goes back with the result contains the request
+        // that caused it. A microtask is not enough: `setMessages` above has not
+        // been applied yet when the next line runs.
+        if (robloxAuto && robloxRequest) {
+          setTimeout(() => { void runRobloxTool(robloxRequest); }, 0);
+        }
 
         const finished: ChatMessage = {
           ...cur.initialMessage,
@@ -635,7 +649,9 @@ export function App() {
         const bridgeAuto = bridgeRoblox && !bridgeProblem && runsWithoutAsking(bridgeRoblox.tool);
         if (bridgeRoblox && !bridgeProblem && !bridgeAuto) setPendingRobloxTool(bridgeRoblox);
         if (bridgeProblem) pushToast('info', bridgeProblem);
-        if (bridgeAuto && bridgeRoblox) void runRobloxTool(bridgeRoblox);
+        if (bridgeAuto && bridgeRoblox) {
+          setTimeout(() => { void runRobloxTool(bridgeRoblox); }, 0);
+        }
         const finalContent = bridgeRoblox && !bridgeProblem ? stripRobloxToolCall(rawFinal) : rawFinal;
         // If the model asked for a tool and no card could be produced, say so
         // instead of showing the block as prose the person cannot act on.
@@ -943,6 +959,12 @@ export function App() {
    * approved call look like the chat had broken.
    */
   const runRobloxTool = async (tool: PendingTool) => {
+    // Read at the moment the result exists, not when this handler was created.
+    // The chat to deliver to and the history to continue are both in refs for
+    // that reason; a conversation id captured a generation ago is null, and a
+    // null conversation is a new conversation.
+    const deliveryConvId = activeConvIdRef.current ?? undefined;
+    const deliveryHistory = messagesRef.current;
     setRobloxToolBusy(true);
     try {
       const result = await api.robloxCallTool(tool.tool.name, tool.args, true);
@@ -954,7 +976,13 @@ export function App() {
       const header = result.isError
         ? `[Studio] ${tool.tool.name} returned an error.`
         : `[Studio] ${tool.tool.name} ran.`;
-      await handleSend(`${header}\n\n${result.text.slice(0, 20000)}`, { role: 'tool' });
+      // The turn the result belongs to, read from the refs so it is the chat and
+      // the history that are on screen right now, not the ones that existed when
+      // this handler was captured.
+      await handleSend(
+        `${header}\n\n${result.text.slice(0, 20000)}`,
+        { role: 'tool', conversationId: deliveryConvId, history: deliveryHistory }
+      );
     } catch (e) {
       pushToast('error', `The tool call failed: ${String(e)}`);
     } finally {
@@ -988,7 +1016,11 @@ export function App() {
 
   const handleDeclineRobloxTool = async () => {
     setPendingRobloxTool(null);
-    await handleSend('[Studio] The user declined that tool call. Do not retry it unless they ask.', { role: 'tool' });
+    await handleSend('[Studio] The user declined that tool call. Do not retry it unless they ask.', {
+      role: 'tool',
+      conversationId: activeConvIdRef.current ?? undefined,
+      history: messagesRef.current,
+    });
   };
 
   // Keep the switch in step with the open chat.
@@ -1506,10 +1538,21 @@ export function App() {
    * result passes `tool`, which keeps it out of the person's bubble and lets the
    * history build it as a framed result rather than as something they said.
    */
-  const handleSend = async (overrideText?: string, options?: { role?: 'user' | 'tool' }) => {
+  const handleSend = async (
+    overrideText?: string,
+    options?: { role?: 'user' | 'tool'; conversationId?: string; history?: ChatMessage[] }
+  ) => {
     if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
     if (answerSavePending.current) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
-    if (remoteBusy.current || activeStreamRef.current || streamingMsgId) { if (devTeamBusy) pushToast('info', 'Wait for the Team round to finish or stop it.'); return; }
+    // A tool result is the answer to a question the model already asked. The
+    // busy guard is there so two generations cannot overlap, but dropping a
+    // result is not a safe way to enforce that: the model waits forever and the
+    // person sees a command that ran with nothing coming back.
+    const isToolResult = options?.role === 'tool';
+    if (!isToolResult && (remoteBusy.current || activeStreamRef.current || streamingMsgId)) {
+      if (devTeamBusy) pushToast('info', 'Wait for the Team round to finish or stop it.');
+      return;
+    }
     const text = (overrideText ?? composerInput).trim();
     const imgs = overrideText === undefined ? [...composerImages] : [];
     if (!text && imgs.length === 0) return;
@@ -1528,9 +1571,17 @@ export function App() {
       return;
     }
 
-    remoteBusy.current = true;
+    // Not for a tool result: it is already inside the delivery that set the flag.
+    if (!isToolResult) remoteBusy.current = true;
     try {
-    let convId = activeConvId;
+    let convId = options?.conversationId ?? activeConvId ?? activeConvIdRef.current;
+    if (!convId && isToolResult) {
+      // A result with nowhere to go was creating a chat of its own, which is
+      // exactly the report: a command ran and the output appeared in a new chat.
+      // Nothing to attach it to means nothing to send.
+      pushToast('error', 'That tool result has no chat to go back to. Send the request again in this chat.');
+      return;
+    }
     if (!convId) {
       const now = Date.now();
       const newConv: Conversation = {
@@ -1563,7 +1614,8 @@ export function App() {
     };
 
     await api.saveMessage(userMsg);
-    const nextHistory = [...messages, userMsg];
+    const priorHistory = options?.history ?? messages;
+    const nextHistory = [...priorHistory, userMsg];
     setMessages(nextHistory);
     const used = loadBudget();
     const afterTurn = recordUserTurn(used, Date.now());
@@ -1571,7 +1623,7 @@ export function App() {
     if (overrideText === undefined) { setComposerInput(''); setComposerImages([]); }
 
     // Auto-title first user prompt cleanly
-    if (messages.length === 0 && text.length > 0) {
+    if (priorHistory.length === 0 && text.length > 0 && turnRole === 'user') {
       const autoTitle =
         text.length > 44 ? `${text.slice(0, 44).trim()}…` : text;
       setConversations((prev) =>

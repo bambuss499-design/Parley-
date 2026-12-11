@@ -20,8 +20,13 @@ const store = readFileSync(resolve(ROOT, '../src/approveAll.ts'), 'utf8');
 test('a tool result is a tool turn, not the person speaking', () => {
   assert.match(types, /role: 'user' \| 'assistant' \| 'tool'/,
     'there has to be a role for a result that is neither');
-  assert.match(app, /handleSend\(`\$\{header\}\\n\\n\$\{result\.text/, 'the result is sent back');
-  assert.match(app, /\{ role: 'tool' \}\)/, 'and it is sent as a tool turn');
+  assert.match(app, /handleSend\([\s\S]{0,40}\$\{header\}\\n\\n\$\{result\.text/, 'the result is sent back');
+  // It is sent as a tool turn, with the chat and the history read at the moment
+  // the result exists rather than from the closure that ran the tool. A stale
+  // conversation id here is a new conversation, which is how a command's output
+  // ended up in a chat of its own with the model never seeing it.
+  assert.match(app, /role: 'tool', conversationId: deliveryConvId, history: deliveryHistory/,
+    'and it is sent as a tool turn, into the chat that asked for it');
 
   // The old path turned it into a user message with a [Studio] prefix, which is
   // what put a wall of JSON in the person's own bubble.
@@ -74,8 +79,11 @@ test('approving all runs the pending call and stops the next card', () => {
 });
 
 test('a declined call is reported as a tool result too', () => {
-  assert.match(app, /declined that tool call[\s\S]{0,80}\{ role: 'tool' \}/,
-    'declining must not look like something the person typed');
+  // Same delivery rule as a result: the decline goes into the chat that asked,
+  // with that chat's history, so the model learns the call was refused instead
+  // of starting again in a fresh conversation.
+  assert.match(app, /declined that tool call[\s\S]{0,180}role: 'tool',[\s\S]{0,120}conversationId: activeConvIdRef\.current/,
+    'declining must not look like something the person typed, or start a chat');
 });
 
 test('the bridge sends a tool result as a result, not as something typed', () => {

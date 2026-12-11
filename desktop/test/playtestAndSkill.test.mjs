@@ -69,8 +69,8 @@ test('an unattended call is actually run, on both model paths', () => {
   // the bridge path have to run the call rather than setting a pending card.
   assert.match(app, /runsWithoutAsking\(robloxRequest\.tool\)/);
   assert.match(app, /runsWithoutAsking\(bridgeRoblox\.tool\)/);
-  assert.match(app, /if \(robloxAuto && robloxRequest\) void runRobloxTool\(robloxRequest\)/);
-  assert.match(app, /if \(bridgeAuto && bridgeRoblox\) void runRobloxTool\(bridgeRoblox\)/);
+  assert.match(app, /robloxAuto && robloxRequest\) \{\s*setTimeout\(\(\) => \{ void runRobloxTool\(robloxRequest\); \}, 0\);/);
+  assert.match(app, /bridgeAuto && bridgeRoblox\) \{\s*setTimeout\(\(\) => \{ void runRobloxTool\(bridgeRoblox\); \}, 0\);/);
   // And the request must not also become a card.
   assert.match(app, /robloxRequest && !robloxAuto/);
   assert.match(app, /bridgeRoblox && !bridgeProblem && !bridgeAuto/);
