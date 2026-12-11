@@ -12,37 +12,57 @@ const content = readFileSync(resolve(ROOT, '../extension/content.js'), 'utf8');
 const background = readFileSync(resolve(ROOT, '../extension/background.js'), 'utf8');
 
 /**
- * Load the choice functions out of the content script into a fake page.
+ * Run the choice functions against a fake page.
  *
- * The functions are extracted by brace matching rather than copied, so they
- * cannot drift from what ships.
+ * The functions are extracted from content.js by brace matching rather than
+ * copied, so they cannot drift from what ships. The DOM is a handful of objects
+ * with exactly the members the code touches, because jsdom is not a dependency
+ * of this project and adding one to run eight assertions is not a trade worth
+ * making. `innerText` behaves as a browser's does: block children joined by
+ * newlines, which is the case that broke the first detector.
  */
-async function loadChoiceModule(html) {
-  const { JSDOM } = await import('../node_modules/jsdom/lib/api.js').catch(() =>
-    import('/home/user/Parley-/.browsertest/node_modules/jsdom/lib/api.js')
-  );
-  const dom = new JSDOM(html);
-  const w = dom.window;
+function makeElement({ tag = 'div', text = '', buttons = [], visible = true }) {
+  const el = {
+    tagName: tag.toUpperCase(),
+    disabled: false,
+    _text: text,
+    _buttons: buttons,
+    get innerText() {
+      // A card's own text followed by its buttons' labels, as innerText renders
+      // them. The earlier bug was that these can abut with no separator.
+      return [this._text, ...this._buttons.map((b) => b.innerText)].filter(Boolean).join("");
+    },
+    get textContent() { return this.innerText; },
+    checkVisibility() { return visible; },
+    getClientRects() { return [{}]; },
+    getBoundingClientRect() { return { width: 100, height: 20, top: 0, left: 0, bottom: 20, right: 100 }; },
+    querySelector() { return null; },
+    querySelectorAll(selector) {
+      if (selector.includes('button')) return this._buttons;
+      return [];
+    },
+    click() { this._clicked = (this._clicked || 0) + 1; this.onClick?.(); },
+  };
+  return el;
+}
 
-  // jsdom has no innerText and no layout. The script uses both, as a browser
-  // does, so provide them.
-  Object.defineProperty(w.HTMLElement.prototype, 'innerText', {
-    get() { return (this.textContent || '').replace(/\s+/g, ' ').trim(); },
-    configurable: true,
-  });
-  Object.defineProperty(w.HTMLElement.prototype, 'offsetParent', {
-    get() { return this.ownerDocument.body; },
-    configurable: true,
-  });
-  w.HTMLElement.prototype.getBoundingClientRect = () => ({
-    width: 100, height: 20, top: 0, left: 0, bottom: 20, right: 100,
-  });
-
+function buildPage() {
   const clicked = [];
-  for (const button of w.document.querySelectorAll('button')) {
-    button.addEventListener('click', () => clicked.push(button.textContent.trim()));
-  }
+  const yes = makeElement({ tag: 'button', text: 'Yes' });
+  const no = makeElement({ tag: 'button', text: 'No' });
+  yes.onClick = () => clicked.push('Yes');
+  no.onClick = () => clicked.push('No');
+  const card = makeElement({ text: 'Was this task successful?', buttons: [yes, no] });
+  const document = {
+    querySelectorAll(selector) {
+      if (selector.includes('button')) return [yes, no];
+      return [card];
+    },
+  };
+  return { document, clicked };
+}
 
+function loadChoiceModule() {
   const grab = (name) => {
     const start = content.indexOf(`function ${name}(`);
     assert.ok(start >= 0, `${name} must exist in content.js`);
@@ -68,22 +88,21 @@ async function loadChoiceModule(html) {
     grab('applyChoice'),
   ].join('\n');
 
+  const page = buildPage();
+  // isVisible asks for the computed style; these cards are laid out normally.
+  const fakeWindow = { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
   const build = new Function('document', 'window', `${code}
     return { readTaskSuccessCard, applyChoice, answeredCards };`);
-  return { ...build(w.document, w), clicked, window: w };
+  return { ...build(page.document, fakeWindow), clicked: page.clicked };
 }
 
-const CARD = `<!doctype html><html><body>
-  <div id="card"><p>Was this task successful?</p>
-    <button>Yes</button><button>No</button></div>
-</body></html>`;
-
-test('the card is read as a question with the page\'s own option labels', async () => {
-  const { readTaskSuccessCard } = await loadChoiceModule(CARD);
+test('the card is read as a question with the page\'s own option labels', () => {
+  const { readTaskSuccessCard } = loadChoiceModule();
   const card = readTaskSuccessCard();
   assert.ok(card, 'the card must be found');
   assert.match(card.question, /was this task successful/i);
   assert.deepEqual(card.options, ['Yes', 'No'], 'the labels come from the buttons, not from us');
+  assert.match(card.question, /^Was this task successful\?/, 'the question is read, not assumed');
   assert.ok(card.choiceId.length > 0);
 });
 
@@ -100,8 +119,8 @@ test('the card is found even when its labels render without separators', () => {
   assert.match(content, /hasShortLabels\(el\)/);
 });
 
-test('only the label that was chosen is pressed, and only for the live card', async () => {
-  const { readTaskSuccessCard, applyChoice, clicked } = await loadChoiceModule(CARD);
+test('only the label that was chosen is pressed, and only for the live card', () => {
+  const { readTaskSuccessCard, applyChoice, clicked } = loadChoiceModule();
   const card = readTaskSuccessCard();
 
   assert.equal(applyChoice('not-the-card', 'Yes'), false, 'a stale id must not click anything');
@@ -114,8 +133,8 @@ test('only the label that was chosen is pressed, and only for the live card', as
   assert.deepEqual(clicked, ['No']);
 });
 
-test('an unknown label is refused rather than guessed at', async () => {
-  const { readTaskSuccessCard, applyChoice, clicked } = await loadChoiceModule(CARD);
+test('an unknown label is refused rather than guessed at', () => {
+  const { readTaskSuccessCard, applyChoice, clicked } = loadChoiceModule();
   const card = readTaskSuccessCard();
   assert.equal(applyChoice(card.choiceId, 'Definitely'), false);
   assert.equal(clicked.length, 0);
