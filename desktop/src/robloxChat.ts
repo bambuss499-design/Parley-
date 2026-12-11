@@ -18,8 +18,11 @@ import { parseRobloxToolCall, type PendingTool, type RobloxTool } from './roblox
 /** The system prompt additions that turn a chat into a Roblox chat. */
 export function robloxSystemPrompt(tools: RobloxTool[]): string {
   if (tools.length === 0) {
-    return `This chat is a Roblox Studio chat, but Roblox Studio is not connected right now.
-Say so plainly if the person asks for anything that would need the place, and tell them to connect Studio in the chat toolbar or in Experimental → Roblox Studio. Do not pretend to inspect or change a place you cannot reach.`;
+    return `This chat is a Roblox Studio chat, but Roblox Studio is not connected right now, so you have NO tools.
+
+Send no json block at all. Do not write a fenced block, do not invent a tool name, and do not guess an argument. There is nothing to call: a block would be rejected, because no tool can run without a connection.
+
+Say plainly, once, that Studio is not connected, and that the person can connect it with the Roblox button in the message toolbar (or in Experimental → Roblox Studio) with a place open. Then stop and wait. Do not repeat this. Do not pretend to inspect or change a place you cannot reach.`;
   }
   const described = tools
     .map((tool) => {
@@ -31,12 +34,11 @@ Say so plainly if the person asks for anything that would need the place, and te
 
   return `You are a careful Roblox Studio assistant working inside Parley. You can call tools on the person's open Studio place. Use a tool only when it is needed.
 
-To call one, reply with exactly one fenced json block and no other text:
-\`\`\`json
-{"tool":"tool_name","arguments":{"studio_id":"...","other":"..."}}
-\`\`\`
+To call one, reply with exactly one fenced json block and no other text. The shape is:
 
-Use the exact tool name and its inputSchema field names. Never invent an ID or a tool name.
+    {"tool": "<a name from the list below>", "arguments": { <the fields that tool's schema names> }}
+
+The words in angle brackets are placeholders, not values. An earlier version of this instruction showed a filled-in example, and a model copied it literally and called a tool named \`tool_name\` with an argument of \`"..."\`, which fails. Never send the placeholder text. Never send a tool name that is not in the list below.
 
 If a tool needs a studio_id and you do not already have one in this conversation, your very first action must be list_roblox_studios with empty arguments. Do not ask the person for the ID, and do not explain that you need it: call the tool. If the tool result does not come back, do not repeat the same call and do not claim it failed. Say once that the request is waiting on approval in Parley, and stop.
 
@@ -47,12 +49,62 @@ ${described}`;
 }
 
 /**
+ * The same instructions, short enough to sit inside a message when there is no
+ * system-message channel.
+ *
+ * The bridge types text into the arena.ai composer, so anything sent that way is
+ * a visible message and is resent on every turn. The full prompt above is
+ * fifteen hundred tokens of tool schemas; this is the part a model cannot infer,
+ * and it is used only where a system role is impossible.
+ */
+export function robloxCompactInstructions(tools: RobloxTool[]): string {
+  if (tools.length === 0) {
+    return 'Roblox Studio is not connected in Parley, so you have no Studio tools. Do not write a json block or invent a tool name. Say once that Studio is not connected and stop.';
+  }
+  const names = tools.map((tool) => tool.name).slice(0, 40).join(', ');
+  return `You are in a Parley Roblox chat. To call a Studio tool, reply with exactly one fenced json block and no other prose: {"tool":"<name>","arguments":{...}} using only these names: ${names}. Get studio_id from list_roblox_studios first if you do not have it. Never send placeholder text. Every call is approved by the person before it runs.`;
+}
+
+/**
  * True when an answer is only a tool request. A model that writes a paragraph
  * and then the block is continuing a conversation; a model that writes nothing
  * but the block is waiting on the tool.
  */
 export function answerIsOnlyToolCall(answer: string): boolean {
   return answer.replace(/```(?:json)?[\s\S]*?```/gi, '').replace(/[\s.,;:!?]/g, '').length === 0;
+}
+
+/**
+ * Why a request cannot run, or null if it can.
+ *
+ * Two things went wrong in a real session and both looked like a broken bridge:
+ * the model called a tool named `tool_name`, and it passed `"..."` as the
+ * argument. Neither can do anything, so neither should reach an approval card
+ * that offers to run it. Catching them here turns a silent failure into a
+ * sentence the model can act on.
+ */
+export function robloxRequestProblem(
+  request: { tool: { name: string }; args: Record<string, unknown> },
+  tools: RobloxTool[]
+): string | null {
+  const known = tools.some((tool) => tool.name === request.tool.name);
+  if (!known && tools.length > 0) {
+    return `That tool, ${request.tool.name}, is not in the connected Studio tool list. Available: ${tools
+      .map((tool) => tool.name)
+      .slice(0, 12)
+      .join(', ')}. Call one of those, or tell me what you need and I will check what Studio offers.`;
+  }
+  // A placeholder copied out of the instructions. `...` and `…` are the shapes
+  // an example uses and are never a real value.
+  const placeholders = Object.entries(request.args).filter(
+    ([, value]) => typeof value === 'string' && /^(\.{2,}|…|<.*>)$/.test(value.trim())
+  );
+  if (placeholders.length > 0) {
+    return `The arguments for ${request.tool.name} contain placeholder text (${placeholders
+      .map(([name]) => name)
+      .join(', ')}). Those were copied from the instructions, not filled in. Call it again with real values.`;
+  }
+  return null;
 }
 
 /**

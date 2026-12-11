@@ -168,6 +168,8 @@ export const api = {
     promptId: string;
     conversationId: string;
     text: string;
+    /** Model instructions, kept out of the message the tab shows. */
+    instructions?: string | null;
     images: string[];
   }) => invoke<void>('send_arena_bridge_prompt', params),
   cancelArenaBridgePrompt: (promptId: string) =>

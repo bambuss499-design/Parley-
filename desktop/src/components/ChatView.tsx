@@ -113,6 +113,9 @@ interface ChatViewProps {
   onToggleChoiceAuto?: (enabled: boolean) => void;
   onRunTool?: (tool: PendingTool) => void;
   onDeclineTool?: () => void;
+  onApproveAllTools?: () => void;
+  approveAllTools?: boolean;
+  onToggleApproveAll?: (enabled: boolean) => void;
   toolBusy?: boolean;
 }
 
@@ -196,6 +199,9 @@ export function ChatView({
   onToggleChoiceAuto,
   onRunTool,
   onDeclineTool,
+  onApproveAllTools,
+  approveAllTools,
+  onToggleApproveAll,
   toolBusy,
 }: ChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -295,6 +301,21 @@ export function ChatView({
     <div className="relative flex-1 flex min-w-0 h-full overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 h-full relative" style={{ background: 'var(--surface)' }}>
         <div className="chat-title-bar"><h1>{conversation?.title ?? 'New chat'}</h1>
+          {roblox?.on && onToggleApproveAll && (
+            <label
+              className="text-[11px] flex items-center gap-1.5 shrink-0 cursor-pointer select-none"
+              style={{ color: approveAllTools ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+              title="When on, Studio tools run without asking in this chat"
+            >
+              <input
+                type="checkbox"
+                checked={Boolean(approveAllTools)}
+                onChange={(e) => onToggleApproveAll(e.target.checked)}
+                className="cursor-pointer"
+              />
+              Approve all
+            </label>
+          )}
           {roblox?.on && (
             <span
               className="text-[11px] px-2 py-0.5 rounded-md border flex items-center gap-1 shrink-0"
@@ -772,6 +793,16 @@ export function ChatView({
                     style={{ background: 'var(--accent-primary)', color: '#0b0d12' }}
                   >
                     {toolBusy ? 'Running…' : 'Run tool'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={toolBusy || roblox?.connected === false}
+                    title="Run this and stop asking in this chat"
+                    onClick={() => onApproveAllTools?.()}
+                    className="px-3 py-1.5 rounded-lg text-xs border cursor-pointer disabled:opacity-50"
+                    style={{ borderColor: 'var(--line)', color: 'var(--text-secondary)' }}
+                  >
+                    Approve all in this chat
                   </button>
                   <button
                     type="button"

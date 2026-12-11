@@ -195,6 +195,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   // A chat opened with shift held is a bridge chat. The desktop app is told so
   // the chat can be labelled as one; nothing else about the turn changes.
+  if (msg?.type === "PARLEY_CHOICE_SEEN" && msg.payload) {
+    // Pushed the moment the card appears, rather than waiting for the next
+    // heartbeat. If it fails the heartbeat still finds the same card.
+    postBridge("/bridge/choice-seen", msg.payload).catch(() => {});
+    return false;
+  }
+
   if (msg?.type === "PARLEY_BRIDGE_CHAT") {
     postBridge("/bridge/bridge-chat", msg.payload || {}).catch(() => {});
     sendResponse({ ok: true });

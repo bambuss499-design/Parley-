@@ -23,8 +23,11 @@ test('the Roblox prompt is a fenced JSON block, not a vendor tool API', () => {
   assert.match(chat, /To call one, reply with exactly one fenced json block/);
   // The source escapes the fence inside a template literal, so the literal
   // characters in the file are backslash-backtick three times.
-  assert.ok(chat.includes('\\`\\`\\`json'), 'the prompt must show a fenced json example');
-  assert.match(chat, /"tool":"tool_name"/);
+  // There is deliberately no runnable example any more. One used to be here, and
+  // a model copied it verbatim: it called a tool named `tool_name` with the
+  // argument `"..."`, which cannot succeed. The shape is stated in prose instead.
+  assert.doesNotMatch(chat, /\{"tool":"tool_name"/, 'no copyable example');
+  assert.match(chat, /<a name from the list below>/, 'the shape is described, not shown as json');
   // And it must say the approval rule out loud, or a model will claim success.
   assert.match(chat, /every call/, 'the prompt must state that every call needs approval');
   assert.match(chat, /do not claim a change succeeded unless a tool result says it did/i);
@@ -33,6 +36,11 @@ test('the Roblox prompt is a fenced JSON block, not a vendor tool API', () => {
 test('a disconnected Studio is stated, not papered over', () => {
   assert.match(chat, /Roblox Studio is not connected right now/);
   assert.match(chat, /Do not pretend to inspect or change a place you cannot reach/);
+  // A model with no tools must be told not to write a block at all. Asking it to
+  // be honest was not enough: it wrote one anyway, invented a tool name, and the
+  // call failed with "not in the connected tool list" on every attempt.
+  assert.match(chat, /Send no json block at all/);
+  assert.match(chat, /do not invent a tool name/i);
 });
 
 test('the tool list is bounded before it reaches a prompt', () => {
@@ -58,17 +66,27 @@ test('the mode is a property of the chat, not a global setting', () => {
   assert.match(app, /roblox: conv\.roblox/, 'rollback on failure');
 });
 
-test('every provider path gets the Roblox prompt', () => {
-  // Local and cloud share systemPrompt; the bridge carries it in the text.
+test('every provider path gets the Roblox prompt, and only one shows it', () => {
+  // Local and cloud have a system role, so the prompt goes there.
   assert.match(app, /withRoblox/, 'the shared prompt path must include it');
   assert.match(app, /robloxSystemPrompt\(robloxTools\)/, 'local and cloud');
-  assert.match(app, /bridgeText = robloxChat/, 'the bridge path');
-  assert.match(app, /robloxSystemPrompt\(robloxTools\)\}\\n\\n---\\n\\n/, 'the bridge prepends it to the prompt');
+
+  // The bridge has no system role: it types into a chat composer. Instructions
+  // concatenated into that text were a visible message that repeated every turn,
+  // which is what the person could read in their own chat. They travel beside
+  // the message now.
+  assert.match(app, /instructions: bridgeInstructions/, 'the bridge sends them separately');
+  assert.doesNotMatch(app, /`\$\{robloxSystemPrompt\(robloxTools\)\}\\n\\n---/,
+    'the bridge must not put the instructions in the message');
+  assert.doesNotMatch(app, /const bridgeText = robloxChat/, 'the concatenating variable is gone');
 });
 
 test('a tool call is never run without approval', () => {
   assert.match(app, /setPendingRobloxTool\(robloxRequest\)/, 'the request is held');
-  const run = app.slice(app.indexOf('const handleRunRobloxTool'));
+  // The body moved into runRobloxTool when approve-all needed to call it
+  // without a click. The invariant is unchanged: the call happens only with
+  // `approved: true`, and the pending request is cleared afterwards.
+  const run = app.slice(app.indexOf('const runRobloxTool'));
   assert.match(run, /robloxCallTool\(tool\.tool\.name, tool\.args, true\)/, 'run only when approved');
   assert.match(run, /setPendingRobloxTool\(null\)/, 'and clear it afterwards');
   // Approval comes from a button, not from the model finishing an answer.

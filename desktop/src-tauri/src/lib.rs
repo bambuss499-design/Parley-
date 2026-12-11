@@ -676,12 +676,14 @@ async fn send_arena_bridge_prompt(
     prompt_id: String,
     conversation_id: String,
     text: String,
+    instructions: Option<String>,
     images: Vec<String>,
 ) -> Result<(), String> {
     let job = BridgePromptJob {
         prompt_id,
         conversation_id,
         text,
+        instructions,
         images,
         require_agent_mode: true,
         created_at: std::time::SystemTime::now()

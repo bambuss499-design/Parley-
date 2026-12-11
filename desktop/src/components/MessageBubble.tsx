@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
+  Wrench,
 } from 'lucide-react';
 import type { ChatMessage, ToolExecutionRecord } from '../types';
 
@@ -210,7 +211,35 @@ function MessageBubbleImpl({
   const [editText, setEditText] = useState(message.content);
 
   const isUser = message.role === 'user';
+  const isTool = message.role === 'tool';
   const displayContent = isUser ? message.content : stripCommandBlocks(message.content);
+
+  // A tool result is neither a question nor an answer. It is the thing that came
+  // back, and it is folded away: a search of a game tree or a directory listing
+  // is hundreds of lines, and putting it in the transcript as speech was the
+  // reason an approved call made the chat look broken.
+  if (isTool) {
+    const body = message.content.replace(/^\[Tool result\]\s*/, '');
+    const lines = body.split('\n').length;
+    return (
+      <div className="message-row message-row-tool flex items-start gap-3">
+        <div className="message-avatar message-avatar-tool" aria-hidden="true">
+          <Wrench size={14} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <details className="tool-result">
+            <summary>
+              <strong>Tool result</strong>
+              <span className="tool-result-meta">
+                {lines === 1 ? '1 line' : `${lines} lines`} · sent back to the model
+              </span>
+            </summary>
+            <pre className="tool-result-body">{body}</pre>
+          </details>
+        </div>
+      </div>
+    );
+  }
 
   if (isUser) {
     return (

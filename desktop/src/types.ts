@@ -223,7 +223,14 @@ export interface Conversation {
 export interface ChatMessage {
   id: string;
   conversationId: string;
-  role: 'user' | 'assistant';
+  /**
+   * `tool` is the result a tool returned, sent back to the model.
+   *
+   * It is not `user`: the person did not write it and did not ask for it to
+   * appear. Sending it as a user turn put a wall of JSON in their own bubble and
+   * the model started answering the bubble instead of continuing the work.
+   */
+  role: 'user' | 'assistant' | 'tool';
   content: string;
   thinking: string;
   images: string[];

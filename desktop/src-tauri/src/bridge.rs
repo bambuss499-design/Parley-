@@ -37,7 +37,17 @@ pub struct BridgeStatus {
 pub struct BridgePromptJob {
     pub prompt_id: String,
     pub conversation_id: String,
+    /// What the person asked, exactly. This is what becomes a message in the tab.
     pub text: String,
+    /// Instructions for the model, kept out of the message.
+    ///
+    /// The bridge writes into a chat composer, so anything in `text` is a
+    /// visible message and is resent on every turn. Studio instructions used to
+    /// live there, which is why the person could read a fifteen-hundred-token
+    /// prompt in their own chat and watch it repeat. They travel separately now,
+    /// so the extension can keep them out of the transcript.
+    #[serde(default)]
+    pub instructions: Option<String>,
     pub images: Vec<String>,
     pub require_agent_mode: bool,
     pub created_at: i64,
@@ -452,6 +462,16 @@ async fn handle_http_connection(
             })
             .to_string();
             write_http_response(&mut stream, "200 OK", &json_str).await
+        }
+
+        // A card appeared. The extension pushes this the moment it renders, so
+        // the question reaches the app without waiting for a heartbeat; the
+        // heartbeat reports the same card and recording it is idempotent.
+        ("POST", "/bridge/choice-seen") => {
+            if let Ok(incoming) = serde_json::from_value::<BridgeChoice>(payload.clone()) {
+                let _ = bridge.report_choice(&app, incoming).await;
+            }
+            write_http_response(&mut stream, "200 OK", r#"{"ok":true}"#).await
         }
 
         // The extension pressed the button the person chose. Clearing here is

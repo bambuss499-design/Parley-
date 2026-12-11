@@ -79,11 +79,12 @@ function loadChoiceModule() {
     'let appliedChoiceId = null;',
     'let choiceAutoMode = false;',
     'const answeredCards = new Map();',
+    'let cardSerial = 0;',
+    'const cardIds = new WeakMap();',
     grab('isVisible'),
     grab('findTaskSuccessContainer'),
     grab('hasShortLabels'),
     grab('readTaskSuccessCard'),
-    grab('fnv1a'),
     grab('rememberAnswer'),
     grab('applyChoice'),
   ].join('\n');

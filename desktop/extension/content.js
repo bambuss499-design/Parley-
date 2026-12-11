@@ -5,6 +5,16 @@
   let keepalivePort = null;
   let activePromptId = null;
   let cancelRequested = false;
+  // The last instruction block sent into this tab, so an identical one is not
+  // typed again on the next turn. One conversation, one set of instructions.
+  let lastInstructionsKey = "";
+  // Identity for a card element, so two cards with identical words are still
+  // two questions. Declared here because the reader below runs before the
+  // helper that used to hold it.
+  let cardSerial = 0;
+  const cardIds = new WeakMap();
+  const INSTRUCTIONS_MARKER = "--- Parley instructions (not written by you) ---";
+  const INSTRUCTIONS_END = "--- end Parley instructions ---";
   // Arena appends a "Was this task successful?" card with Yes and No buttons
   // when a turn ends.
   //
@@ -106,18 +116,20 @@
     }
     if (options.length === 0) return null;
 
-    const id = fnv1a(`${question}|${options.join("|")}`);
+    // The id has to tell one card from the next. It cannot be the question text:
+    // Arena asks the same question after every turn, so a hash of the wording
+    // meant every later card had the same id as the first one, which had already
+    // been answered and was therefore skipped. The card was then never reported,
+    // which is why the picker "did not work" almost every time.
+    //
+    // The element is the identity. A weak map gives each card element a number
+    // that lives exactly as long as the element does, so a re-rendered card is a
+    // new question and the same card asked twice is not.
+    if (!cardIds.has(card)) cardIds.set(card, ++cardSerial);
+    const id = `card-${cardIds.get(card)}`;
     return { card, question, options, choiceId: id, buttons: clickable };
   }
 
-  function fnv1a(text) {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < text.length; i += 1) {
-      hash ^= text.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0).toString(36);
-  }
 
   // The decision handed back by the app, applied once.
   let appliedChoiceId = null;
@@ -145,6 +157,30 @@
     rememberAnswer(choiceId, chosen);
     button.click();
     return true;
+  }
+
+  /**
+   * Tell the app the moment a card appears, instead of waiting to be asked.
+   *
+   * The heartbeat would find it within a second or two, which is fine until the
+   * person is watching for it and it is not there. This is the same information
+   * by the shorter route; the heartbeat remains the fallback for the case where
+   * the page renders the card before this observer exists.
+   */
+  let announcedChoiceId = null;
+  function announceChoiceIfAny() {
+    if (activePromptId) return; // mid-turn: not the end-of-turn card
+    const asked = reportableChoice();
+    if (!asked.choice) {
+      if (!asked.choiceId) announcedChoiceId = null;
+      return;
+    }
+    if (asked.choiceId === announcedChoiceId) return;
+    announcedChoiceId = asked.choiceId;
+    chrome.runtime.sendMessage({
+      type: "PARLEY_CHOICE_SEEN",
+      payload: asked.choice,
+    });
   }
 
   // Answers already given, so a re-rendered card is not answered twice.
@@ -647,8 +683,25 @@
     const beforeLast = Array.from(beforeNodes).pop();
     const beforeLastText = beforeLast ? (beforeLast.innerText || "").trim() : "";
 
+    // Instructions ride with the job but never into the composer as a message
+    // of their own. Everything typed here is a visible turn in the tab and is
+    // resent on the next one, so the Studio system prompt used to appear in the
+    // person's own chat, in full, over and over.
+    //
+    // The tab has no separate system channel, so the instructions are carried
+    // above the message behind a marker the person can see is not them talking,
+    // and only when they changed. `lastInstructionsKey` skips the resend when
+    // the tool list is the same as the previous turn.
+    const instructions = typeof job.instructions === "string" ? job.instructions.trim() : "";
+    const instructionKey = instructions ? `${instructions.length}:${instructions.slice(0, 64)}` : "";
+    let composed = job.text || "";
+    if (instructions && instructionKey !== lastInstructionsKey) {
+      lastInstructionsKey = instructionKey;
+      composed = `${INSTRUCTIONS_MARKER}\n${instructions}\n${INSTRUCTIONS_END}\n\n${composed}`;
+    }
+
     await pasteImagesIfPresent(inputEl, job.images);
-    setInputValue(inputEl, job.text || "");
+    setInputValue(inputEl, composed);
     await new Promise((r) => setTimeout(r, 120));
 
     const sendBtn = findSendButton(inputEl);
@@ -684,7 +737,7 @@
       await new Promise((r) => setTimeout(r, 280));
 
       const currentNodes = getMessageContainers();
-      const sentNorm = (job.text || "").trim();
+      const sentNorm = composed.trim();
       const freshNodes = currentNodes.filter(
         (n) => !beforeNodes.has(n) && (n.innerText || "").trim() !== sentNorm
       );
@@ -751,6 +804,25 @@
         error: latestParts.content ? null : "Arena response timed out after 4 minutes.",
       },
     });
+  }
+
+  // A card is a DOM change, so the observer is the right trigger. It is also
+  // cheap: reportableChoice() does one query and returns immediately when there
+  // is no card, which is the usual case.
+  try {
+    const root = document.body || document.documentElement;
+    if (root) {
+      let scheduled = null;
+      new MutationObserver(() => {
+        if (scheduled) return;
+        scheduled = setTimeout(() => {
+          scheduled = null;
+          try { announceChoiceIfAny(); } catch { /* the page changed under us */ }
+        }, 400);
+      }).observe(root, { childList: true, subtree: true });
+    }
+  } catch {
+    // No observer: the heartbeat still reports the card.
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

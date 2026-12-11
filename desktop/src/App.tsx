@@ -3,11 +3,12 @@ import { brandForTheme } from './brand';
 import { closeDecision } from './windowClose';
 import { clearTeamStorage, loadTeamConfig, teamContext } from './team';
 import { getDefaultChatKind } from './chatDefaults';
-import { robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
+import { robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
 import type { PendingTool, RobloxTool } from './robloxToolCall';
 import type { BridgeChoice } from './types';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
-import { historyForPrompt } from './chatHistory';
+import { TOOL_RESULT_PREFIX, historyForPrompt } from './chatHistory';
+import { approveAllFor, clearApproveAll, setApproveAll } from './approveAll';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
 import { classifierPrompt, clearRoute, decideRoute, loadRouting, routedFromScore, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
@@ -117,6 +118,9 @@ export function App() {
   const [pendingRobloxTool, setPendingRobloxTool] = useState<PendingTool | null>(null);
   // A question the arena.ai page is asking, mirrored here so it can be answered
   // without leaving the app. The extension reports it; this side decides it.
+  // Whether this chat has been told to stop asking before running a tool. Read
+  // from storage per conversation, so one chat's trust is not another's.
+  const [approveAllChat, setApproveAllChat] = useState(false);
   const [bridgeChoice, setBridgeChoice] = useState<BridgeChoice | null>(null);
   const [choiceBusy, setChoiceBusy] = useState(false);
   const [choiceAuto, setChoiceAuto] = useState(false);
@@ -407,6 +411,10 @@ export function App() {
     void api.robloxStatus().then((st) => {
       setRobloxConnected(st.connected);
       setRobloxTools(st.tools);
+      // The ref is what the stream listeners read. Loading the tools without
+      // updating it left them with the empty array they started with, so a chat
+      // opened fresh could not surface a Studio request until a reconnect.
+      robloxToolsRef.current = st.tools;
     }).catch(() => {});
 
     events
@@ -498,13 +506,25 @@ export function App() {
         // is taken out of the transcript, because it is already visible in the
         // approval card and a wall of JSON is not an answer.
         const robloxRequest = ev.error ? null : findRobloxToolCall(split.content, robloxToolsRef.current);
-        if (robloxRequest) setPendingRobloxTool(robloxRequest);
+        if (robloxRequest) {
+          const problem = robloxRequestProblem(robloxRequest, robloxToolsRef.current);
+          if (problem) {
+            // Do not offer to run something that cannot run. Say what was wrong
+            // so the model can correct itself; a card here would just fail and
+            // look like the connection was broken.
+            pushToast('info', problem);
+          } else {
+            setPendingRobloxTool(robloxRequest);
+          }
+        }
 
         let answerText = callRequest ? stripParleyToolCall(split.content) : split.content;
         // Strip only what was surfaced: a request with no card is the only trace
         // of what the model asked for, and removing it would hide the reason the
         // conversation stopped.
-        if (robloxRequest) answerText = stripRobloxToolCall(answerText);
+        if (robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current)) {
+          answerText = stripRobloxToolCall(answerText);
+        }
 
         const finished: ChatMessage = {
           ...cur.initialMessage,
@@ -603,8 +623,10 @@ export function App() {
         // that has no tool API at all, which is exactly the case this mode is
         // built to cover. The request is parsed out of the text that came back.
         const bridgeRoblox = ev.error ? null : findRobloxToolCall(rawFinal, robloxToolsRef.current);
-        if (bridgeRoblox) setPendingRobloxTool(bridgeRoblox);
-        const finalContent = bridgeRoblox ? stripRobloxToolCall(rawFinal) : rawFinal;
+        const bridgeProblem = bridgeRoblox ? robloxRequestProblem(bridgeRoblox, robloxToolsRef.current) : null;
+        if (bridgeRoblox && !bridgeProblem) setPendingRobloxTool(bridgeRoblox);
+        if (bridgeProblem) pushToast('info', bridgeProblem);
+        const finalContent = bridgeRoblox && !bridgeProblem ? stripRobloxToolCall(rawFinal) : rawFinal;
         // If the model asked for a tool and no card could be produced, say so
         // instead of showing the block as prose the person cannot act on.
         if (!bridgeRoblox && /```(?:json)?\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/.test(rawFinal)) {
@@ -824,9 +846,24 @@ export function App() {
     try {
       await api.setConversationRoblox(conv.id, next);
       if (next) {
-        // Reading the tools now means the first message in the chat can state
-        // the real tool list instead of an empty one.
-        const st = await api.robloxStatus();
+        // Turning the mode on has to open the connection, not just read it.
+        // Reading alone meant that unless the person happened to visit the
+        // Experimental tab, nothing was ever connected: the tool list stayed
+        // empty, the model was told there were no tools, and it invented one
+        // called `tool_name`. Every call then failed with "not in the connected
+        // Roblox Studio tool list", which is exactly what that looked like.
+        let st = await api.robloxStatus();
+        if (!st.connected && st.available) {
+          try {
+            st = await api.robloxConnect();
+          } catch (reason) {
+            pushToast('error', `Roblox Studio could not be reached: ${String(reason)}`);
+            setRobloxConnected(false);
+            setRobloxTools([]);
+            robloxToolsRef.current = [];
+            return;
+          }
+        }
         setRobloxConnected(st.connected);
         setRobloxTools(st.tools);
         robloxToolsRef.current = st.tools;
@@ -834,7 +871,7 @@ export function App() {
           st.connected ? 'success' : 'info',
           st.connected
             ? `Roblox chat on. ${st.tools.length} Studio tool${st.tools.length === 1 ? '' : 's'} available, and every change still needs your approval.`
-            : 'Roblox chat on. Connect Roblox Studio to give the model a place to work on.',
+            : `${st.note || 'Roblox chat on.'} Open a place in Studio, then enable it as an MCP server.`,
         );
       } else {
         pushToast('info', 'Roblox chat off. This chat is a normal chat again.');
@@ -887,15 +924,27 @@ export function App() {
     );
   };
 
-  const handleRunRobloxTool = async (tool: PendingTool) => {
+  /**
+   * Run an approved Studio tool and send its result back to the model.
+   *
+   * The result goes in as a `tool` message, not a user message. Sending it as
+   * the person's own turn put a wall of JSON in their bubble and made the model
+   * answer the bubble rather than continue the work, which is what made an
+   * approved call look like the chat had broken.
+   */
+  const runRobloxTool = async (tool: PendingTool) => {
     setRobloxToolBusy(true);
     try {
       const result = await api.robloxCallTool(tool.tool.name, tool.args, true);
       setPendingRobloxTool(null);
-      const summary = result.isError ? `Tool error from ${tool.tool.name}: ${result.text}` : `Tool result from ${tool.tool.name}:
-${result.text}`;
-      pushToast(result.isError ? 'error' : 'success', `${tool.tool.name} ${result.isError ? 'returned an error' : 'ran'}.`);
-      await handleSend(`[Studio] ${summary.slice(0, 20000)}`);
+      pushToast(
+        result.isError ? 'error' : 'success',
+        `${tool.tool.name} ${result.isError ? 'returned an error' : 'ran'}.`
+      );
+      const header = result.isError
+        ? `[Studio] ${tool.tool.name} returned an error.`
+        : `[Studio] ${tool.tool.name} ran.`;
+      await handleSend(`${header}\n\n${result.text.slice(0, 20000)}`, { role: 'tool' });
     } catch (e) {
       pushToast('error', `The tool call failed: ${String(e)}`);
     } finally {
@@ -903,10 +952,69 @@ ${result.text}`;
     }
   };
 
+  const handleRunRobloxTool = (tool: PendingTool) => runRobloxTool(tool);
+
+  /** Approve this one and every later call in this chat. */
+  const handleApproveAllRobloxTools = () => {
+    const current = pendingRobloxTool;
+    if (activeConvId) {
+      setApproveAll(activeConvId, true);
+      setApproveAllChat(true);
+    }
+    pushToast('info', 'This chat will not ask again. Turn it off in the toolbar.');
+    if (current) void runRobloxTool(current);
+  };
+
+  const toggleApproveAllChat = (enabled: boolean) => {
+    setApproveAllChat(enabled);
+    if (activeConvId) setApproveAll(activeConvId, enabled);
+    pushToast(
+      'info',
+      enabled
+        ? 'This chat will not ask before running a Studio tool.'
+        : 'This chat will ask before each Studio tool.'
+    );
+  };
+
   const handleDeclineRobloxTool = async () => {
     setPendingRobloxTool(null);
-    await handleSend('[Studio] The user declined that tool call. Do not retry it unless they ask.');
+    await handleSend('[Studio] The user declined that tool call. Do not retry it unless they ask.', { role: 'tool' });
   };
+
+  // Keep the switch in step with the open chat.
+  useEffect(() => {
+    setApproveAllChat(approveAllFor(activeConvId));
+  }, [activeConvId]);
+
+  /**
+   * Run a pending tool without asking, when the chat has said it can.
+   *
+   * This is the whole point of approve-all: the person said once, for this chat,
+   * that they are watching and do not need to press a button each time. It runs
+   * one call at a time; the result comes back to the model, and the next request
+   * arrives as a new pending tool, which this same effect handles.
+   */
+  const approveAllRef = useRef(false);
+  approveAllRef.current = approveAllChat;
+  // A tool request that has already been handled, so a re-render cannot run the
+  // same call twice. Keyed by the request's own text, which is what identifies
+  // it; the object is new on every parse of the same answer.
+  const handledToolRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pendingRobloxTool || robloxToolBusy) return;
+    if (!approveAllRef.current) return;
+    const key = `${pendingRobloxTool.tool.name}:${JSON.stringify(pendingRobloxTool.args)}`;
+    if (handledToolRef.current === key) return;
+    handledToolRef.current = key;
+    void runRobloxTool(pendingRobloxTool);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingRobloxTool, robloxToolBusy]);
+
+  // A decision ends with the card, so the next request of the same shape is a
+  // new decision rather than a repeat of the last one.
+  useEffect(() => {
+    if (!pendingRobloxTool) handledToolRef.current = null;
+  }, [pendingRobloxTool]);
 
   const handleRenameConversation = async (id: string, newTitle: string) => {
     const trimmed = newTitle.trim();
@@ -931,6 +1039,7 @@ ${result.text}`;
     try { await api.deleteConversation(id); }
     catch (error) { pushToast('error', String(error)); return; }
     localStorage.removeItem(behaviorOverrideKey(id));
+    clearApproveAll(id);
     clearTeamStorage(id);
     setConversations((prev) => {
       const remaining = prev.filter((c) => c.id !== id);
@@ -1103,19 +1212,33 @@ ${result.text}`;
     const robloxChat = Boolean(activeConversation?.roblox);
 
     if (convKind === 'arena_agent') {
+      const lastTurn = [...historyMsgs].reverse().find((m) => m.role === 'user' || m.role === 'tool');
       const lastUser = [...historyMsgs].reverse().find((m) => m.role === 'user');
       // A Roblox chat on the bridge carries its instructions in the prompt text.
       // The bridge sends text to a tab and reads text back, so the Studio
       // protocol works with whatever model that tab is set to, including ones
       // that have no tool API: the request is a fenced JSON block either way.
-      const bridgeText = robloxChat
-        ? `${robloxSystemPrompt(robloxTools)}\n\n---\n\n${lastUser?.content ?? ''}`
-        : lastUser?.content ?? '';
+      //
+      // A tool result is not the person speaking. Typing it into the tab's
+      // composer made it look exactly as if they had pasted a wall of JSON into
+      // the chat, which is what "the chat goes bad" looked like. It is sent as a
+      // labelled result instead, with the request it belongs to, so the model
+      // reads it as a result and the transcript in the tab reads as a result.
+      const lastContent = lastTurn?.content ?? '';
+      const bridgeTurn = lastTurn && lastTurn.role === 'tool'
+        ? `${TOOL_RESULT_PREFIX}\n${lastContent}\n\nContinue the earlier request using this result. Do not repeat the call and do not ask me to paste the result.`
+        : lastContent;
+      // The instructions travel beside the message, never inside it. The bridge
+      // types `text` into the tab's composer, so anything concatenated here is a
+      // message the person can read and that is resent every turn: that is why
+      // a Studio system prompt was visible in their chat and repeated.
+      const bridgeInstructions = robloxChat ? robloxSystemPrompt(robloxTools) : null;
       try {
         await api.sendArenaBridgePrompt({
           promptId: streamId,
           conversationId: convId,
-          text: bridgeText,
+          text: bridgeTurn,
+          instructions: bridgeInstructions,
           images: lastUser?.images ?? [],
         });
         await finishLaunch();
@@ -1361,7 +1484,14 @@ ${result.text}`;
     })();
   };
 
-  const handleSend = async (overrideText?: string) => {
+  /**
+   * Send a turn.
+   *
+   * `role` defaults to `user` because that is what pressing Send means. A tool
+   * result passes `tool`, which keeps it out of the person's bubble and lets the
+   * history build it as a framed result rather than as something they said.
+   */
+  const handleSend = async (overrideText?: string, options?: { role?: 'user' | 'tool' }) => {
     if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
     if (answerSavePending.current) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
     if (remoteBusy.current || activeStreamRef.current || streamingMsgId) { if (devTeamBusy) pushToast('info', 'Wait for the Team round to finish or stop it.'); return; }
@@ -1403,10 +1533,11 @@ ${result.text}`;
       convId = newConv.id;
     }
 
+    const turnRole: 'user' | 'tool' = options?.role ?? 'user';
     const userMsg: ChatMessage = {
       id: uid('msg'),
       conversationId: convId,
-      role: 'user',
+      role: turnRole,
       content: text,
       thinking: '',
       images: imgs,
@@ -1672,6 +1803,9 @@ ${result.text}`;
               pendingTool={pendingRobloxTool}
               onRunTool={(tool) => void handleRunRobloxTool(tool)}
               onDeclineTool={() => void handleDeclineRobloxTool()}
+              onApproveAllTools={handleApproveAllRobloxTools}
+              approveAllTools={approveAllChat}
+              onToggleApproveAll={toggleApproveAllChat}
               toolBusy={robloxToolBusy}
             />
           </div>
