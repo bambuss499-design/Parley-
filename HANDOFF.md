@@ -821,3 +821,53 @@ environment cannot install a Chromium (it needs libnspr4, which is not
 available). What that does verify is that every page builds its animation graph
 without throwing and that nothing is left invisible; what it cannot verify is
 how it looks. Nobody has watched the pins.
+
+## paper-15: the card is answered in the app
+
+Release `v1.0.0-studio-paper-15`, asset 102,488,478 B.
+
+Arena ends a turn with a "Was this task successful?" card. Parley used to press
+Yes on it, on a timer, which is a click attributed to the person on a question
+being asked of them. That was removed. It then did nothing, so the card sat in a
+background tab where the person, working in Parley, never saw it.
+
+It is mirrored now. The extension reads the question and the option labels from
+the page, the app shows them as buttons, and picking one presses that exact
+button in the tab. The transport is the existing heartbeat: the extension
+reports the card, the core holds it until it is answered or the page drops it,
+and the answer rides back on the same response.
+
+Three properties this has that the old clicker did not:
+
+- The options are read from the page's buttons, so a card worded differently
+  still works. Nothing assumes Yes and No.
+- The answer is keyed to an id derived from the question and its labels, so it
+  cannot land on a card that replaced the one it was about. A stale id presses
+  nothing.
+- Auto-answering is a switch, off by default, and the card says so when it is on.
+
+### Two bugs found by running the real functions against a DOM
+
+- A `\byes\b` test never matched a card whose buttons render flush, because
+  innerText joins them as "successful?YesNo" and neither word has a boundary on
+  both sides. Detection is by the card's buttons now.
+- The same pattern stripped the card out of the answer text, where textContent
+  concatenates children the same way, so the card could leak into a transcript.
+
+### A Rust error that only CI could find
+
+`resolve_choice` wrote `g.last_choice` while `g.choices` was still borrowed
+mutably: E0499. There is no Rust toolchain in this environment, and the build
+log is uploaded at the end of the job, which a failing step never reaches, so
+the first failure reported only "step 14 failed". The workflow now prints the
+compiler errors as annotations. That is what turned a red job into one line
+pointing at the borrow.
+
+### Not verified
+
+The card has not been seen on the real arena.ai page. The detection is written
+against the card's shape (a question, two short buttons) rather than a captured
+DOM, so if the real card puts its buttons outside the container that holds the
+question, nothing is found and no question appears. That fails safe — nothing is
+clicked — but it fails silently, and the fix would be to widen the container
+search.
