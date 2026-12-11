@@ -124,7 +124,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           cargo test --locked 2>&1 | Tee-Object -FilePath ..\..\tauri-build.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            # A failing test run is useless without the reason. The log upload at
+            # the end of the job never happens when a step exits, so the first
+            # error the compiler or a test printed is surfaced here instead.
+            Select-String -Path ..\..\tauri-build.log -Pattern 'error(\[E\d+\])?:|panicked at|assertion' |
+              Select-Object -First 12 |
+              ForEach-Object { Write-Output "::error title=cargo test::$($_.Line.Trim())" }
+            exit $LASTEXITCODE
+          }
 
       - name: Build Tauri Windows Desktop Installer (.exe)
         shell: pwsh
