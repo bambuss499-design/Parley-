@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { api } from '../api';
+import { DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS } from '../outputBudget';
 import { API_PERSONALITY_KEY, BEHAVIOR_GLOBAL, behaviorOverrideKey, composeApiSystemPrompt, personalityEnabled } from '../behavior';
 import { DEFAULT_AUTOPILOT_LIMITS, type AutopilotLimits } from '../autopilot';
 import { CallsPairingPanel } from './CallsPairingPanel';
@@ -212,13 +213,13 @@ export function SettingsView({
               <span>Max output tokens</span>
               <input
                 type="number"
-                min={128}
-                max={131072}
+                min={MIN_OUTPUT_TOKENS}
+                max={MAX_OUTPUT_TOKENS}
                 step={128}
                 value={settings.maxTokens}
                 onChange={(e) => {
                   const next = Number(e.target.value);
-                  if (Number.isFinite(next)) patch({ maxTokens: Math.min(131072, Math.max(128, Math.round(next))) });
+                  if (Number.isFinite(next)) patch({ maxTokens: Math.min(MAX_OUTPUT_TOKENS, Math.max(MIN_OUTPUT_TOKENS, Math.round(next))) });
                 }}
                 aria-label="Exact maximum generation tokens"
                 className="w-28 px-2 py-1 rounded-lg border bg-[var(--sunk)] text-right font-semibold"
@@ -227,16 +228,26 @@ export function SettingsView({
             </div>
             <input
               type="range"
-              min={128}
-              max={131072}
+              min={MIN_OUTPUT_TOKENS}
+              max={MAX_OUTPUT_TOKENS}
               step={128}
               value={settings.maxTokens}
               onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
               className="w-full accent-[var(--accent)]"
             />
             <span className="block text-xs" style={{ color: 'var(--fg-2)' }}>
-              Type any exact limit (128–131072) or drag. This is the ceiling on one reply, and it applies to every chat, cloud or local. Your provider may cap it lower, and bills per token actually generated. Parley auto-continues a truncated reply up to 3 times. Raise it if long answers are being cut off.
+              Type any exact limit (1,024–131,072) or drag. This is the ceiling on one reply, and it applies to every chat, cloud or local. Your provider may cap it lower, and bills per token actually generated. Parley keeps asking the model to continue a cut-off reply, so a long answer finishes instead of stopping. Raise it if long answers are being cut off.
             </span>
+            {settings.maxTokens < DEFAULT_OUTPUT_TOKENS && (
+              <button
+                type="button"
+                onClick={() => patch({ maxTokens: DEFAULT_OUTPUT_TOKENS })}
+                className="text-xs px-2 py-1 rounded-lg border cursor-pointer"
+                style={{ borderColor: 'var(--glass-border)', color: 'var(--accent-primary)' }}
+              >
+                Raise to {DEFAULT_OUTPUT_TOKENS.toLocaleString()} (recommended for building)
+              </button>
+            )}
           </label>
       </section>
 

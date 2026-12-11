@@ -321,10 +321,14 @@ impl Database {
                 .get_kv(&conn, "enable_thinking")
                 .map(|s| s == "true")
                 .unwrap_or(true),
+            // 16384, not 4096. The old default was a chat-sized budget and this
+            // app is used to build things: a model asked for a prototype hit
+            // 4096 mid-file on every turn, and the person went looking for a
+            // setting to raise instead of getting their answer.
             max_tokens: self
                 .get_kv(&conn, "max_tokens")
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(4096),
+                .unwrap_or(16384),
             tts_voice: self
                 .get_kv(&conn, "tts_voice")
                 .filter(|s| !s.is_empty())

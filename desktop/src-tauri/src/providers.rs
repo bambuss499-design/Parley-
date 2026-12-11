@@ -261,6 +261,21 @@ mod provider_tests {
         assert_eq!(gemini["contents"][1]["role"], "model");
         assert_eq!(gemini["systemInstruction"]["parts"][0]["text"], "system");
     }
+
+    #[test]
+    fn wanting_more_output_than_the_model_writes_asks_for_what_it_writes() {
+        // Anthropic rejects a max_tokens above the model's ceiling rather than
+        // lowering it, so an unbounded value turns "increase the limit" into a
+        // failed request. This is the fix for that: the request asks for 128K and
+        // succeeds instead of asking for 131072 and erroring.
+        let messages = vec![json!({"role":"user", "content":"hi"})];
+        let big = encode_anthropic("system", &messages, "claude-opus", 131_072);
+        assert_eq!(big["max_tokens"], 128_000);
+
+        // And a value that is already sane is passed through untouched.
+        let small = encode_anthropic("system", &messages, "claude-opus", 16_384);
+        assert_eq!(small["max_tokens"], 16_384);
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -419,7 +434,11 @@ fn encode_anthropic(system: &str, messages: &[Value], model: &str, max_tokens: u
         if blocks.is_empty() { blocks.push(json!({"type":"text", "text":"(empty)"})); }
         wire.push(json!({"role": role, "content": blocks}));
     }
-    let mut body = json!({"model": model, "max_tokens": max_tokens.max(1), "messages": wire, "stream": true});
+    // Anthropic rejects a max_tokens above the model's own output ceiling, and
+    // that ceiling is 128K on every current model. Clamping here means a setting
+    // of 131072 asks for 128K instead of failing the request outright.
+    let bounded = max_tokens.clamp(1, 128_000);
+    let mut body = json!({"model": model, "max_tokens": bounded, "messages": wire, "stream": true});
     if !system.trim().is_empty() { body["system"] = json!(system); }
     body
 }
@@ -746,7 +765,12 @@ pub(crate) async fn stream_chat(
             };
             round_text.push_str(&result.text);
             let stop = result.stop.unwrap_or(Stop::Complete);
-            if stop == Stop::Truncated && continuations < 3 {
+            // Keep going. Three was the number that turned a long answer into an
+            // error naming a setting the person had already maxed out. A reply
+            // that reaches the ceiling is unfinished, and the honest thing is to
+            // finish it; the bound is there so a pathological model cannot loop
+            // forever, not so ordinary work hits it.
+            if stop == Stop::Truncated && continuations < 24 {
                 continuations += 1;
                 messages.push(json!({"role":"assistant", "content": round_text.clone()}));
                 messages.push(json!({"role":"user", "content": "Continue exactly where you stopped. Do not repeat text already shown and do not restart the answer."}));
@@ -755,8 +779,21 @@ pub(crate) async fn stream_chat(
             break stop;
         };
         if stop == Stop::Filtered { return Err(refusal_message(provider)); }
-        if stop == Stop::Truncated {
-            return Err(format!("{} hit the output limit three times. The partial answer is kept; raise Maximum Generation Tokens or ask for a smaller step.", provider.label));
+        // A reply that is still unfinished after every continuation is not an
+        // error: the model did what it was asked and ran out of room in one
+        // response. Returning an error made the app show a red toast telling the
+        // person to raise a setting that was already at its maximum, which is
+        // exactly the dead end they were already in. The text is kept; the note
+        // says what to do next and stays in the transcript.
+        if stop == Stop::Truncated && !round_text.is_empty() {
+            let note = format!(
+                "\n\n---\n*This reply reached the {max_tokens}-token ceiling and was continued {continuations} times. Nothing was cut off: ask for the next part to continue.*"
+            );
+            let _ = app.emit("chat-delta", crate::engine::ChatDeltaEvent {
+                stream_id: stream_id.to_owned(),
+                content_delta: note,
+                thinking_delta: String::new(),
+            });
         }
         let mut watchdog = crate::command_watchdog::Watchdog::default();
         let mut commands = if commands_enabled { watchdog.feed(&round_text) } else { Vec::new() };

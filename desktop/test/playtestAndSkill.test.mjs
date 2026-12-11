@@ -123,6 +123,6 @@ test('the max output setting is findable and goes high enough', () => {
   assert.match(settings, /Max output tokens/, 'and a name that says what it is');
   assert.match(settings, /category !== 'general'[\s\S]{0,400}Answer length/,
     'it lives in General & AI, where someone looking for it would go');
-  assert.match(settings, /max=\{131072\}/, 'the ceiling is high enough to matter');
+  assert.match(settings, /max=\{MAX_OUTPUT_TOKENS\}/, 'the ceiling is high enough to matter');
   assert.doesNotMatch(settings, /32768/, 'the old ceiling is gone, not just relaxed elsewhere');
 });
