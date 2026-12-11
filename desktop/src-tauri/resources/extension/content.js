@@ -54,6 +54,37 @@
    * Smallest, because the marker and the person's sentence usually render as
    * sibling blocks in one message. Hiding the message would hide what they wrote.
    */
+  /**
+   * The instruction block, removed from any text that leaves this tab.
+   *
+   * The block is inside the submitted message on purpose: the model has to read
+   * it. It is hidden on screen on purpose: the person should not. Neither of
+   * those stops the extension reading it back, and the read-back is what showed
+   * the instructions as if the model had replied with them. Extraction walks
+   * text nodes, and text nodes do not know about `display:none`; the reply
+   * scanner then sent the block to Parley labelled as the answer.
+   */
+  function stripInstructionEcho(text) {
+    if (!text) return text || "";
+    // Cut from the start of the marker's line, so the block takes its own line
+    // breaks with it and the text on either side keeps the line it was written
+    // on. Cutting at the marker instead leaves a blank line behind on every
+    // reply, which is a smaller version of the same mess.
+    const markerAt = text.indexOf(INSTRUCTIONS_MARKER);
+    if (markerAt < 0) return text;
+    const lineStart = text.lastIndexOf("\n", markerAt) + 1;
+    const head = text.slice(0, lineStart);
+    const endAt = text.indexOf(INSTRUCTIONS_END, markerAt);
+    const tail =
+      endAt < 0 ? "" : text.slice(endAt + INSTRUCTIONS_END.length).replace(/^[ \t]*\n?/, "");
+    return (head + tail).replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  /** True for the person's own turn, which carries the block it was sent with. */
+  function carriesInstructionEcho(el) {
+    return Boolean(el && (el.textContent || "").includes(INSTRUCTIONS_MARKER));
+  }
+
   function sweepInstructionNodes() {
     for (const el of document.querySelectorAll("p, pre, div, span, li")) {
       if (el.getAttribute(HIDDEN_ATTR) === "1") continue;
@@ -605,6 +636,11 @@
         (el) =>
           isVisible(el) &&
           !isUserContainer(el) &&
+          // The person's own turn carries the instruction block. It is hidden on
+          // screen but its text is still in the DOM, so it must never be a
+          // candidate: reading it back is what showed the instructions as if the
+          // model had written them.
+          !carriesInstructionEcho(el) &&
           (el.innerText || "").trim().length > 0 &&
           !el.closest("nav, header, form")
       );
@@ -715,11 +751,11 @@
       }
     });
 
-    const content = nodeToMarkdown(clone)
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    const content = stripInstructionEcho(
+      nodeToMarkdown(clone).replace(/\n{3,}/g, "\n\n")
+    ).trim();
 
-    return { content, thinking };
+    return { content, thinking: stripInstructionEcho(thinking) };
   }
 
   async function runPromptJob(job) {
