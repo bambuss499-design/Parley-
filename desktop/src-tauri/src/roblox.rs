@@ -94,6 +94,22 @@ fn server_path() -> Result<(String, Vec<String>, PathBuf), String> {
 }
 
 fn requires_approval(name: &str) -> bool {
+    // Starting and stopping a playtest does not change the place, and the stop
+    // half has to be reachable without a click: a session that cannot be closed
+    // unattended is a session left running. The loop's other tools are here for
+    // the same reason, and every one of them is either read-only or simulated
+    // input inside a session that is discarded when it ends.
+    let autonomous = matches!(
+        name,
+        "start_stop_play"
+            | "get_console_output"
+            | "screen_capture"
+            | "character_navigation"
+            | "user_keyboard_input"
+            | "user_mouse_input"
+            | "wait_job_finished"
+    );
+    if autonomous { return false; }
     !(name.starts_with("script_read")
         || name.starts_with("script_search")
         || name.starts_with("script_grep")
@@ -313,8 +329,22 @@ mod tests {
         for name in ["script_read", "script_search", "script_grep", "search_game_tree", "inspect_instance", "get_console_output", "screen_capture", "list_roblox_studios"] {
             assert!(!requires_approval(name), "{name} should be read-only");
         }
-        for name in ["multi_edit", "execute_luau", "save_place", "start_stop_play", "insert_asset", "upload_image", "generate_mesh"] {
+        for name in ["multi_edit", "execute_luau", "save_place", "insert_asset", "upload_image", "generate_mesh"] {
             assert!(requires_approval(name), "{name} should require approval");
+        }
+    }
+
+    #[test]
+    fn the_playtest_loop_runs_without_a_card() {
+        // "Start and stop a playtest yourself" is exactly this list. It used to
+        // require approval, so the model could ask for a play session and the
+        // person had to press a button to start it and another to end it.
+        for name in ["start_stop_play", "get_console_output", "screen_capture", "character_navigation", "user_keyboard_input", "user_mouse_input"] {
+            assert!(!requires_approval(name), "{name} should run unattended");
+        }
+        // Writing still asks. This is the line that must not move.
+        for name in ["multi_edit", "execute_luau", "save_place"] {
+            assert!(requires_approval(name), "{name} still changes the place");
         }
     }
 

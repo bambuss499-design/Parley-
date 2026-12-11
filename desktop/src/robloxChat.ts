@@ -13,10 +13,21 @@
  * the bridge sends text to a tab and reads text back, and a fenced block is
  * still text.
  */
-import { parseRobloxToolCall, type PendingTool, type RobloxTool } from './robloxToolCall';
+import {
+  parseRobloxToolCall,
+  PLAYTEST_LOOP_NOTE,
+  runsWithoutAsking,
+  type PendingTool,
+  type RobloxTool,
+} from './robloxToolCall';
+import { ANIMATION_SKILL, ANIMATION_SKILL_COMPACT } from './robloxSkills/animation';
 
 /** The system prompt additions that turn a chat into a Roblox chat. */
-export function robloxSystemPrompt(tools: RobloxTool[]): string {
+export function robloxSystemPrompt(
+  tools: RobloxTool[],
+  options: { animation?: boolean } = {}
+): string {
+  const animationTurn = options.animation === true;
   if (tools.length === 0) {
     return `This chat is a Roblox Studio chat, but Roblox Studio is not connected right now, so you have NO tools.
 
@@ -31,6 +42,7 @@ Say plainly, once, that Studio is not connected, and that the person can connect
     })
     .join('\n')
     .slice(0, 12000);
+  const playtestNames = tools.filter(runsWithoutAsking).map((tool) => tool.name);
 
   return `You are a careful Roblox Studio assistant working inside Parley. You can call tools on the person's open Studio place. Use a tool only when it is needed.
 
@@ -42,8 +54,14 @@ The words in angle brackets are placeholders, not values. An earlier version of 
 
 If a tool needs a studio_id and you do not already have one in this conversation, your very first action must be list_roblox_studios with empty arguments. Do not ask the person for the ID, and do not explain that you need it: call the tool. If the tool result does not come back, do not repeat the same call and do not claim it failed. Say once that the request is waiting on approval in Parley, and stop.
 
-After a tool result arrives, continue the person's request without asking permission again. If no tool is needed, answer normally. Tools can read or modify the place and the person must approve every call, so do not claim a change succeeded unless a tool result says it did.
+After a tool result arrives, continue the person's request without asking permission again. If no tool is needed, answer normally. Tools can read or modify the place, so do not claim a change succeeded unless a tool result says it did.
 
+${PLAYTEST_LOOP_NOTE}
+${playtestNames.length > 0 ? `These run with no card, so use them without asking: ${playtestNames.join(', ')}. When you change something, check it by running a playtest yourself: start it, read the console, drive the player if the change is interactive, and stop it. Do not tell the person to test it for you.` : 'Studio did not report the playtest tools, so you cannot test a change. Say which tool is missing rather than asking the person to click through it.'}
+
+Everything else is approved by the person before it runs. Ask for those normally; a request is not a refusal and you should not abandon the task because a card is waiting.
+
+${animationTurn ? ANIMATION_SKILL : ''}
 Available tools:
 ${described}`;
 }
@@ -57,14 +75,24 @@ ${described}`;
  * fifteen hundred tokens of tool schemas; this is the part a model cannot infer,
  * and it is used only where a system role is impossible.
  */
-export function robloxCompactInstructions(tools: RobloxTool[]): string {
+export function robloxCompactInstructions(
+  tools: RobloxTool[],
+  options: { animation?: boolean } = {}
+): string {
+  const skill = options.animation === true ? ` ${ANIMATION_SKILL_COMPACT}` : '';
   if (tools.length === 0) {
     return `This is a Parley Roblox chat. Roblox Studio is NOT connected, so you have no tools and cannot see or change any place.
 
-If the person asks for anything in Studio, say exactly that: "Roblox Studio is not connected in Parley." Then tell them to press the Roblox button in Parley's message toolbar with a place open in Studio. Do not say anything about Arena connectors or which apps are turned on — that is a different product's setting and it is not the reason. Do not write a json block. Do not invent a tool name.`;
+If the person asks for anything in Studio, say exactly that: "Roblox Studio is not connected in Parley." Then tell them to press the Roblox button in Parley's message toolbar with a place open in Studio. Do not say anything about Arena connectors or which apps are turned on — that is a different product's setting and it is not the reason. Do not write a json block. Do not invent a tool name.${skill}`;
   }
   const names = tools.map((tool) => tool.name).slice(0, 40).join(', ');
-  return `You are in a Parley Roblox chat. To call a Studio tool, reply with exactly one fenced json block and no other prose: {"tool":"<name>","arguments":{...}} using only these names: ${names}. Get studio_id from list_roblox_studios first if you do not have it. Never send placeholder text. Every call is approved by the person before it runs.`;
+  const selfRun = tools.filter(runsWithoutAsking).map((tool) => tool.name);
+  // The one thing a model cannot guess is which of these it may run on its own.
+  // Everything else about the protocol it can read from the tool list.
+  const mayRun = selfRun.length > 0
+    ? ` ${selfRun.join(', ')} run without a card: use them to test your own work, and always stop a playtest when you are done.`
+    : '';
+  return `You are in a Parley Roblox chat. To call a Studio tool, reply with exactly one fenced json block and no other prose: {"tool":"<name>","arguments":{...}} using only these names: ${names}.${mayRun} Get studio_id from list_roblox_studios first if you do not have it. Never send placeholder text.${skill}`;
 }
 
 /**

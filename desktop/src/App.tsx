@@ -4,7 +4,8 @@ import { closeDecision } from './windowClose';
 import { clearTeamStorage, loadTeamConfig, teamContext } from './team';
 import { getDefaultChatKind } from './chatDefaults';
 import { robloxCompactInstructions, robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
-import type { PendingTool, RobloxTool } from './robloxToolCall';
+import { turnNeedsAnimationSkill } from './robloxSkills/animation';
+import { runsWithoutAsking, type PendingTool, type RobloxTool } from './robloxToolCall';
 import type { BridgeChoice } from './types';
 import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
 import { TOOL_RESULT_PREFIX, historyForPrompt } from './chatHistory';
@@ -506,7 +507,11 @@ export function App() {
         // is taken out of the transcript, because it is already visible in the
         // approval card and a wall of JSON is not an answer.
         const robloxRequest = ev.error ? null : findRobloxToolCall(split.content, robloxToolsRef.current);
-        if (robloxRequest) {
+        // A playtest call is run here and now. Everything else still becomes a
+        // card, because everything else can change the place.
+        const robloxAuto = robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current)
+          && runsWithoutAsking(robloxRequest.tool);
+        if (robloxRequest && !robloxAuto) {
           const problem = robloxRequestProblem(robloxRequest, robloxToolsRef.current);
           if (problem) {
             // Do not offer to run something that cannot run. Say what was wrong
@@ -525,6 +530,9 @@ export function App() {
         if (robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current)) {
           answerText = stripRobloxToolCall(answerText);
         }
+        // Run after the message is placed, so the transcript shows the request
+        // as an action rather than as a block of json the person has to read.
+        if (robloxAuto && robloxRequest) void runRobloxTool(robloxRequest);
 
         const finished: ChatMessage = {
           ...cur.initialMessage,
@@ -624,8 +632,10 @@ export function App() {
         // built to cover. The request is parsed out of the text that came back.
         const bridgeRoblox = ev.error ? null : findRobloxToolCall(rawFinal, robloxToolsRef.current);
         const bridgeProblem = bridgeRoblox ? robloxRequestProblem(bridgeRoblox, robloxToolsRef.current) : null;
-        if (bridgeRoblox && !bridgeProblem) setPendingRobloxTool(bridgeRoblox);
+        const bridgeAuto = bridgeRoblox && !bridgeProblem && runsWithoutAsking(bridgeRoblox.tool);
+        if (bridgeRoblox && !bridgeProblem && !bridgeAuto) setPendingRobloxTool(bridgeRoblox);
         if (bridgeProblem) pushToast('info', bridgeProblem);
+        if (bridgeAuto && bridgeRoblox) void runRobloxTool(bridgeRoblox);
         const finalContent = bridgeRoblox && !bridgeProblem ? stripRobloxToolCall(rawFinal) : rawFinal;
         // If the model asked for a tool and no card could be produced, say so
         // instead of showing the block as prose the person cannot act on.
@@ -1232,7 +1242,10 @@ export function App() {
       // types `text` into the tab's composer, so anything concatenated here is a
       // message the person can read and that is resent every turn: that is why
       // a Studio system prompt was visible in their chat and repeated.
-      const bridgeInstructions = robloxChat ? robloxCompactInstructions(robloxTools) : null;
+      // The turn decides whether the animation skill rides along. Sending it on
+      // every turn is a cost with no benefit and, on the bridge, a visible one.
+      const animationTurn = turnNeedsAnimationSkill(bridgeTurn);
+      const bridgeInstructions = robloxChat ? robloxCompactInstructions(robloxTools, { animation: animationTurn }) : null;
       try {
         await api.sendArenaBridgePrompt({
           promptId: streamId,
@@ -1266,7 +1279,9 @@ export function App() {
       ? composeApiSystemPrompt(persona?.systemPrompt ?? '', convId, personalityEnabled())
       : composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     const spokenPrompt = spokenRequest.current ? SPOKEN_ANSWER_INSTRUCTION : '';
-    const withRoblox = robloxChat ? joinPrompt(basePrompt, robloxSystemPrompt(robloxTools)) : basePrompt;
+    const withRoblox = robloxChat
+      ? joinPrompt(basePrompt, robloxSystemPrompt(robloxTools, { animation: turnNeedsAnimationSkill(historyMsgs.filter(m => m.role === 'user').slice(-1)[0]?.content ?? '') }))
+      : basePrompt;
     const systemPrompt = withParleyTools(joinPrompt(withRoblox, spokenPrompt), phonePaired, PARLEY_CALL_PROTOCOL);
     try {
       if (convKind === 'arena_api') {

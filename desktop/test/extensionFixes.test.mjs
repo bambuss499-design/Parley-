@@ -63,7 +63,7 @@ test('the answer memory expires, so a later card is never mistaken for it', () =
 });
 
 test('the bridge is told what a Studio chat is, and what to say when it is not', () => {
-  assert.match(app, /robloxCompactInstructions\(robloxTools\)/,
+  assert.match(app, /robloxCompactInstructions\(robloxTools, \{ animation: animationTurn \}\)/,
     'the bridge gets the short block, which is cheap enough to repeat');
   // The answer the person got was about Arena connectors. That is a different
   // product's wording, and it must be named as wrong so the model does not use it.

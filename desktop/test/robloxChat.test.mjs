@@ -28,9 +28,19 @@ test('the Roblox prompt is a fenced JSON block, not a vendor tool API', () => {
   // argument `"..."`, which cannot succeed. The shape is stated in prose instead.
   assert.doesNotMatch(chat, /\{"tool":"tool_name"/, 'no copyable example');
   assert.match(chat, /<a name from the list below>/, 'the shape is described, not shown as json');
-  // And it must say the approval rule out loud, or a model will claim success.
-  assert.match(chat, /every call/, 'the prompt must state that every call needs approval');
+  // The approval rule has two halves now, and both have to be stated or the
+  // model gets one of them wrong: it either asks to playtest something it is
+  // allowed to run, or it assumes a write will run.
+  assert.match(chat, /run with no card, so use them without asking/,
+    'the model must be told which calls it may run itself');
+  assert.match(chat, /Everything else is approved by the person before it runs/,
+    'and that the rest still needs a card');
   assert.match(chat, /do not claim a change succeeded unless a tool result says it did/i);
+  // "Test it yourself" is the ask. A prompt that tells the person to test it is
+  // not doing the thing that was asked for.
+  assert.match(chat, /Do not tell the person to test it for you/);
+  // Stopping is the half that matters: an unclosed session is a mystery bug.
+  assert.match(chat, /and stop it/);
 });
 
 test('a disconnected Studio is stated, not papered over', () => {
@@ -69,7 +79,7 @@ test('the mode is a property of the chat, not a global setting', () => {
 test('every provider path gets the Roblox prompt, and only one shows it', () => {
   // Local and cloud have a system role, so the prompt goes there.
   assert.match(app, /withRoblox/, 'the shared prompt path must include it');
-  assert.match(app, /robloxSystemPrompt\(robloxTools\)/, 'local and cloud');
+  assert.match(app, /robloxSystemPrompt\(robloxTools, \{ animation: /, 'local and cloud');
 
   // The bridge has no system role: it types into a chat composer. Instructions
   // concatenated into that text were a visible message that repeated every turn,

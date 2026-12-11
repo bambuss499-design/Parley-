@@ -202,6 +202,44 @@ export function SettingsView({
         <p role="status" className="text-sm">{autoStatus}</p>
       </section>
       </div><div hidden={category !== 'general'} className="space-y-6">
+      <section
+        className="rounded-xl p-5 border aero-glass space-y-4"
+        style={{ borderColor: 'var(--glass-border)' }}
+      >
+        <h2 className="text-lg font-semibold">Answer length</h2>
+          <label className="space-y-1.5">
+            <div className="flex justify-between items-center gap-3">
+              <span>Max output tokens</span>
+              <input
+                type="number"
+                min={128}
+                max={131072}
+                step={128}
+                value={settings.maxTokens}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  if (Number.isFinite(next)) patch({ maxTokens: Math.min(131072, Math.max(128, Math.round(next))) });
+                }}
+                aria-label="Exact maximum generation tokens"
+                className="w-28 px-2 py-1 rounded-lg border bg-[var(--sunk)] text-right font-semibold"
+                style={{ borderColor: 'var(--glass-border)', color: 'var(--accent-primary)' }}
+              />
+            </div>
+            <input
+              type="range"
+              min={128}
+              max={131072}
+              step={128}
+              value={settings.maxTokens}
+              onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+            <span className="block text-xs" style={{ color: 'var(--fg-2)' }}>
+              Type any exact limit (128–131072) or drag. This is the ceiling on one reply, and it applies to every chat, cloud or local. Your provider may cap it lower, and bills per token actually generated. Parley auto-continues a truncated reply up to 3 times. Raise it if long answers are being cut off.
+            </span>
+          </label>
+      </section>
+
       <section className="rounded-xl p-5 border space-y-3" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
         <h2 className="text-lg font-semibold">New chats</h2>
         <p className="text-sm" style={{color:'var(--fg-2)'}}>The New chat button and Ctrl+N use this provider. Existing chats keep their current provider.</p>
@@ -578,37 +616,7 @@ export function SettingsView({
             </select>
           </label>
 
-          <label className="space-y-1.5">
-            <div className="flex justify-between items-center gap-3">
-              <span>Max Generation Tokens</span>
-              <input
-                type="number"
-                min={128}
-                max={32768}
-                step={128}
-                value={settings.maxTokens}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  if (Number.isFinite(next)) patch({ maxTokens: Math.min(32768, Math.max(128, Math.round(next))) });
-                }}
-                aria-label="Exact maximum generation tokens"
-                className="w-28 px-2 py-1 rounded-lg border bg-[var(--sunk)] text-right font-semibold"
-                style={{ borderColor: 'var(--glass-border)', color: 'var(--accent-primary)' }}
-              />
-            </div>
-            <input
-              type="range"
-              min={128}
-              max={32768}
-              step={128}
-              value={settings.maxTokens}
-              onChange={(e) => patch({ maxTokens: Number(e.target.value) })}
-              className="w-full accent-[var(--accent)]"
-            />
-            <span className="block text-xs" style={{ color: 'var(--fg-2)' }}>
-              Type any exact limit (128–32768) or drag. Cloud models may cap output lower than this; your provider bills per token actually generated. Parley auto-continues a truncated reply up to 3 times.
-            </span>
-          </label>
+
         </div>
       </section>
 
