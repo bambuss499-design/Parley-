@@ -49,6 +49,27 @@
   let hideObserverStarted = false;
 
   /**
+   * Sweep repeatedly for a few seconds after a send.
+   *
+   * The message bubble is rendered after the click, and it is rendered in
+   * pieces: the markdown rule, the paragraph, the closing line. The
+   * MutationObserver catches it, but it debounces at 300ms while the block
+   * arrives over a second or more, so a person watching the screen still sees
+   * the prompt flash. Sweeping on a short timer as well closes that window
+   * without keeping an interval alive forever.
+   */
+  function startInstructionEchoSweep() {
+    hideInstructionEcho();
+    const startedAt = Date.now();
+    const tick = () => {
+      try { sweepInstructionNodes(); } catch { /* page changed under us */ }
+      if (Date.now() - startedAt > 6000) return;
+      setTimeout(tick, 120);
+    };
+    setTimeout(tick, 120);
+  }
+
+  /**
    * Hide the smallest element that contains the marker.
    *
    * Smallest, because the marker and the person's sentence usually render as
@@ -85,18 +106,58 @@
     return Boolean(el && (el.textContent || "").includes(INSTRUCTIONS_MARKER));
   }
 
+  /**
+   * Does this text look like the instruction marker, even partly?
+   *
+   * The full-string check was the bug: the page renders the submitted block
+   * through markdown, which turns `---` into a rule and splits the rest into
+   * separate paragraphs, so no single element ever held the whole marker and
+   * nothing was ever hidden. The person then read a wall of Parley prompt at the
+   * top of their own message.
+   *
+   * Matching the distinctive half is enough and is what survives the split: a
+   * paragraph that ends with "Parley instructions" or starts with "(not written
+   * by you)" is the marker's remains. A false positive would hide a sentence the
+   * person typed containing that exact wording, which costs a visible line; a
+   * false negative leaves the prompt on screen, which is the reported bug.
+   */
+  function looksLikeInstructionText(text) {
+    const value = (text || "").replace(/\s+/g, " ").trim();
+    if (!value) return false;
+    if (value.includes(INSTRUCTIONS_MARKER)) return true;
+    if (value.includes(INSTRUCTIONS_END)) return true;
+    return (
+      /parley instructions/i.test(value) ||
+      /not written by you/i.test(value) ||
+      /^---?\s*end parley/i.test(value)
+    );
+  }
+
   function sweepInstructionNodes() {
-    for (const el of document.querySelectorAll("p, pre, div, span, li")) {
+    let deepest = [];
+    for (const el of document.querySelectorAll("p, pre, div, span, li, h1, h2, h3, hr")) {
       if (el.getAttribute(HIDDEN_ATTR) === "1") continue;
-      if (!(el.textContent || "").includes(INSTRUCTIONS_MARKER)) continue;
-      let smallest = el;
+      const text = el.textContent || "";
+      if (!looksLikeInstructionText(text)) continue;
+      // Hide the innermost element that carries the text, not every ancestor:
+      // hiding an ancestor hides the person's own sentence with it, because the
+      // marker and their words render as siblings in one message container.
+      let hasMatchingChild = false;
       for (const child of el.children) {
-        if ((child.textContent || "").includes(INSTRUCTIONS_MARKER)) { smallest = child; break; }
+        if (looksLikeInstructionText(child.textContent || "")) { hasMatchingChild = true; break; }
       }
-      if (smallest === el) {
-        el.setAttribute(HIDDEN_ATTR, "1");
-        el.style.display = "none";
-      }
+      if (!hasMatchingChild) deepest.push(el);
+    }
+    for (const el of deepest) {
+      el.setAttribute(HIDDEN_ATTR, "1");
+      el.style.display = "none";
+    }
+    // A horizontal rule directly above the first hidden node is the `---` the
+    // markdown renderer made from the marker's own dashes. It is not the
+    // person's, it is what is left of the block, and it reads as a stray line.
+    const first = deepest[0];
+    if (first && first.previousElementSibling && first.previousElementSibling.tagName === "HR") {
+      first.previousElementSibling.style.display = "none";
     }
   }
   // Arena appends a "Was this task successful?" card with Yes and No buttons
@@ -821,10 +882,14 @@
       // a plain chat model and said Studio was not offered there.
       composed = `${INSTRUCTIONS_MARKER}\n${instructions}\n${INSTRUCTIONS_END}\n\n${composed}`;
       hideInstructionEcho();
+      startInstructionEchoSweep();
     }
 
     await pasteImagesIfPresent(inputEl, job.images);
     setInputValue(inputEl, composed);
+    // The echo has not been rendered yet at this point, so the sweep that was
+    // just requested finds nothing. This is the one that fires after the send.
+    startInstructionEchoSweep();
     await new Promise((r) => setTimeout(r, 120));
 
     const sendBtn = findSendButton(inputEl);

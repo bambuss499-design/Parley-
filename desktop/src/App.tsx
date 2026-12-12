@@ -185,6 +185,19 @@ export function App() {
   const dictationRef = useRef<DictationHandle | null>(null);
   const localDictationRef = useRef<LocalDictation | null>(null);
   const [dictationInterim, setDictationInterim] = useState('');
+  /**
+   * Tool results that arrived while an answer was still being written.
+   *
+   * A tool call is usually approved at the end of a reply, and the reply is
+   * still being saved at that moment, so the two collide on every turn rather
+   * than occasionally. Before this, the collision dropped the result and the
+   * model waited forever for an answer it never received.
+   */
+  const flushToolDeliveriesRef = useRef<() => void>(() => {});
+  const pendingToolDeliveries = useRef<Array<{
+    text: string;
+    options?: { role?: 'user' | 'tool'; conversationId?: string; history?: ChatMessage[] };
+  }>>([]);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [budget, setBudget] = useState(loadBudget);
@@ -678,7 +691,14 @@ export function App() {
             await api.saveMessage(finished);
             await api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => pushToast('error', 'The answer was saved, but the chat preview could not be updated.'));
           } catch { pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'); }
-          finally { if (answerSavePending.current === cur.msgId) answerSavePending.current = null; }
+          finally {
+            if (answerSavePending.current === cur.msgId) {
+              answerSavePending.current = null;
+              // Send what arrived while the reply was being written. Deferred,
+              // because this runs inside the same tick that clears the flag.
+              setTimeout(() => flushToolDeliveriesRef.current(), 0);
+            }
+          }
         })();
         setConversations(cs => cs.map(c => c.id === cur.convId ? { ...c, lastPreview: preview, updatedAt: now } : c).sort((a, b) => b.updatedAt - a.updatedAt));
       })
@@ -1548,12 +1568,24 @@ export function App() {
     options?: { role?: 'user' | 'tool'; conversationId?: string; history?: ChatMessage[] }
   ) => {
     if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
-    if (answerSavePending.current) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
     // A tool result is the answer to a question the model already asked. The
-    // busy guard is there so two generations cannot overlap, but dropping a
+    // busy guards are there so two generations cannot overlap, but dropping a
     // result is not a safe way to enforce that: the model waits forever and the
     // person sees a command that ran with nothing coming back.
     const isToolResult = options?.role === 'tool';
+    // `answerSavePending` is set the moment a reply finishes, which is exactly
+    // when a tool call in that reply is approved. Checking it first meant the
+    // result was rejected in the same tick it was created: the command ran, the
+    // toast said it ran, and nothing was ever sent back. A result waiting for a
+    // write to finish is not a result that should be thrown away, so it waits
+    // and is sent when the write lands. A message from the person still waits
+    // for them to do something, because retrying their text silently would
+    // double-send it.
+    if (answerSavePending.current) {
+      if (!isToolResult) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
+      pendingToolDeliveries.current.push({ text: overrideText ?? composerInput, options });
+      return;
+    }
     if (!isToolResult && (remoteBusy.current || activeStreamRef.current || streamingMsgId)) {
       if (devTeamBusy) pushToast('info', 'Wait for the Team round to finish or stop it.');
       return;
@@ -1653,6 +1685,16 @@ export function App() {
     } catch (error) {
       pushToast('error', `Could not save the message: ${String(error)}`);
     } finally { remoteBusy.current = false; }
+  };
+
+  // Drains results that were held while an answer was being written. One at a
+  // time: a tool result starts a generation, and two at once is the overlap the
+  // busy guard exists to prevent.
+  flushToolDeliveriesRef.current = () => {
+    if (answerSavePending.current || remoteBusy.current || activeStreamRef.current) return;
+    const next = pendingToolDeliveries.current.shift();
+    if (!next) return;
+    void handleSend(next.text, next.options);
   };
 
   const handleStopStream = async () => {

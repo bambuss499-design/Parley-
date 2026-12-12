@@ -28,8 +28,13 @@ test('the instructions are hidden in the tab, not just marked', () => {
   // Called on every prompt, so a re-render is covered.
   const send = content.slice(content.indexOf('const instructions = typeof job.instructions'));
   assert.match(send.slice(0, 900), /hideInstructionEcho\(\)/, 'called when a prompt is sent');
-  // And the smallest node wins, so the person's own sentence is not hidden.
-  assert.match(content, /let smallest = el;/, 'the message is not hidden wholesale');
+  // And the innermost node wins, so the person's own sentence is not hidden.
+  // This used to assert the literal `smallest` variable, which pinned the
+  // implementation that could not match a marker split across nodes. The
+  // invariant is the one below: a node with no matching child is the one hidden.
+  assert.match(content, /hasMatchingChild/);
+  assert.match(content, /if \(!hasMatchingChild\) deepest\.push\(el\)/,
+    'the message is not hidden wholesale');
 });
 
 test('a card is announced even while a turn is still finishing', () => {
