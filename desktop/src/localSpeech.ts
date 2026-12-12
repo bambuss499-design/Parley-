@@ -111,8 +111,10 @@ export function startLocalDictation(options: {
   }
 
   const recognition = new Ctor();
-  // Continuous, so a pause mid-sentence does not end the take. The person
-  // controls the end by releasing the button, not by breathing wrong.
+  // Continuous, so a pause mid-sentence does not end the take. Many engines
+  // ignore this and end after a few seconds of quiet anyway, which is handled
+  // below by restarting: the person ends the take by pressing the button, not
+  // by pausing to think.
   recognition.continuous = true;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
@@ -120,6 +122,8 @@ export function startLocalDictation(options: {
 
   let finalText = '';
   let settled = false;
+  let stoppedOnPurpose = false;
+  let restarts = 0;
   const settle = (text: string, message: string) => {
     if (settled) return;
     settled = true;
@@ -134,23 +138,33 @@ export function startLocalDictation(options: {
       if (result.isFinal) finalText += `${transcript} `;
       else interim += transcript;
     }
-    // Show the running text so the person can see it is working. It is not
-    // committed to the composer until the take ends, so a wrong guess can be
-    // dropped without editing anything.
-    options.onInterim(`${finalText} ${interim}`.trim());
+    // The engine only resets its own index on a restart, so text already
+    // collected is never replayed.
+    restarts = 0;
+    options.onInterim(`${finalText} ${interim}`.replace(/\s+/g, ' ').trim());
   };
 
   recognition.onerror = (event: any) => {
-    const message = describeSpeechError(String(event?.error ?? 'unknown'));
-    // An `aborted` error is the normal result of stopping on purpose, so it is
-    // not an error to report.
-    if (!message) return settle(finalText.trim(), '');
-    settle('', message);
+    const code = String(event?.error ?? 'unknown');
+    // `aborted` is what stopping on purpose reports, so it is not an error.
+    if (code === 'aborted' || stoppedOnPurpose) return;
+    // `no-speech` is a pause. Ending the take for it would make the button
+    // turn itself off while somebody is thinking about what to say.
+    if (code === 'no-speech') return;
+    settle(finalText.trim(), describeSpeechError(code));
   };
 
   recognition.onend = () => {
-    // Ended without the person releasing (silence timeout, or the service
-    // stopping). Deliver whatever was heard rather than losing it.
+    if (settled) return;
+    if (stoppedOnPurpose) return settle(finalText.trim(), '');
+    // The engine ends of its own accord after a silence, and sometimes at a
+    // fixed duration. While the button is still on, that is not the end of the
+    // take: start it again and keep appending. Bounded, so a recogniser that
+    // dies immediately cannot spin forever.
+    if (restarts < 30) {
+      restarts += 1;
+      try { recognition.start(); return; } catch { /* fall through */ }
+    }
     settle(finalText.trim(), '');
   };
 
@@ -162,10 +176,17 @@ export function startLocalDictation(options: {
 
   return {
     finish: () => {
+      stoppedOnPurpose = true;
+      // Deliver what was heard even if the engine never fires `onend`: the
+      // person pressed stop, so the words they spoke must not be lost.
+      const text = finalText.trim();
       try { recognition.stop(); } catch { /* already stopped */ }
+      setTimeout(() => settle(text, ''), 400);
     },
     cancel: () => {
+      stoppedOnPurpose = true;
       try { recognition.abort(); } catch { /* already stopped */ }
+      settle('', '');
     },
   };
 }

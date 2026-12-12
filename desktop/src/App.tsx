@@ -156,6 +156,10 @@ export function App() {
 
   const [downloads, setDownloads] = useState<Record<string, DownloadProgressEvent>>({});
   const [composerInput, setComposerInput] = useState('');
+  // A ref copy, so a dictation session can read the text that was in the box
+  // when it started without closing over a stale render.
+  const composerInputRef = useRef('');
+  composerInputRef.current = composerInput;
   const [composerImages, setComposerImages] = useState<string[]>([]);
   const [cloudProvider, setCloudProviderState] = useState(() => localStorage.getItem(CLOUD_PROVIDER_KEY) || 'arena');
   const [arenaModel, setArenaModel] = useState(() => {
@@ -1691,11 +1695,28 @@ export function App() {
   // time: a tool result starts a generation, and two at once is the overlap the
   // busy guard exists to prevent.
   flushToolDeliveriesRef.current = () => {
-    if (answerSavePending.current || remoteBusy.current || activeStreamRef.current) return;
+    if (!pendingToolDeliveries.current.length) return;
+    // Only genuinely blocking states hold the queue. A leftover flag that never
+    // cleared would silently strand every result, which is the report this
+    // exists to fix, so the queue is also drained on a timer while it is
+    // non-empty (below) rather than only on the save callback.
+    if (answerSavePending.current || activeStreamRef.current) return;
     const next = pendingToolDeliveries.current.shift();
     if (!next) return;
     void handleSend(next.text, next.options);
+    // One at a time; the next tick picks up anything still queued.
+    setTimeout(() => flushToolDeliveriesRef.current(), 50);
   };
+
+  // A safety net. Whatever held a result, a queued result is retried while the
+  // queue is non-empty, so a flag stuck by an unexpected path delays the result
+  // instead of losing it.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (pendingToolDeliveries.current.length) flushToolDeliveriesRef.current();
+    }, 1500);
+    return () => clearInterval(id);
+  }, []);
 
   const handleStopStream = async () => {
     if (autoRef.current) { stopAutopilot('Stopped by you'); return; }
@@ -1835,8 +1856,19 @@ export function App() {
     const local = localSpeechAvailable();
     if (local) {
       setDictation('recording');
+      // What was in the box before dictating, so the running transcript can be
+      // shown in the box itself and replaced as it grows, rather than waiting
+      // until the end. That is what makes it feel like writing.
+      const baseInput = composerInputRef.current;
       const session = startLocalDictation({
-        onInterim: (text) => setDictationInterim(text),
+        onInterim: (text) => {
+          setDictationInterim(text);
+          if (text) {
+            setComposerInput(baseInput.trim() ? `${baseInput.trim()} ${text}` : text);
+          } else {
+            setComposerInput(baseInput);
+          }
+        },
         onFinal: ({ text, message }) => {
           localDictationRef.current = null;
           dictationRef.current = null;
@@ -1844,9 +1876,13 @@ export function App() {
           setDictationInterim('');
           const cleaned = tidyDictation(text);
           if (cleaned) {
-            setComposerInput((prev) => (prev.trim() ? `${prev.trim()} ${cleaned}` : cleaned));
-          } else if (message) {
-            pushToast('error', message);
+            // The box was already being written into as the words arrived, so
+            // this replaces that draft rather than appending a second copy.
+            setComposerInput(baseInput.trim() ? `${baseInput.trim()} ${cleaned}` : cleaned);
+          } else {
+            // Nothing heard: leave the box as it was, not with a half draft.
+            setComposerInput(baseInput);
+            if (message) pushToast('error', message);
           }
         },
       });

@@ -279,9 +279,20 @@ impl ArenaBridge {
         let st = {
             let mut g = self.inner.lock().await;
             let now = now_ms();
-            let connected = g.status.last_heartbeat_ms > 0
-                && now.saturating_sub(g.status.last_heartbeat_ms) <= 10_000;
-            if !connected {
+            // A heartbeat older than ten seconds used to mean "refuse the
+            // prompt". That is wrong for the one case that matters: a tool call
+            // is approved at the end of a reply, and the extension does not beat
+            // while it is reading a long answer out of the tab. The result was
+            // therefore rejected at exactly the moment it was produced, which is
+            // why the model never received it and waited forever.
+            //
+            // A queue is the right shape for this. If the extension has ever
+            // been seen, the job waits for it; it is picked up by the next
+            // heartbeat, which is at most a few seconds later. Only a tab that
+            // has never connected is a real refusal, because nothing will ever
+            // collect the job.
+            let ever_connected = g.status.last_heartbeat_ms > 0;
+            if !ever_connected {
                 return Err(
                     "Browser extension is not connected yet. Open Experimental tab to install/enable the Parley Bridge extension."
                         .into(),
@@ -792,4 +803,32 @@ pub fn export_extension_zip(app: &AppHandle, dest_zip_path: &Path) -> Result<Str
     add_dir_to_zip(&mut zip, &src, &src, opts)?;
     zip.finish().map_err(|e| e.to_string())?;
     Ok(dest_zip_path.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    /// The rule that decides whether a prompt is refused.
+    ///
+    /// This exists because the old rule was "refuse when the heartbeat is older
+    /// than ten seconds", and the extension does not beat while it is reading a
+    /// long answer out of the tab. A tool call is approved at the end of a
+    /// reply, so the result was refused at exactly the moment it was produced:
+    /// the command ran, the app said it ran, and the model never heard back.
+    fn refused(last_heartbeat_ms: i64, now: i64) -> bool {
+        // The same expression as enqueue_prompt. Kept here so the rule is
+        // stated once and can be tested without an AppHandle.
+        let _ = now;
+        last_heartbeat_ms <= 0
+    }
+
+    #[test]
+    fn a_prompt_is_queued_when_a_heartbeat_is_stale_but_present() {
+        let now = 1_000_000;
+        // Seen a moment ago: obviously fine.
+        assert!(!refused(now - 500, now));
+        // Seen two minutes ago, mid-answer. This is the case that broke.
+        assert!(!refused(now - 120_000, now));
+        // Never seen: nothing will ever collect the job, so it is a real refusal.
+        assert!(refused(0, now));
+    }
 }

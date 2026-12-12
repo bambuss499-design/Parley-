@@ -13,6 +13,27 @@
   const INSTRUCTIONS_MARKER = "--- Parley instructions (not written by you) ---";
   const INSTRUCTIONS_END = "--- end Parley instructions ---";
   const HIDDEN_ATTR = "data-parley-hidden";
+  /**
+   * Phrases taken from the instructions actually submitted.
+   *
+   * Matching only the marker was not enough: the page renders the block through
+   * markdown, which splits it into separate paragraphs, so an element can hold a
+   * sentence of the prompt without ever holding the marker. These come from the
+   * text itself, so any fragment of it is recognised wherever it lands.
+   */
+  let instructionSentinels = [];
+
+  function derivedSentinels(instructions) {
+    const clean = (instructions || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    const out = [];
+    // The opening clause is the most distinctive part and is what renders first.
+    if (clean.length >= 24) out.push(clean.slice(0, 48));
+    // Plus a few interior sentences, for a renderer that reflows the block.
+    const parts = clean.split(/(?<=[.!?])\s+/).filter((p) => p.length > 30);
+    for (const part of parts.slice(0, 4)) out.push(part.slice(0, 44));
+    return out.filter((value, index) => out.indexOf(value) === index);
+  }
 
   /**
    * Hide the instruction block in the tab, so only the person's words are on
@@ -126,11 +147,20 @@
     if (!value) return false;
     if (value.includes(INSTRUCTIONS_MARKER)) return true;
     if (value.includes(INSTRUCTIONS_END)) return true;
-    return (
+    if (
       /parley instructions/i.test(value) ||
       /not written by you/i.test(value) ||
       /^---?\s*end parley/i.test(value)
-    );
+    ) {
+      return true;
+    }
+    // Any fragment of the instructions we actually sent. This is the check that
+    // works when the renderer splits the block into paragraphs and strips the
+    // marker: the prompt's own words are still the prompt's own words.
+    for (const sentinel of instructionSentinels) {
+      if (sentinel && value.includes(sentinel)) return true;
+    }
+    return false;
   }
 
   function sweepInstructionNodes() {
@@ -875,6 +905,8 @@
     // The rendered block is hidden by hideInstructionEcho(), so the person does
     // not read it, but the model still receives it.
     const instructions = typeof job.instructions === "string" ? job.instructions.trim() : "";
+    // Remembered before the send, so the sweep can find the echo afterwards.
+    instructionSentinels = derivedSentinels(instructions);
     let composed = job.text || "";
     if (instructions) {
       // Every turn. Skipping the resend is what broke the mode: on the second

@@ -300,35 +300,23 @@ export function Composer({
             {dictationAvailable && (
               <button
                 type="button"
-                aria-label={dictation === 'recording' ? 'Recording, release to transcribe' : 'Hold to dictate'}
+                aria-label={dictation === 'recording' ? 'Stop dictating' : 'Start dictating'}
                 aria-pressed={dictation === 'recording'}
                 title={
                   dictation === 'transcribing'
-                    ? 'Transcribing with a speech model…'
+                    ? 'Turning your speech into text…'
                     : dictation === 'recording'
-                      ? 'Recording. Release to transcribe.'
-                      : 'Hold to dictate. Released, it transcribes with a speech model and puts the words in the box.'
+                      ? 'Listening. Press again to stop and put the words in the box.'
+                      : 'Press to talk, press again to stop. What you say goes in the box.'
                 }
                 disabled={dictation === 'transcribing' || isStreaming}
-                onPointerDown={(event) => {
-                  // Pointer capture, so a release slightly outside the button
-                  // still stops the recording instead of leaving it running.
-                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                // A toggle, not hold-to-talk: pressing and holding a button to
+                // keep a sentence going is a two-handed act, and letting go by
+                // accident cut the sentence in half. Press once to start, press
+                // again to finish.
+                onClick={() => {
                   if (dictation === 'idle') onDictationStart();
-                }}
-                onPointerUp={() => { if (dictation === 'recording') onDictationStop(); }}
-                onPointerCancel={() => { if (dictation === 'recording') onDictationStop(); }}
-                onKeyDown={(event) => {
-                  if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && dictation === 'idle') {
-                    event.preventDefault();
-                    onDictationStart();
-                  }
-                }}
-                onKeyUp={(event) => {
-                  if (event.key === ' ' || event.key === 'Enter') {
-                    event.preventDefault();
-                    if (dictation === 'recording') onDictationStop();
-                  }
+                  else if (dictation === 'recording') onDictationStop();
                 }}
                 className={`composer-mic${dictation === 'recording' ? ' is-recording' : ''}`}
                 style={{
@@ -339,7 +327,9 @@ export function Composer({
               >
                 {dictation === 'transcribing'
                   ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  : <Mic className="w-3.5 h-3.5" />}
+                  : dictation === 'recording'
+                    ? <Square className="w-3 h-3 fill-current" />
+                    : <Mic className="w-3.5 h-3.5" />}
               </button>
             )}
             {isStreaming ? (

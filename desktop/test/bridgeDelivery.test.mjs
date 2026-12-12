@@ -81,7 +81,38 @@ test('a queued result is sent once the answer has been written', () => {
   assert.match(app, /flushToolDeliveriesRef\.current = \(\) => \{/);
   assert.match(app, /const next = pendingToolDeliveries\.current\.shift\(\)/);
   // One at a time: two results at once is the overlap the busy guard prevents.
-  assert.match(app, /if \(answerSavePending\.current \|\| remoteBusy\.current \|\| activeStreamRef\.current\) return;/);
+  assert.match(app, /const next = pendingToolDeliveries\.current\.shift\(\);/);
   // And it is triggered by the save completing, not by a timer that might race.
   assert.match(app, /setTimeout\(\(\) => flushToolDeliveriesRef\.current\(\), 0\)/);
+  // A stuck flag must delay a result, never lose it, so the queue is retried.
+  assert.match(app, /pendingToolDeliveries\.current\.length\) flushToolDeliveriesRef\.current\(\)/);
+});
+
+test('the queue is not stranded by a stream flag that never cleared', () => {
+  // The delivery flush used to bail on remoteBusy as well, which is set for the
+  // whole of a generation and cleared in a finally that a cancelled stream can
+  // skip. A leftover true strandsthe queue forever, which looks exactly like a
+  // result that was never sent.
+  const flushAt = app.indexOf('flushToolDeliveriesRef.current = () => {');
+  const body = app.slice(flushAt, flushAt + 700);
+  assert.match(body, /if \(answerSavePending\.current \|\| activeStreamRef\.current\) return;/);
+  assert.doesNotMatch(body, /remoteBusy\.current \|\|/,
+    'a stale busy flag must not block delivery');
+  // And the retry loop keeps trying while anything is queued.
+  assert.match(app, /setInterval\(\(\) => \{/, 'the queue has a retry timer');
+});
+
+test('the bridge queues a prompt instead of refusing a stale heartbeat', () => {
+  // This is the actual drop. enqueue_prompt refused any prompt when the last
+  // heartbeat was over ten seconds old. The extension does not beat while it is
+  // reading a long answer out of the tab, and a tool call is approved at the end
+  // of a reply, so the result was refused at the moment it was created.
+  const bridge = fs.readFileSync(
+    path.join(root, 'src-tauri/src/bridge.rs'),
+    'utf8'
+  );
+  assert.match(bridge, /let ever_connected = g\.status\.last_heartbeat_ms > 0;/);
+  assert.doesNotMatch(bridge, /saturating_sub\(g\.status\.last_heartbeat_ms\) <= 10_000/,
+    'the ten-second refusal is what dropped the result');
+  assert.match(bridge, /if !ever_connected \{/, 'only a never-seen extension is refused');
 });

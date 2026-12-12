@@ -128,11 +128,15 @@ test('the button is next to send, and PC only', () => {
   assert.ok(sendAt > micAt, 'and sits before send in the same row');
   assert.ok(sendAt - micAt < 3000, 'closely, not on the far side of the composer');
 
-  // Held, not toggled: a toggle records while the person is thinking.
-  assert.match(composer, /onPointerDown=/);
-  assert.match(composer, /onPointerUp=/);
-  assert.match(composer, /setPointerCapture/, 'a release just outside still stops it');
-  assert.match(composer, /onPointerCancel=/);
+  // A toggle, as asked. Hold-to-talk was the previous design and it is the one
+  // thing that was explicitly overruled: keeping a sentence alive by holding a
+  // button is a two-handed act, and letting go by accident cut it in half.
+  assert.match(composer, /onClick=\{\(\) => \{/, 'pressing is a click, not a hold');
+  assert.doesNotMatch(composer, /setPointerCapture/, 'nothing depends on the pointer being down');
+  assert.match(composer, /if \(dictation === 'idle'\) onDictationStart\(\);/);
+  assert.match(composer, /else if \(dictation === 'recording'\) onDictationStop\(\);/);
+  // Pressing while recording shows stop, so the control says what it will do.
+  assert.match(composer, /dictation === 'recording'\s*\? <Square/);
 
   // PC only, as asked.
   assert.match(app, /const dictationAvailable = /);
