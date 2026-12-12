@@ -193,24 +193,40 @@ pub async fn transcribe_audio(
             message: "That recording was empty. Hold the button while you speak.".into(),
         });
     }
-    let extension = file_extension(&mime);
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name(format!("speech.{extension}"))
-        .mime_str(&mime)
-        .map_err(|_| "The recording could not be packaged for upload.".to_string())?;
-    let form = reqwest::multipart::Form::new()
-        .part("file", part)
-        .text("model", model)
-        // Plain text keeps the reply a sentence rather than json to unwrap, and
-        // an explicit language is not set: the person may be dictating in either
-        // of the two languages they use, and guessing one makes the other worse.
-        .text("response_format", "json")
-        .text("temperature", "0");
+    // The multipart body is written here rather than with reqwest's `multipart`
+    // feature. That feature pulls in mime_guess, which changes Cargo.lock, and
+    // every build in this repository runs with --locked: a new transitive crate
+    // is a failed build on a machine with no network. The format is four
+    // boundaries and a Content-Disposition header per field, which is less code
+    // than the dependency cost.
+    let boundary = "----ParleySpeechBoundary7d91f3a2";
+    let mut body: Vec<u8> = Vec::new();
+    // The file part needs its own filename and content type, which is the one
+    // part that is not a plain field.
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.{ext}\"\r\nContent-Type: {mime}\r\n\r\n",
+            ext = file_extension(&mime)
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&bytes);
+    body.extend_from_slice(b"\r\n");
+    push_form_field(&mut body, boundary, "model", &model);
+    // A whisper-style endpoint returns a plain sentence with this, rather than a
+    // json object to unwrap for exactly one field.
+    push_form_field(&mut body, boundary, "response_format", "json");
+    push_form_field(&mut body, boundary, "temperature", "0");
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
 
     let response = reqwest::Client::new()
         .post(format!("{base}/audio/transcriptions"))
         .header("Authorization", format!("Bearer {}", key.as_str()))
-        .multipart(form)
+        .header(
+            reqwest::header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
         .send()
         .await
         .map_err(|_| format!("Could not reach {provider} to transcribe. Check the connection and retry."))?;
@@ -279,6 +295,16 @@ pub fn tidy_transcript(raw: &str) -> String {
     text
 }
 
+/// One `multipart/form-data` field: a boundary, a disposition, the value.
+fn push_form_field(body: &mut Vec<u8>, boundary: &str, name: &str, value: &str) {
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        )
+        .as_bytes(),
+    );
+}
+
 fn file_extension(mime: &str) -> &'static str {
     match mime {
         "audio/ogg" | "audio/ogg;codecs=opus" => "ogg",
@@ -298,7 +324,29 @@ fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{tidy_transcript, transcription_route};
+    use super::{file_extension, push_form_field, tidy_transcript, transcription_route};
+
+    #[test]
+    fn the_multipart_body_is_well_formed() {
+        // This replaced reqwest's `multipart` feature, which would have added a
+        // crate and invalidated Cargo.lock, and every build here runs --locked.
+        // A malformed body is a 400 from every provider, so it is checked.
+        let boundary = "B0undary";
+        let mut body: Vec<u8> = Vec::new();
+        push_form_field(&mut body, boundary, "model", "gpt-4o-transcribe");
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let text = String::from_utf8_lossy(&body);
+        assert!(text.starts_with("--B0undary\r\n"));
+        assert!(text.contains("Content-Disposition: form-data; name=\"model\"\r\n\r\n"));
+        assert!(text.contains("\r\n\r\ngpt-4o-transcribe\r\n"));
+        assert!(text.ends_with("--B0undary--\r\n"), "a body without a closing boundary is truncated");
+
+        // The mime decides the filename extension, and a wrong one makes some
+        // providers refuse the file rather than fail to transcribe it.
+        assert_eq!(file_extension("audio/webm;codecs=opus"), "webm");
+        assert_eq!(file_extension("audio/ogg"), "ogg");
+        assert_eq!(file_extension("audio/mp4"), "mp4");
+    }
 
     #[test]
     fn a_speech_model_is_named_for_every_provider_that_has_one() {

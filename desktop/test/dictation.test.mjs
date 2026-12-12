@@ -52,6 +52,10 @@ test('a real speech model is asked, by name, not a recogniser', () => {
   // The old recogniser is still there for offline use, but it is no longer what
   // the button calls.
   assert.doesNotMatch(composer, /onToggleVoiceMic/, 'the one-shot SAPI button is gone');
+  // No new crate: every build here runs cargo --locked, and the multipart feature
+  // would add mime_guess and invalidate the lock file. The body is hand-built.
+  assert.doesNotMatch(voice, /reqwest::multipart/, 'no feature that changes Cargo.lock');
+  assert.match(voice, /push_form_field/, 'the form is written directly instead');
   assert.doesNotMatch(app, /listenSpeechOnce/, 'and nothing calls it from the composer path');
 });
 
