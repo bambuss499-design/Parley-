@@ -243,6 +243,17 @@ export interface ChatMessage {
   inputTokens?: number | null;
   outputTokens?: number | null;
   routingReason?: string;
+  /**
+   * The Studio tool request this reply carried, when it carried one.
+   *
+   * A reply that only asks for a tool has its block stripped before it is saved,
+   * which leaves an empty message, and an empty message is dropped from the
+   * history so it is never replayed. That combination meant the model received
+   * the result of a call it could no longer see it had made: it had no idea what
+   * the result answered. Keeping the request here lets the history rebuild the
+   * question before the answer.
+   */
+  toolRequest?: { name: string; args: Record<string, unknown> } | null;
   createdAt: number;
 }
 

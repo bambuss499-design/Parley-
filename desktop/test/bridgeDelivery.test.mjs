@@ -116,3 +116,44 @@ test('the bridge queues a prompt instead of refusing a stale heartbeat', () => {
     'the ten-second refusal is what dropped the result');
   assert.match(bridge, /if !ever_connected \{/, 'only a never-seen extension is refused');
 });
+
+test('a stored reply keeps the tool request, so the next turn can see it', () => {
+  // This is the actual reason the result never reached the model. When a reply
+  // was ONLY a tool request, stripping the block before saving left an empty
+  // string; an empty assistant message is dropped from the prompt history; so
+  // the model was handed `[Tool result] ...` with no record of ever asking.
+  //
+  // The rule now: store what the model wrote, strip only what is displayed.
+  const bubble = fs.readFileSync(path.join(root, 'src/components/MessageBubble.tsx'), 'utf8');
+  assert.match(bubble, /stripToolRequestBlocks/, 'the bubble removes the block');
+  assert.doesNotMatch(app, /answerText = stripRobloxToolCall\(answerText\)/,
+    'the stored text must not be stripped');
+  assert.match(app, /const finalContent = rawFinal;/, 'the bridge stores the raw reply');
+  assert.match(app, /const keepFullAnswer = answerText;/, 'the local path stores the raw reply');
+});
+
+test('a reply that only asked for a tool is not discarded as empty', () => {
+  // The empty-answer guard fired before the request was ever recorded, so the
+  // row was never saved and the auto-run never happened.
+  assert.match(app, /const askedToRun = Boolean\(robloxRequest && !robloxRequestProblem/);
+  assert.match(app, /if \(!finished\.content\.trim\(\) && !askedToRun\)/,
+    'a reply that asked for something is not empty');
+});
+
+test('the instruction block never renders inside the message box', () => {
+  // The box is a contenteditable, so the text is visible for as long as it takes
+  // to press send. Sweeping the transcript after the send cannot cover that.
+  assert.match(content, /function hideInstructionsInComposer/);
+  const writeAt = content.indexOf('setInputValue(inputEl, composed)');
+  const before = content.lastIndexOf('hideInstructionsInComposer(inputEl)', writeAt);
+  const after = content.indexOf('hideInstructionsInComposer(inputEl)', writeAt);
+  assert.ok(before > 0 && after > writeAt, 'hidden on both sides of the write');
+  // And it must not be display:none: innerText is "" for such a node, so the
+  // page could submit the message without the instructions.
+  const fn = content.slice(content.indexOf('function hideInstructionsInComposer'));
+  const code = fn.slice(0, 2200);
+  assert.doesNotMatch(code, /style\.setProperty\("display"/,
+    'the block stays readable to the page; display:none makes innerText empty');
+  assert.match(code, /style\.setProperty\("opacity", "0"/);
+  assert.match(code, /pointer-events/);
+});

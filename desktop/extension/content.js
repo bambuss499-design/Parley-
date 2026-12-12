@@ -59,8 +59,12 @@
         if (scheduled) return;
         scheduled = setTimeout(() => {
           scheduled = null;
-          try { sweepInstructionNodes(); } catch { /* page changed under us */ }
-        }, 300);
+          try {
+            sweepInstructionNodes();
+            const box = document.activeElement;
+            if (box && box.isContentEditable) hideInstructionsInComposer(box);
+          } catch { /* page changed under us */ }
+        }, 60);
       }).observe(root, { childList: true, subtree: true });
     } catch {
       // No observer: the sweep still runs once per prompt.
@@ -161,6 +165,57 @@
       if (sentinel && value.includes(sentinel)) return true;
     }
     return false;
+  }
+
+  /**
+   * Hide the instruction block inside the message box itself.
+   *
+   * The box is contenteditable, so the text we insert is rendered as markup
+   * before it is ever sent. Sweeping the transcript afterwards does nothing for
+   * that: the wall of prompt is visible in the composer, which is where the
+   * person was looking, and it disappears the instant they press send. That is
+   * the flash.
+   *
+   * The block is kept in the DOM and merely made transparent rather than
+   * removed, and the caret is left on the person's own text, because the text
+   * still has to be there when send is pressed.
+   */
+  function hideInstructionsInComposer(box) {
+    if (!box) return;
+    let guard = 0;
+    for (const el of box.querySelectorAll("p, div, span, pre, li, br, h1, h2, h3")) {
+      if (guard++ > 4000) break;
+      if (el.getAttribute(HIDDEN_ATTR) === "1") continue;
+      const text = el.textContent || "";
+      if (!looksLikeInstructionText(text)) continue;
+      let hasMatchingChild = false;
+      for (const child of el.children) {
+        if (looksLikeInstructionText(child.textContent || "")) { hasMatchingChild = true; break; }
+      }
+      if (hasMatchingChild) continue;
+      // Invisible, but NOT display:none.
+      //
+      // `innerText` returns "" for a display:none node, and the page may read
+      // the box at submit time. Hiding it that way could silently delete the
+      // instructions from the message, which would break Studio mode in exactly
+      // the way the guard is meant to preserve. Collapsing the box instead keeps
+      // the text readable to the page while leaving nothing on screen.
+      el.setAttribute(HIDDEN_ATTR, "1");
+      el.style.setProperty("position", "absolute", "important");
+      el.style.setProperty("width", "1px", "important");
+      el.style.setProperty("height", "1px", "important");
+      el.style.setProperty("overflow", "hidden", "important");
+      el.style.setProperty("opacity", "0", "important");
+      el.style.setProperty("pointer-events", "none", "important");
+    }
+    // The marker's own dashes render as a rule or a stray line in the box.
+    for (const rule of box.querySelectorAll("hr")) {
+      if (rule.previousElementSibling && rule.previousElementSibling.getAttribute(HIDDEN_ATTR) === "1") {
+        rule.style.setProperty("position", "absolute", "important");
+        rule.style.setProperty("height", "0", "important");
+        rule.style.setProperty("opacity", "0", "important");
+      }
+    }
   }
 
   function sweepInstructionNodes() {
@@ -918,7 +973,13 @@
     }
 
     await pasteImagesIfPresent(inputEl, job.images);
+    // The composer is a contenteditable, so the instruction block renders inside
+    // it, in full, for as long as it takes to press send. That is the flash: it
+    // is not the message after sending, it is the box before sending. Hiding it
+    // here covers the window that no amount of sweeping afterwards can.
+    hideInstructionsInComposer(inputEl);
     setInputValue(inputEl, composed);
+    hideInstructionsInComposer(inputEl);
     // The echo has not been rendered yet at this point, so the sweep that was
     // just requested finds nothing. This is the one that fires after the send.
     startInstructionEchoSweep();

@@ -3,7 +3,7 @@ import { brandForTheme } from './brand';
 import { closeDecision } from './windowClose';
 import { clearTeamStorage, loadTeamConfig, teamContext } from './team';
 import { getDefaultChatKind } from './chatDefaults';
-import { robloxCompactInstructions, robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall, stripRobloxToolCall } from './robloxChat';
+import { robloxCompactInstructions, robloxRequestProblem, robloxSystemPrompt, findRobloxToolCall } from './robloxChat';
 import { turnNeedsAnimationSkill } from './robloxSkills/animation';
 import { runsWithoutAsking, type PendingTool, type RobloxTool } from './robloxToolCall';
 import type { BridgeChoice } from './types';
@@ -558,9 +558,13 @@ export function App() {
         // Strip only what was surfaced: a request with no card is the only trace
         // of what the model asked for, and removing it would hide the reason the
         // conversation stopped.
-        if (robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current)) {
-          answerText = stripRobloxToolCall(answerText);
-        }
+        // The block stays in the stored text on purpose. Only the rendered
+        // bubble removes it. Stripping before saving is what broke the loop:
+        // the row became empty, the empty row was dropped from the history, and
+        // the model then received the result of a call it could not see it had
+        // made. Whether to *show* the block and whether to *keep* it are two
+        // different questions, and they were being answered by one expression.
+        const keepFullAnswer = answerText;
         // Run after the message is placed, so the transcript shows the request
         // as an action rather than as a block of json the person has to read,
         // and so the history that goes back with the result contains the request
@@ -570,18 +574,29 @@ export function App() {
           setTimeout(() => { void runRobloxTool(robloxRequest); }, 0);
         }
 
+        const askedToRun = Boolean(robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current));
         const finished: ChatMessage = {
           ...cur.initialMessage,
-          content: answerText,
+          content: keepFullAnswer,
           thinking: combinedThinking,
           toolEvents: [...cur.toolEvents],
+          // What this reply asked for, kept even though the block is gone from
+          // the prose. This is what lets the next request show the model the
+          // question that the result answers.
+          toolRequest: askedToRun && robloxRequest
+            ? { name: robloxRequest.tool.name, args: robloxRequest.args }
+            : null,
           workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
           tokensPerSec: ev.tokensPerSec,
           tokenCount: ev.tokenCount,
           inputTokens: ev.inputTokens ?? null,
           outputTokens: ev.outputTokens ?? null,
         };
-        if (!finished.content.trim()) {
+        // A reply that only asked for a tool leaves empty prose after the block
+        // is stripped, and this guard used to discard it as an empty answer. So
+        // the row that asked for the call was never saved, and the result had
+        // nothing to attach to. A reply that asked for something is not empty.
+        if (!finished.content.trim() && !askedToRun) {
           // Do not save a notice or an empty answer into the transcript: a
           // provider refusal must not poison this chat's future requests.
           setMessages(prev => prev.filter(message => message.id !== cur.msgId));
@@ -674,7 +689,10 @@ export function App() {
         if (bridgeAuto && bridgeRoblox) {
           setTimeout(() => { void runRobloxTool(bridgeRoblox); }, 0);
         }
-        const finalContent = bridgeRoblox && !bridgeProblem ? stripRobloxToolCall(rawFinal) : rawFinal;
+        // Kept whole, for the same reason as the local path: the stored reply
+        // must show that it asked for the call, and the bubble removes the
+        // block at render time.
+        const finalContent = rawFinal;
         // If the model asked for a tool and no card could be produced, say so
         // instead of showing the block as prose the person cannot act on.
         if (!bridgeRoblox && /```(?:json)?\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/.test(rawFinal)) {
@@ -685,6 +703,12 @@ export function App() {
           ...cur.initialMessage,
           content: finalContent,
           thinking: finalThinking,
+          // Kept even though the block is stripped from the prose: without it
+          // the history cannot show that this reply was the one that asked for
+          // the call whose result comes next.
+          toolRequest: bridgeRoblox && !bridgeProblem
+            ? { name: bridgeRoblox.tool.name, args: bridgeRoblox.args }
+            : null,
           workDurationMs: Math.max(0, Math.round(performance.now() - cur.startedAt)),
         };
         setMessages(prev => prev.map(message => message.id === cur.msgId ? finished : message));

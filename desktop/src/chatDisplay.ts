@@ -12,6 +12,21 @@ function fenceLanguage(path: string): string {
   return ({ ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', html: 'html', htm: 'html', css: 'css', json: 'json', md: 'md', py: 'python', kt: 'kotlin', rs: 'rust', java: 'java', sh: 'bash', yml: 'yaml', yaml: 'yaml' } as Record<string, string>)[extension] ?? '';
 }
 
+/**
+ * Remove a Studio tool request from what is *shown*.
+ *
+ * The request is stored in the message and shown in the approval card, so the
+ * transcript does not need it twice. Storing the raw reply is what lets the next
+ * request carry the question: the result of a tool call only makes sense beside
+ * the call that asked for it, and stripping before saving destroyed that link.
+ */
+export function stripToolRequestBlocks(text: string): string {
+  return text
+    .replace(/```(?:json)?\s*\{[\s\S]*?"tool"[\s\S]*?\}\s*```/gi, '')
+    .replace(/\{\s*"tool"\s*:\s*"[^"]+"\s*,[\s\S]*?\}/g, '')
+    .trim();
+}
+
 export function stripCommandBlocks(text: string): string {
   if (!text.includes('parley_')) return text;
   const lines = text.split(/\r?\n/);

@@ -41,7 +41,12 @@ export function historyForPrompt(messages: ChatMessage[]): PromptTurn[] {
   const turns: PromptTurn[] = [];
   for (const message of messages) {
     if (NOTICE.test(message.content.trim())) continue;
-    if (message.role === 'assistant' && !message.content.trim()) continue;
+    // An assistant row that asked for a tool is kept even with no prose: the
+    // request is the question the next result answers. Dropping it left the
+    // model with `[Tool result] ...` and no memory of asking for anything, so it
+    // re-requested the call or answered as if the work had happened by itself.
+    const askedForTool = Boolean(message.toolRequest?.name);
+    if (message.role === 'assistant' && !message.content.trim() && !askedForTool) continue;
 
     if (message.role === 'tool') {
       const turn = asToolTurn(message);
@@ -53,6 +58,19 @@ export function historyForPrompt(messages: ChatMessage[]): PromptTurn[] {
         continue;
       }
       turns.push(turn);
+      continue;
+    }
+
+    if (message.role === 'assistant' && askedForTool) {
+      // Rebuild the request the way the model wrote it. `tool` and `name` are
+      // both included because models in this mode use either key, and the
+      // request is read back by the same parser that produced it.
+      const request = `\`\`\`json\n${JSON.stringify({
+        tool: message.toolRequest!.name,
+        arguments: message.toolRequest!.args ?? {},
+      })}\n\`\`\``;
+      const content = message.content.trim() ? `${message.content.trim()}\n${request}` : request;
+      turns.push({ role: 'assistant', content, images: message.images });
       continue;
     }
 

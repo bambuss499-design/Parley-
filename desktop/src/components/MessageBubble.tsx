@@ -1,7 +1,7 @@
 import { ModelBadge } from './ModelBadge';
 import { ParleyMark } from './ParleyMark';
 import { isValidElement, memo, useState, type ReactNode } from 'react';
-import { stripCommandBlocks } from '../chatDisplay';
+import { stripCommandBlocks, stripToolRequestBlocks } from '../chatDisplay';
 import { formatTokens } from '../spend';
 import { formatUsd } from '../modelPricing';
 import type { MessageSpend } from '../spend';
@@ -212,7 +212,12 @@ function MessageBubbleImpl({
 
   const isUser = message.role === 'user';
   const isTool = message.role === 'tool';
-  const displayContent = isUser ? message.content : stripCommandBlocks(message.content);
+  // A Studio tool request is in the stored reply so the history can show the
+  // model what it asked for, but it is already visible in the approval card and
+  // is not an answer, so it is removed from what is rendered.
+  const displayContent = isUser
+    ? message.content
+    : stripToolRequestBlocks(stripCommandBlocks(message.content));
 
   // A tool result is neither a question nor an answer. It is the thing that came
   // back, and it is folded away: a search of a game tree or a directory listing

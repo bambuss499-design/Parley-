@@ -62,10 +62,18 @@ test('the tool list is bounded before it reaches a prompt', () => {
 test('a tool request is stripped from the transcript', () => {
   // The request is shown in the approval card; a bubble full of JSON is not an
   // answer, and a model that only asked for a tool would leave an empty one.
+  // Stripped at render, not before saving.
+  //
+  // Stripping before the save is what broke the whole loop: a reply that was
+  // only a tool request became an empty string, empty assistant rows are
+  // dropped from the prompt history, and the model was then handed the result
+  // of a call it could not see it had made.
   const strip = chat.slice(chat.indexOf('export function stripRobloxToolCall'));
   assert.match(strip, /replace\(/, 'the stripper must remove the block');
   assert.match(strip, /\.trim\(\)/);
-  assert.match(app, /stripRobloxToolCall/, 'App must use the stripper');
+  const bubble = read('src/components/MessageBubble.tsx');
+  assert.match(bubble, /stripToolRequestBlocks/, 'the display removes the block');
+  assert.doesNotMatch(app, /stripRobloxToolCall/, 'the store keeps it');
 });
 
 test('the mode is a property of the chat, not a global setting', () => {
@@ -108,7 +116,11 @@ test('a tool call is never run without approval', () => {
 test('the bridge path also surfaces tool requests', () => {
   const bridge = app.slice(app.indexOf('onBridgeComplete'));
   assert.match(bridge, /bridgeRoblox/, 'the bridge must parse for tool calls');
-  assert.match(bridge, /stripRobloxToolCall/, 'and strip them from the answer');
+  // Kept, not stripped: the stored reply is what proves the model asked for the
+  // call whose result follows it.
+  assert.match(bridge, /const finalContent = rawFinal;/, 'the raw reply is stored');
+  const bubble = read('src/components/MessageBubble.tsx');
+  assert.match(bubble, /stripToolRequestBlocks/, 'and the display strips it');
 });
 
 test('the composer has a Roblox toggle that says what it is', () => {
