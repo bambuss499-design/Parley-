@@ -265,7 +265,7 @@ test('a turn that goes silent is released instead of hanging', () => {
 test('the Rust side releases a job the tab stopped reporting on', () => {
   const bridge = fs.readFileSync(path.join(root, 'src-tauri/src/bridge.rs'), 'utf8');
   assert.match(bridge, /fn release_stale_job\(g: &mut BridgeInner\)/);
-  assert.match(bridge, /const STALE_AFTER_MS: i64 = 8 \* 60 \* 1000;/);
+  assert.match(bridge, /const STALE_AFTER_MS: u64 = 8 \* 60 \* 1000;/);
   // It must actually free the slot and report, or the release is cosmetic.
   assert.match(bridge, /g\.in_flight = None;/);
   assert.match(bridge, /g\.stale_completion = Some\(prompt_id\);/);
