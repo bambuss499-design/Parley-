@@ -86,8 +86,10 @@ interface ChatViewProps {
   cooldownMs?: number;
   onDisableCooldown?: () => void;
   onStop: () => void;
-  listening: boolean;
-  onToggleVoiceMic: () => void;
+  dictation: 'idle' | 'recording' | 'transcribing';
+  onDictationStart: () => void;
+  onDictationStop: () => void;
+  dictationAvailable: boolean;
   enableThinking: boolean;
   onToggleThinking: () => void;
   speakingMsgId: string | null;
@@ -179,8 +181,10 @@ export function ChatView({
   cooldownMs = 0,
   onDisableCooldown,
   onStop,
-  listening,
-  onToggleVoiceMic,
+  dictation,
+  onDictationStart,
+  onDictationStop,
+  dictationAvailable,
   enableThinking,
   onToggleThinking,
   speakingMsgId,
@@ -835,8 +839,10 @@ export function ChatView({
         blockedHint={cooldownMs > 0 ? 'Money-saving cooldown is active.' : undefined}
         onStop={onStop}
         isStreaming={Boolean(streamingMsgId)}
-        listening={listening}
-        onToggleVoiceMic={onToggleVoiceMic}
+        dictation={dictation}
+        onDictationStart={onDictationStart}
+        onDictationStop={onDictationStop}
+        dictationAvailable={dictationAvailable}
         enableThinking={enableThinking}
         onToggleThinking={onToggleThinking}
         engineStatus={engineStatus}

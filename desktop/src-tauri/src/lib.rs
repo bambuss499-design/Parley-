@@ -1079,6 +1079,7 @@ pub fn run() {
             export_markdown_file,
             read_image_as_data_url,
             listen_speech_once,
+            crate::voice::transcribe_audio,
             get_windows_tts_voices,
         ])
         .build(tauri::generate_context!())

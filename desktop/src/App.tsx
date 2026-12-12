@@ -7,9 +7,10 @@ import { robloxCompactInstructions, robloxRequestProblem, robloxSystemPrompt, fi
 import { turnNeedsAnimationSkill } from './robloxSkills/animation';
 import { runsWithoutAsking, type PendingTool, type RobloxTool } from './robloxToolCall';
 import type { BridgeChoice } from './types';
-import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, modelKey, savedModel } from './cloudProviders';
+import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, cloudProvider as cloudProviderMeta, modelKey, savedModel } from './cloudProviders';
 import { TOOL_RESULT_PREFIX, historyForPrompt } from './chatHistory';
 import { approveAllFor, clearApproveAll, setApproveAll } from './approveAll';
+import { startDictation, type DictationHandle } from './dictation';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
 import { classifierPrompt, clearRoute, decideRoute, loadRouting, routedFromScore, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
@@ -179,7 +180,8 @@ export function App() {
     if (activeConvId) clearRoute(activeConvId);
   };
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
+  const [dictation, setDictation] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const dictationRef = useRef<DictationHandle | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [budget, setBudget] = useState(loadBudget);
@@ -1734,24 +1736,79 @@ export function App() {
     setSpeakingMsgId(null);
   };
 
-  const handleToggleVoiceMic = async () => {
-    if (listening) return;
-    setListening(true);
-    pushToast('info', 'Listening offline via Windows Speech…');
-    try {
-      const res = await api.listenSpeechOnce(8);
-      if (res.ok && res.text) {
-        setComposerInput((prev) =>
-          prev.trim() ? `${prev.trim()} ${res.text}` : res.text
+  /**
+   * Which provider transcribes, and why that one.
+   *
+   * In order: the provider this chat already uses, then whichever saved key has
+   * a speech endpoint, then a sentence telling the person to add one. Never a
+   * hardcoded vendor: the key someone already paid for is the right first
+   * choice, and a silent fallback to a provider with no key is how a button
+   * appears broken for reasons nobody can see.
+   */
+  const dictationProvider = async (): Promise<{ provider: string; label: string } | null> => {
+    const usable = ['openai', 'groq', 'openrouter'];
+    // Asked at press time rather than cached, so adding a key in Settings and
+    // coming back to the composer works without a restart.
+    const statuses = await api.providerStatus().catch(() => []);
+    const connected = usable.filter((id) => statuses.some((p) => p.id === id && p.configured));
+    if (connected.length === 0) return null;
+    const thisChat = cloudProvider;
+    const chosen = connected.includes(thisChat) ? thisChat : connected[0];
+    return { provider: chosen, label: cloudProviderMeta(chosen).label };
+  };
+
+  /**
+   * PC only, as asked.
+   *
+   * Three conditions, because a button that is there and does nothing is worse
+   * than a button that is not there: a desktop window, a secure context (the
+   * microphone is blocked outside one), and an actual MediaRecorder. A missing
+   * microphone is not checked here: that is a runtime answer, and the runtime
+   * message is more useful than a hidden button.
+   */
+  const dictationAvailable = typeof window !== 'undefined'
+    && window.isSecureContext !== false
+    && typeof MediaRecorder !== 'undefined'
+    && typeof navigator !== 'undefined'
+    && Boolean(navigator.mediaDevices);
+
+  const handleDictationStart = () => {
+    if (dictationRef.current) return;
+    void (async () => {
+      const route = await dictationProvider();
+      if (!route) {
+        pushToast(
+          'error',
+          'Dictation needs a speech model. Add an OpenAI, Groq or OpenRouter key in Settings → AI providers; Parley uses the one you already have.'
         );
-      } else {
-        pushToast(res.ok ? 'info' : 'error', res.message);
+        return;
       }
-    } catch (e) {
-      pushToast('error', String(e));
-    } finally {
-      setListening(false);
-    }
+      const handle = await startDictation({
+        onState: setDictation,
+        transcribe: async (base64, mime) => {
+          const result = await api.transcribeAudio(route.provider, base64, mime);
+          if (!result.ok && result.message) pushToast('error', result.message);
+          return result;
+        },
+        onResult: ({ text, message, model }) => {
+          dictationRef.current = null;
+          if (text) {
+            setComposerInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+            // Saying which model heard it turns "it came out wrong" into
+            // something diagnosable: the wrong model and the wrong microphone
+            // look identical in a bad transcript.
+            if (model) pushToast('success', `Dictated with ${model}.`);
+          } else if (message) {
+            pushToast('info', message);
+          }
+        },
+      });
+      dictationRef.current = handle;
+    })();
+  };
+
+  const handleDictationStop = () => {
+    dictationRef.current?.stop();
   };
 
   return (
@@ -1838,8 +1895,10 @@ export function App() {
               cooldownMs={cooldownMs}
               onDisableCooldown={() => { setBudgetEnabled(false); setBudget(loadBudget()); }}
               onStop={handleStopStream}
-              listening={listening}
-              onToggleVoiceMic={handleToggleVoiceMic}
+              dictation={dictation}
+              onDictationStart={handleDictationStart}
+              onDictationStop={handleDictationStop}
+              dictationAvailable={dictationAvailable}
               enableThinking={settings?.enableThinking ?? true}
               onToggleThinking={() => {
                 if (settings) {

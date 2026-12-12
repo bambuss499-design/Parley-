@@ -3,6 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import {
   Brain,
   ImagePlus,
+  Loader2,
   Mic,
   Send,
   Square,
@@ -23,8 +24,18 @@ interface ComposerProps {
   blockedHint?: string;
   onStop: () => void;
   isStreaming: boolean;
-  listening: boolean;
-  onToggleVoiceMic: () => void;
+  /**
+   * Dictation state, and the handlers the microphone button calls.
+   *
+   * It was `listening` plus a one-shot toggle: a single 8-second Windows SAPI
+   * capture with no way to see that it had started. Hold-to-talk needs a press
+   * and a release, and the state has to say which of the three phases it is in.
+   */
+  dictation: 'idle' | 'recording' | 'transcribing';
+  onDictationStart: () => void;
+  onDictationStop: () => void;
+  /** Dictation needs a desktop window and a microphone; hidden where it cannot work. */
+  dictationAvailable: boolean;
   enableThinking: boolean;
   onToggleThinking: () => void;
   engineStatus: EngineStatus;
@@ -53,8 +64,10 @@ export function Composer({
   blockedHint,
   onStop,
   isStreaming,
-  listening,
-  onToggleVoiceMic,
+  dictation,
+  onDictationStart,
+  onDictationStop,
+  dictationAvailable,
   enableThinking,
   onToggleThinking,
   engineStatus,
@@ -253,28 +266,6 @@ export function Composer({
             </button>
 
             <button
-              onClick={onToggleVoiceMic}
-              title="Offline Windows Speech dictation"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer ${
-                listening ? '' : 'hover:bg-[var(--sunk)]'
-              }`}
-              style={{
-                borderColor: listening
-                  ? 'var(--accent-primary)'
-                  : 'var(--glass-border)',
-                color: listening ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                background: listening
-                  ? 'var(--accent-soft)'
-                  : 'var(--glass-bg-soft)',
-              }}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {listening ? 'Listening…' : 'Speak'}
-              </span>
-            </button>
-
-            <button
               onClick={onToggleThinking}
               title="Toggle step-by-step <think> reasoning on supported models (Qwen3)"
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition cursor-pointer"
@@ -298,6 +289,56 @@ export function Composer({
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Hold to talk. Beside send, because that is where the thought
+                finishes, and press-and-hold because a toggle keeps recording
+                while the person is thinking. PC only: there is no microphone on
+                a phone build and no MediaRecorder in a webview that has not
+                asked for one. */}
+            {dictationAvailable && (
+              <button
+                type="button"
+                aria-label={dictation === 'recording' ? 'Recording, release to transcribe' : 'Hold to dictate'}
+                aria-pressed={dictation === 'recording'}
+                title={
+                  dictation === 'transcribing'
+                    ? 'Transcribing with a speech model…'
+                    : dictation === 'recording'
+                      ? 'Recording. Release to transcribe.'
+                      : 'Hold to dictate. Released, it transcribes with a speech model and puts the words in the box.'
+                }
+                disabled={dictation === 'transcribing' || isStreaming}
+                onPointerDown={(event) => {
+                  // Pointer capture, so a release slightly outside the button
+                  // still stops the recording instead of leaving it running.
+                  event.currentTarget.setPointerCapture?.(event.pointerId);
+                  if (dictation === 'idle') onDictationStart();
+                }}
+                onPointerUp={() => { if (dictation === 'recording') onDictationStop(); }}
+                onPointerCancel={() => { if (dictation === 'recording') onDictationStop(); }}
+                onKeyDown={(event) => {
+                  if ((event.key === ' ' || event.key === 'Enter') && !event.repeat && dictation === 'idle') {
+                    event.preventDefault();
+                    onDictationStart();
+                  }
+                }}
+                onKeyUp={(event) => {
+                  if (event.key === ' ' || event.key === 'Enter') {
+                    event.preventDefault();
+                    if (dictation === 'recording') onDictationStop();
+                  }
+                }}
+                className={`composer-mic${dictation === 'recording' ? ' is-recording' : ''}`}
+                style={{
+                  borderColor: dictation === 'recording' ? 'var(--bad)' : 'var(--glass-border)',
+                  color: dictation === 'recording' ? 'var(--bad)' : 'var(--text-secondary)',
+                  background: dictation === 'recording' ? 'var(--sunk)' : 'var(--glass-bg-soft)',
+                }}
+              >
+                {dictation === 'transcribing'
+                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : <Mic className="w-3.5 h-3.5" />}
+              </button>
+            )}
             {isStreaming ? (
               <button
                 onClick={onStop}

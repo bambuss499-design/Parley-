@@ -21,6 +21,7 @@ import type {
   PromptTurn,
   UsageReport,
   SpeechListenResult,
+  TranscriptionResult,
   WorkspaceEntry,
 } from './types';
 
@@ -129,6 +130,17 @@ export const api = {
     invoke<string>('read_image_as_data_url', { path }),
   listenSpeechOnce: (timeoutSecs = 8) =>
     invoke<SpeechListenResult>('listen_speech_once', { timeoutSecs }),
+  /**
+   * Transcribe a recording with a hosted speech model.
+   *
+   * The microphone used to be Windows SAPI dictation: one 8-second shot with a
+   * Windows 7-era acoustic model, which is why the result was poor and could not
+   * be improved by trying again. This sends the audio to a real speech model
+   * using whichever key is already saved, so quality is the model's rather than
+   * the recogniser's.
+   */
+  transcribeAudio: (provider: string, audioBase64: string, mime: string) =>
+    invoke<TranscriptionResult>('transcribe_audio', { provider, audioBase64, mime }),
   getWindowsTtsVoices: () => invoke<string[]>('get_windows_tts_voices'),
 
   // Strictly scoped single-folder workspace commands

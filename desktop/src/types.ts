@@ -333,6 +333,21 @@ export interface SpeechListenResult {
   text: string;
   message: string;
 }
+/**
+ * What a hosted speech model returned.
+ *
+ * `model` is reported back so the app can show which one transcribed: with three
+ * providers that can do this, "it came out wrong" and "it went to the wrong
+ * model" are different problems and should look different.
+ */
+export interface TranscriptionResult {
+  ok: boolean;
+  text: string;
+  model: string;
+  provider: string;
+  message: string;
+}
+
 
 export interface ToastItem {
   id: string;

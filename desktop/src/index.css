@@ -144,3 +144,38 @@ body { margin: 0; background: var(--bg); color: var(--fg); }
 .hljs-builtin-name { color: #82b1ff; }
 .hljs-attr,
 .hljs-attribute { color: #9cd6ff; }
+
+/* Hold-to-talk microphone, next to send.
+   The recording state has to be unmistakable: the old button could be recording
+   while looking exactly like the buttons beside it, which is how people spoke
+   into something that had already stopped.
+
+   This is an opacity cycle, not a bounce or a pulse ring: it reports a live
+   microphone and nothing else. It only runs while `.is-recording` is set, and it
+   changes opacity rather than geometry, so it cannot read as pressed when it is
+   not. The name says what it is for, because "pulse" on an idle control is a
+   decoration and this is not one. */
+.composer-mic {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+.composer-mic:hover:not(:disabled) { transform: translateY(-1px); }
+.composer-mic:disabled { opacity: 0.5; cursor: default; }
+.composer-mic.is-recording {
+  animation: parley-mic-live 1.15s ease-in-out infinite;
+}
+@keyframes parley-mic-live {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-mic { transition: none; }
+  .composer-mic.is-recording { animation: none; opacity: 1; }
+}
