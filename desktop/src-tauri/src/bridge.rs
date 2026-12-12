@@ -104,7 +104,7 @@ struct BridgeInner {
     /// stuck - the slot is held forever and every later prompt waits behind it.
     /// That is the desync: the app shows a turn still running after the page
     /// stopped, and no result ever goes back.
-    in_flight_since: i64,
+    in_flight_since: u64,
     cancel_prompt_id: Option<String>,
     /// Questions waiting on the person, oldest first.
     choices: Vec<BridgeChoice>,
@@ -296,7 +296,7 @@ impl ArenaBridge {
         if g.in_flight_since == 0 { return; }
         // Longer than a slow answer, shorter than forever. A real turn reports
         // progress continuously; this only catches one that has gone quiet.
-        const STALE_AFTER_MS: i64 = 8 * 60 * 1000;
+        const STALE_AFTER_MS: u64 = 8 * 60 * 1000;
         if now_ms().saturating_sub(g.in_flight_since) < STALE_AFTER_MS {
             return;
         }
@@ -305,7 +305,11 @@ impl ArenaBridge {
         g.in_flight_since = 0;
         g.status.busy = !g.queue.is_empty();
         g.status.active_prompt_id = None;
-        g.stale_completion = Some(prompt_id);
+        // An id from an earlier release that has not been reported yet stays:
+        // overwriting it would lose the turn it belongs to.
+        if g.stale_completion.is_none() {
+            g.stale_completion = Some(prompt_id);
+        }
     }
 
     pub async fn enqueue_prompt(
@@ -315,7 +319,6 @@ impl ArenaBridge {
     ) -> Result<(), String> {
         let st = {
             let mut g = self.inner.lock().await;
-            let now = now_ms();
             // A heartbeat older than ten seconds used to mean "refuse the
             // prompt". That is wrong for the one case that matters: a tool call
             // is approved at the end of a reply, and the extension does not beat
@@ -588,7 +591,7 @@ async fn handle_http_connection(
                     "Connected to arena.ai (Agent Mode Ready) in background tab.".into()
                 };
 
-                release_stale_job(&mut g);
+                ArenaBridge::release_stale_job(&mut g);
                 let released = g.stale_completion.take();
                 let next_job = if g.in_flight.is_none() && !busy {
                     if let Some(job) = g.queue.pop_front() {
@@ -655,7 +658,7 @@ async fn handle_http_connection(
         ("GET", "/bridge/next-prompt") => {
             let (next_job, cancel_id) = {
                 let mut g = bridge.inner.lock().await;
-                release_stale_job(&mut g);
+                ArenaBridge::release_stale_job(&mut g);
                 let released = g.stale_completion.take();
                 let next_job = if g.in_flight.is_none() {
                     if let Some(job) = g.queue.pop_front() {
@@ -672,10 +675,11 @@ async fn handle_http_connection(
                 };
                 let cancel_id = g.cancel_prompt_id.take();
                 // No AppHandle here: the heartbeat fires every second and
-                // reports it, so it is put back rather than dropped.
-                if g.stale_completion.is_none() {
-                    g.stale_completion = released;
-                }
+                // reports it, so it is put back rather than dropped. The
+                // release function does not overwrite an unreported one, so a
+                // pending id can never be lost here.
+                let still_pending = g.stale_completion.take().or(released);
+                g.stale_completion = still_pending;
                 (next_job, cancel_id)
             };
             let resp = json!({
@@ -883,17 +887,17 @@ mod tests {
     /// behind it, and the app keeps showing a turn that has stopped. That is the
     /// desync the person saw: "it says it's still working when it's not, and
     /// after some time it doesn't send the output back".
-    fn released(in_flight_since: i64, now: i64) -> bool {
+    fn released(in_flight_since: u64, now: u64) -> bool {
         if in_flight_since == 0 {
             return false;
         }
-        const STALE_AFTER_MS: i64 = 8 * 60 * 1000;
+        const STALE_AFTER_MS: u64 = 8 * 60 * 1000;
         now.saturating_sub(in_flight_since) >= STALE_AFTER_MS
     }
 
     #[test]
     fn a_silent_job_is_released_but_a_slow_one_is_not() {
-        let now = 10_000_000;
+        let now: u64 = 10_000_000;
         // Just handed out: not stuck.
         assert!(!released(now - 1_000, now));
         // A long answer, still well within a real turn.
