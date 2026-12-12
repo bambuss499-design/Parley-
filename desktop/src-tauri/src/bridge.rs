@@ -95,6 +95,16 @@ struct BridgeInner {
     status: BridgeStatus,
     queue: VecDeque<BridgePromptJob>,
     in_flight: Option<BridgePromptJob>,
+    /// A job released for silence, whose failure still has to be reported.
+    stale_completion: Option<String>,
+    /// When the in-flight job was handed to the extension.
+    ///
+    /// `/bridge/complete` is the only thing that clears `in_flight`. If that
+    /// report never arrives - a reloaded tab, a closed tab, a page that gets
+    /// stuck - the slot is held forever and every later prompt waits behind it.
+    /// That is the desync: the app shows a turn still running after the page
+    /// stopped, and no result ever goes back.
+    in_flight_since: i64,
     cancel_prompt_id: Option<String>,
     /// Questions waiting on the person, oldest first.
     choices: Vec<BridgeChoice>,
@@ -131,6 +141,8 @@ impl Default for ArenaBridge {
                 },
                 queue: VecDeque::new(),
                 in_flight: None,
+                in_flight_since: 0,
+                stale_completion: None,
                 cancel_prompt_id: None,
                 choices: Vec::new(),
                 last_choice: None,
@@ -269,6 +281,31 @@ impl ArenaBridge {
         if g.last_choice.as_ref().map(|c| c.choice_id.as_str()) == Some(choice_id) {
             g.last_choice = None;
         }
+    }
+
+    /// Give up on a job the extension has stopped reporting on.
+    ///
+    /// `/bridge/complete` clears `in_flight`, and it is the only thing that does.
+    /// A reloaded tab, a closed tab or a page that gets stuck never sends it, so
+    /// the job sits in the slot forever and every later prompt waits behind a
+    /// turn that is no longer running. Releasing it after a generous timeout
+    /// turns "permanently stuck" into "late", and the error the completion would
+    /// have carried is delivered here instead so the app can finish the turn.
+    fn release_stale_job(g: &mut BridgeInner) {
+        let Some(job) = g.in_flight.as_ref() else { return };
+        if g.in_flight_since == 0 { return; }
+        // Longer than a slow answer, shorter than forever. A real turn reports
+        // progress continuously; this only catches one that has gone quiet.
+        const STALE_AFTER_MS: i64 = 8 * 60 * 1000;
+        if now_ms().saturating_sub(g.in_flight_since) < STALE_AFTER_MS {
+            return;
+        }
+        let prompt_id = job.prompt_id.clone();
+        g.in_flight = None;
+        g.in_flight_since = 0;
+        g.status.busy = !g.queue.is_empty();
+        g.status.active_prompt_id = None;
+        g.stale_completion = Some(prompt_id);
     }
 
     pub async fn enqueue_prompt(
@@ -506,7 +543,7 @@ async fn handle_http_connection(
         }
 
         ("POST", "/bridge/heartbeat") => {
-            let (st, next_job, cancel_id) = {
+            let (st, next_job, cancel_id, released) = {
                 let mut g = bridge.inner.lock().await;
                 let arena_open = payload
                     .get("arenaTabOpen")
@@ -551,9 +588,12 @@ async fn handle_http_connection(
                     "Connected to arena.ai (Agent Mode Ready) in background tab.".into()
                 };
 
+                release_stale_job(&mut g);
+                let released = g.stale_completion.take();
                 let next_job = if g.in_flight.is_none() && !busy {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());
+                        g.in_flight_since = now_ms();
                         g.status.active_prompt_id = Some(job.prompt_id.clone());
                         g.status.busy = true;
                         Some(job)
@@ -565,7 +605,7 @@ async fn handle_http_connection(
                 };
 
                 let cancel_id = g.cancel_prompt_id.take();
-                (g.status.clone(), next_job, cancel_id)
+                (g.status.clone(), next_job, cancel_id, released)
             };
 
             // The card the page is showing, if any. Reported every heartbeat, so
@@ -585,6 +625,20 @@ async fn handle_http_connection(
                 g.choice_auto
             };
 
+            // A job released for silence still has to finish in the app, or the
+            // turn stays open and every prompt behind it waits. This is the same
+            // event a real completion sends, carrying the reason.
+            if let Some(prompt_id) = released {
+                let _ = app.emit(
+                    "bridge-complete",
+                    BridgeCompleteEvent {
+                        prompt_id,
+                        content: String::new(),
+                        thinking: String::new(),
+                        error: Some("The browser tab stopped reporting, so this turn was released.".into()),
+                    },
+                );
+            }
             let _ = app.emit("bridge-status", st);
             let resp = json!({
                 "ok": true,
@@ -601,9 +655,12 @@ async fn handle_http_connection(
         ("GET", "/bridge/next-prompt") => {
             let (next_job, cancel_id) = {
                 let mut g = bridge.inner.lock().await;
+                release_stale_job(&mut g);
+                let released = g.stale_completion.take();
                 let next_job = if g.in_flight.is_none() {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());
+                        g.in_flight_since = now_ms();
                         g.status.active_prompt_id = Some(job.prompt_id.clone());
                         g.status.busy = true;
                         Some(job)
@@ -614,6 +671,11 @@ async fn handle_http_connection(
                     None
                 };
                 let cancel_id = g.cancel_prompt_id.take();
+                // No AppHandle here: the heartbeat fires every second and
+                // reports it, so it is put back rather than dropped.
+                if g.stale_completion.is_none() {
+                    g.stale_completion = released;
+                }
                 (next_job, cancel_id)
             };
             let resp = json!({
@@ -814,6 +876,35 @@ mod tests {
     /// long answer out of the tab. A tool call is approved at the end of a
     /// reply, so the result was refused at exactly the moment it was produced:
     /// the command ran, the app said it ran, and the model never heard back.
+    /// The rule that decides when a silent job is released.
+    ///
+    /// `/bridge/complete` is the only thing that clears `in_flight`. When it
+    /// never arrives the job holds the slot forever, every later prompt waits
+    /// behind it, and the app keeps showing a turn that has stopped. That is the
+    /// desync the person saw: "it says it's still working when it's not, and
+    /// after some time it doesn't send the output back".
+    fn released(in_flight_since: i64, now: i64) -> bool {
+        if in_flight_since == 0 {
+            return false;
+        }
+        const STALE_AFTER_MS: i64 = 8 * 60 * 1000;
+        now.saturating_sub(in_flight_since) >= STALE_AFTER_MS
+    }
+
+    #[test]
+    fn a_silent_job_is_released_but_a_slow_one_is_not() {
+        let now = 10_000_000;
+        // Just handed out: not stuck.
+        assert!(!released(now - 1_000, now));
+        // A long answer, still well within a real turn.
+        assert!(!released(now - 4 * 60 * 1000, now));
+        // Nearly eight minutes of complete silence: the slot is released, so a
+        // tool result behind it can go back to the model.
+        assert!(released(now - 9 * 60 * 1000, now));
+        // Nothing in flight is never "stale".
+        assert!(!released(0, now));
+    }
+
     fn refused(last_heartbeat_ms: i64, now: i64) -> bool {
         // The same expression as enqueue_prompt. Kept here so the rule is
         // stated once and can be tested without an AppHandle.

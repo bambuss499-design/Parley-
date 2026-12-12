@@ -94,10 +94,17 @@ test('the queue is not stranded by a stream flag that never cleared', () => {
   // skip. A leftover true strandsthe queue forever, which looks exactly like a
   // result that was never sent.
   const flushAt = app.indexOf('flushToolDeliveriesRef.current = () => {');
-  const body = app.slice(flushAt, flushAt + 700);
-  assert.match(body, /if \(answerSavePending\.current \|\| activeStreamRef\.current\) return;/);
-  assert.doesNotMatch(body, /remoteBusy\.current \|\|/,
-    'a stale busy flag must not block delivery');
+  const body = app.slice(flushAt, flushAt + 900);
+  // A busy flag left set is exactly what strands the queue, and remoteBusy is
+  // set for a whole generation and cleared in a finally a cancelled stream can
+  // skip. Only the two states that genuinely mean "cannot send right now" hold.
+  assert.match(body, /if \(answerSavePending\.current \|\| activeStreamRef\.current \|\| remoteBusy\.current\) return;/);
+  // And the watchdog clears all three if a turn goes silent, so even those two
+  // cannot hold it forever.
+  const release = app.slice(app.indexOf('if (silentFor < 180_000) return;'));
+  assert.match(release.slice(0, 700), /remoteBusy\.current = false;/);
+  assert.match(release.slice(0, 700), /flushToolDeliveriesRef\.current\(\);/,
+    'the release drains the queue');
   // And the retry loop keeps trying while anything is queued.
   assert.match(app, /setInterval\(\(\) => \{/, 'the queue has a retry timer');
 });
@@ -203,4 +210,66 @@ test('the delivered history is the stored one, which contains the request', () =
   // And a failed read must not drop the tool result: that is the original bug.
   assert.match(fn.slice(0, 2400), /let deliveryHistory = messagesRef\.current;/,
     'a failed read falls back rather than dropping the result');
+});
+
+/**
+ * Two more failures from a real session, and one of them was introduced by the
+ * previous fix.
+ */
+
+test('a queued result is never delivered twice', () => {
+  // The drain called handleSend and ignored the outcome. handleSend can push the
+  // item straight back onto the same queue, and the 50ms follow-up then ran it
+  // again. The transcript shows the symptom precisely: `start_stop_play ran.
+  // Game Started` immediately followed by a stale `start_stop_play returned an
+  // error`, which is the earlier argument set arriving second.
+  const fn = app.slice(app.indexOf('flushToolDeliveriesRef.current = () => {'));
+  const body = fn.slice(0, 3200);
+  assert.match(body, /flushingDeliveries\.current = true;/, 'a drain is marked in progress');
+  assert.match(body, /if \(flushingDeliveries\.current\) return;/, 'and a second drain waits');
+  assert.match(body, /\.then\(\(outcome\) => \{/, 'the outcome is read');
+  assert.match(body, /if \(outcome === 'refused'\)[\s\S]{0,220}unshift\(next\)/,
+    'a refused item goes back once, at the front');
+  assert.doesNotMatch(body, /void handleSend\(next\.text, next\.options\);/,
+    'fire and forget is what duplicated it');
+});
+
+test('handleSend says whether it sent, queued or refused', () => {
+  // Without a return value a caller cannot tell a delivery from a no-op, and the
+  // result vanished silently. That is the report "after some time it just
+  // doesn't send the output back".
+  assert.match(app, /\): Promise<'sent' \| 'queued' \| 'refused'> => \{/);
+  const fn = app.slice(app.indexOf("): Promise<'sent' | 'queued' | 'refused'> => {"));
+  assert.match(fn.slice(0, 6000), /return 'refused';/);
+  assert.match(fn.slice(0, 6000), /return 'queued';/);
+  assert.match(fn.slice(0, 6000), /return started \? 'sent' : 'refused';/);
+  // And the tool path acts on it instead of dropping the result.
+  const run = app.slice(app.indexOf('const outcome = await handleSend('));
+  assert.match(run.slice(0, 900), /if \(outcome === 'refused'\)/);
+  assert.match(run.slice(0, 900), /pendingToolDeliveries\.current\.push/);
+});
+
+test('a turn that goes silent is released instead of hanging', () => {
+  // Nothing cleared a stream that stopped reporting, and a busy stream refuses
+  // the next send, so every later tool result was refused too. This is the
+  // desync: still "working" on screen, not working in the tab.
+  assert.match(app, /const silentFor = performance\.now\(\) - \(cur\.lastProgressAt \?\? cur\.startedAt\);/);
+  assert.match(app, /if \(silentFor < 180_000\) return;/);
+  assert.match(app, /activeStreamRef\.current = null;[\s\S]{0,400}setStreamingMsgId\(null\);[\s\S]{0,200}answerSavePending\.current = null;[\s\S]{0,200}remoteBusy\.current = false;/,
+    'the release clears every flag that blocks the next send');
+  // Progress must be stamped, or the watchdog fires on a healthy turn.
+  assert.match(app, /cur\.lastProgressAt = performance\.now\(\);/);
+  assert.match(app, /cur\.launchPending = false;/, 'a delta proves the launch finished');
+});
+
+test('the Rust side releases a job the tab stopped reporting on', () => {
+  const bridge = fs.readFileSync(path.join(root, 'src-tauri/src/bridge.rs'), 'utf8');
+  assert.match(bridge, /fn release_stale_job\(g: &mut BridgeInner\)/);
+  assert.match(bridge, /const STALE_AFTER_MS: i64 = 8 \* 60 \* 1000;/);
+  // It must actually free the slot and report, or the release is cosmetic.
+  assert.match(bridge, /g\.in_flight = None;/);
+  assert.match(bridge, /g\.stale_completion = Some\(prompt_id\);/);
+  assert.match(bridge, /release_stale_job\(&mut g\);/, 'and it is called on the next-prompt paths');
+  assert.match(bridge, /"The browser tab stopped reporting, so this turn was released\./,
+    'the app is told, so the turn finishes');
 });

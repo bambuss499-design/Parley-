@@ -214,6 +214,8 @@ export function App() {
     text: string;
     options?: { role?: 'user' | 'tool'; conversationId?: string; history?: ChatMessage[] };
   }>>([]);
+  /** Guards against two drainers handling the same entry at the same moment. */
+  const flushingDeliveries = useRef(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [budget, setBudget] = useState(loadBudget);
@@ -306,6 +308,8 @@ export function App() {
     autoId?: string;
     launchPending: boolean;
     stopRequested: boolean;
+    /** When the last sign of life arrived. The watchdog reads this. */
+    lastProgressAt?: number;
   } | null>(null);
 
   const pushToast = useCallback(
@@ -495,6 +499,10 @@ export function App() {
         const cur = activeStreamRef.current;
         if (!cur || cur.mode === 'arena_agent' || cur.streamId !== ev.streamId) return;
 
+        // Text arriving is the strongest possible sign of life, and it also
+        // proves the request was accepted, so the launch flag is cleared here.
+        cur.lastProgressAt = performance.now();
+        cur.launchPending = false;
         cur.reasoningContent += ev.thinkingDelta;
         cur.rawContent += ev.contentDelta;
 
@@ -659,6 +667,7 @@ export function App() {
       .onBridgeStream((ev) => {
         const cur = activeStreamRef.current;
         if (!cur || cur.mode !== 'arena_agent' || cur.streamId !== ev.promptId) return;
+        cur.lastProgressAt = performance.now();
         cur.rawContent = ev.content;
         cur.reasoningContent = ev.thinking;
         setMessages((prev) =>
@@ -1090,10 +1099,22 @@ export function App() {
           // Fall back to the rendered list rather than dropping the result.
         }
       }
-      await handleSend(
+      const outcome = await handleSend(
         `${header}\n\n${result.text.slice(0, 20000)}`,
         { role: 'tool', conversationId: deliveryConvId, history: deliveryHistory }
       );
+      // A refused delivery used to vanish here: handleSend returned early, the
+      // result was already computed, and nothing said so. That is the report
+      // "after some time it just doesn't send the output back". It goes back on
+      // the queue and is retried, with the history re-read each time.
+      if (outcome === 'refused') {
+        // `refused` means nothing was queued, so this is the only copy.
+        pendingToolDeliveries.current.push({
+          text: `${header}\n\n${result.text.slice(0, 20000)}`,
+          options: { role: 'tool', conversationId: deliveryConvId },
+        });
+        pushToast('info', 'Studio replied. Sending it back to the model as soon as the current turn finishes.');
+      }
     } catch (e) {
       pushToast('error', `The tool call failed: ${String(e)}`);
     } finally {
@@ -1346,6 +1367,7 @@ export function App() {
       autoId,
       launchPending: true,
       stopRequested: false,
+      lastProgressAt: performance.now(),
     };
     setStreamingMsgId(assistantMsg.id);
     setMessages((prev) => [...prev, assistantMsg]);
@@ -1423,6 +1445,11 @@ export function App() {
         ? robloxCompactInstructions(liveTools, { animation: animationTurn })
         : null;
       try {
+        // The bridge took the job, so the turn has genuinely started.
+        if (activeStreamRef.current?.streamId === streamId) {
+          activeStreamRef.current.launchPending = false;
+          activeStreamRef.current.lastProgressAt = performance.now();
+        }
         await api.sendArenaBridgePrompt({
           promptId: streamId,
           conversationId: convId,
@@ -1685,8 +1712,8 @@ export function App() {
   const handleSend = async (
     overrideText?: string,
     options?: { role?: 'user' | 'tool'; conversationId?: string; history?: ChatMessage[] }
-  ) => {
-    if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return; }
+  ): Promise<'sent' | 'queued' | 'refused'> => {
+    if (autoRef.current) { pushToast('info', 'Stop autopilot before sending a manual message.'); return 'refused'; }
     // A tool result is the answer to a question the model already asked. The
     // busy guards are there so two generations cannot overlap, but dropping a
     // result is not a safe way to enforce that: the model waits forever and the
@@ -1701,21 +1728,21 @@ export function App() {
     // for them to do something, because retrying their text silently would
     // double-send it.
     if (answerSavePending.current) {
-      if (!isToolResult) { pushToast('info', 'Wait for the current answer to be saved.'); return; }
+      if (!isToolResult) { pushToast('info', 'Wait for the current answer to be saved.'); return 'refused'; }
       pendingToolDeliveries.current.push({ text: overrideText ?? composerInput, options });
-      return;
+      return 'queued';
     }
     if (!isToolResult && (remoteBusy.current || activeStreamRef.current || streamingMsgId)) {
       if (devTeamBusy) pushToast('info', 'Wait for the Team round to finish or stop it.');
-      return;
+      return 'refused';
     }
     const text = (overrideText ?? composerInput).trim();
     const imgs = overrideText === undefined ? [...composerImages] : [];
-    if (!text && imgs.length === 0) return;
+    if (!text && imgs.length === 0) return 'refused';
     const remaining = cooldownRemaining(loadBudget(), Date.now());
     if (remaining > 0) {
       pushToast('info', `Money-saving cooldown is active for another ${Math.ceil(remaining / 60000)} minutes. Turn it off in Settings if you need to continue now.`);
-      return;
+      return 'refused';
     }
 
     const convKind: 'local' | 'arena_agent' | 'arena_api' =
@@ -1724,7 +1751,7 @@ export function App() {
     if (convKind === 'local' && engineStatus.phase !== 'ready') {
       pushToast('error', 'Load or download a local GGUF model first.');
       setActiveTab('models');
-      return;
+      return 'refused';
     }
 
     // Not for a tool result: it is already inside the delivery that set the flag.
@@ -1736,7 +1763,7 @@ export function App() {
       // exactly the report: a command ran and the output appeared in a new chat.
       // Nothing to attach it to means nothing to send.
       pushToast('error', 'That tool result has no chat to go back to. Send the request again in this chat.');
-      return;
+      return 'refused';
     }
     if (!convId) {
       const now = Date.now();
@@ -1808,9 +1835,11 @@ export function App() {
         .catch(() => {});
     }
 
-    await launchGeneration(convId, nextHistory, convKind);
+    const started = await launchGeneration(convId, nextHistory, convKind);
+    return started ? 'sent' : 'refused';
     } catch (error) {
       pushToast('error', `Could not save the message: ${String(error)}`);
+      return 'refused';
     } finally { remoteBusy.current = false; }
   };
 
@@ -1818,17 +1847,36 @@ export function App() {
   // time: a tool result starts a generation, and two at once is the overlap the
   // busy guard exists to prevent.
   flushToolDeliveriesRef.current = () => {
+    if (flushingDeliveries.current) return;
     if (!pendingToolDeliveries.current.length) return;
     // Only genuinely blocking states hold the queue. A leftover flag that never
     // cleared would silently strand every result, which is the report this
     // exists to fix, so the queue is also drained on a timer while it is
     // non-empty (below) rather than only on the save callback.
-    if (answerSavePending.current || activeStreamRef.current) return;
+    if (answerSavePending.current || activeStreamRef.current || remoteBusy.current) return;
     const next = pendingToolDeliveries.current.shift();
     if (!next) return;
-    void handleSend(next.text, next.options);
-    // One at a time; the next tick picks up anything still queued.
-    setTimeout(() => flushToolDeliveriesRef.current(), 50);
+    // The outcome decides what happens to this item, and ignoring it was a bug
+    // with a visible symptom: handleSend can push the item straight back onto
+    // this same queue, and the 50ms follow-up then ran it again. A single tool
+    // call was delivered twice - the transcript shows `start_stop_play ran. Game
+    // Started` followed immediately by a stale `start_stop_play returned an
+    // error`, which was the earlier argument set arriving second.
+    flushingDeliveries.current = true;
+    void handleSend(next.text, next.options).then((outcome) => {
+      flushingDeliveries.current = false;
+      if (outcome === 'refused') {
+        // Put it back, once, at the front, and wait for the next tick. It is
+        // not dropped: the model is still waiting for this result.
+        pendingToolDeliveries.current.unshift(next);
+        setTimeout(() => flushToolDeliveriesRef.current(), 400);
+        return;
+      }
+      if (outcome === 'sent') setTimeout(() => flushToolDeliveriesRef.current(), 50);
+    }).catch(() => {
+      flushingDeliveries.current = false;
+      pendingToolDeliveries.current.unshift(next);
+    });
   };
 
   // A safety net. Whatever held a result, a queued result is retried while the
@@ -1840,6 +1888,39 @@ export function App() {
     }, 1500);
     return () => clearInterval(id);
   }, []);
+
+  /**
+   * Release a turn that has gone silent.
+   *
+   * The bridge reports progress as it reads the tab, and a finished bridge turn
+   * clears the stream. Neither happens if the tab is reloaded, closed, or gets
+   * stuck: the app then keeps saying it is working, and because a busy stream
+   * blocks the next send, every tool result after that is refused. That is the
+   * report exactly - "it says it's still working when it's not, and after some
+   * time it doesn't send the output back".
+   *
+   * The timeout is generous because a real answer can take minutes; it only has
+   * to be shorter than forever.
+   */
+  useEffect(() => {
+    const id = setInterval(() => {
+      const cur = activeStreamRef.current;
+      if (!cur) return;
+      // A turn that has not finished launching is not measured: it has not
+      // started yet, and cancelling it would abort the request being made.
+      if (cur.launchPending) return;
+      const silentFor = performance.now() - (cur.lastProgressAt ?? cur.startedAt);
+      if (silentFor < 180_000) return;
+      activeStreamRef.current = null;
+      setStreamingMsgId(null);
+      answerSavePending.current = null;
+      remoteBusy.current = false;
+      setMessages((prev) => prev.filter((m) => m.id !== cur.msgId));
+      pushToast('error', 'The reply stopped arriving, so the turn was released. Send the last result again if it is still needed.');
+      flushToolDeliveriesRef.current();
+    }, 15_000);
+    return () => clearInterval(id);
+  }, [pushToast]);
 
   const handleStopStream = async () => {
     if (autoRef.current) { stopAutopilot('Stopped by you'); return; }
