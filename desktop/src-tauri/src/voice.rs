@@ -167,11 +167,6 @@ fn transcription_route(provider: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Providers that can transcribe, so the app can tell the person what to connect.
-pub fn transcription_providers() -> Vec<&'static str> {
-    vec!["openai", "groq", "openrouter"]
-}
-
 #[tauri::command]
 pub async fn transcribe_audio(
     provider: String,
@@ -295,7 +290,7 @@ fn file_extension(mime: &str) -> &'static str {
 }
 
 fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
-    use base64::Engine;
+    use base64::Engine as _;
     base64::engine::general_purpose::STANDARD
         .decode(input.split(',').next_back().unwrap_or(input).trim())
         .map_err(|_| "The recording could not be decoded.".to_string())
