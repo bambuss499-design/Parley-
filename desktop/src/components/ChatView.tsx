@@ -90,6 +90,7 @@ interface ChatViewProps {
   onDictationStart: () => void;
   onDictationStop: () => void;
   dictationAvailable: boolean;
+  dictationInterim?: string;
   enableThinking: boolean;
   onToggleThinking: () => void;
   speakingMsgId: string | null;
@@ -185,6 +186,7 @@ export function ChatView({
   onDictationStart,
   onDictationStop,
   dictationAvailable,
+  dictationInterim = '',
   enableThinking,
   onToggleThinking,
   speakingMsgId,
@@ -843,6 +845,7 @@ export function ChatView({
         onDictationStart={onDictationStart}
         onDictationStop={onDictationStop}
         dictationAvailable={dictationAvailable}
+        dictationInterim={dictationInterim}
         enableThinking={enableThinking}
         onToggleThinking={onToggleThinking}
         engineStatus={engineStatus}

@@ -11,6 +11,7 @@ import { CLOUD_PROVIDERS, CLOUD_PROVIDER_KEY, cloudProvider as cloudProviderMeta
 import { TOOL_RESULT_PREFIX, historyForPrompt } from './chatHistory';
 import { approveAllFor, clearApproveAll, setApproveAll } from './approveAll';
 import { startDictation, type DictationHandle } from './dictation';
+import { localSpeechAvailable, startLocalDictation, tidyDictation, type LocalDictation } from './localSpeech';
 import { BUDGET_EVENT, cooldownRemaining, loadBudget, recordUserTurn, saveBudget, setBudgetEnabled } from './chatBudget';
 import { classifierPrompt, clearRoute, decideRoute, loadRouting, routedFromScore, saveRoute, savedRoute as savedRouteForChat, type RoutingConfig } from './smartRouting';
 import { awayInvitationDue } from './awayInvitation';
@@ -182,6 +183,8 @@ export function App() {
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
   const [dictation, setDictation] = useState<'idle' | 'recording' | 'transcribing'>('idle');
   const dictationRef = useRef<DictationHandle | null>(null);
+  const localDictationRef = useRef<LocalDictation | null>(null);
+  const [dictationInterim, setDictationInterim] = useState('');
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [budget, setBudget] = useState(loadBudget);
@@ -1768,18 +1771,54 @@ export function App() {
    */
   const dictationAvailable = typeof window !== 'undefined'
     && window.isSecureContext !== false
-    && typeof MediaRecorder !== 'undefined'
     && typeof navigator !== 'undefined'
-    && Boolean(navigator.mediaDevices);
+    && Boolean(navigator.mediaDevices)
+    // A recogniser or a recorder, not necessarily both: the shipped recogniser
+    // alone is enough, and it is the path that needs no key.
+    && (localSpeechAvailable() || typeof MediaRecorder !== 'undefined');
 
+  /**
+   * Dictation tries the recogniser already on the machine first.
+   *
+   * It needs no key and no download: Windows and the Edge runtime ship one, and
+   * it is the same class of engine the browser exposes. Requiring an API key to
+   * turn speech into text in a text box was the wrong trade.
+   *
+   * The hosted path is a fallback for the case where the webview has no
+   * recogniser, not the other way round, because a fallback that costs money
+   * should never be the thing that happens first.
+   */
   const handleDictationStart = () => {
     if (dictationRef.current) return;
+    const local = localSpeechAvailable();
+    if (local) {
+      setDictation('recording');
+      const session = startLocalDictation({
+        onInterim: (text) => setDictationInterim(text),
+        onFinal: ({ text, message }) => {
+          localDictationRef.current = null;
+          dictationRef.current = null;
+          setDictation('idle');
+          setDictationInterim('');
+          const cleaned = tidyDictation(text);
+          if (cleaned) {
+            setComposerInput((prev) => (prev.trim() ? `${prev.trim()} ${cleaned}` : cleaned));
+          } else if (message) {
+            pushToast('error', message);
+          }
+        },
+      });
+      localDictationRef.current = session;
+      dictationRef.current = { stop: () => session.finish() };
+      return;
+    }
+    // No shipped recogniser: record and use a hosted model, if there is a key.
     void (async () => {
       const route = await dictationProvider();
       if (!route) {
         pushToast(
           'error',
-          'Dictation needs a speech model. Add an OpenAI, Groq or OpenRouter key in Settings → AI providers; Parley uses the one you already have.'
+          'This build has no speech recogniser. Add an OpenAI or Groq key in Settings → AI providers and dictation will use a hosted model.'
         );
         return;
       }
@@ -1794,9 +1833,6 @@ export function App() {
           dictationRef.current = null;
           if (text) {
             setComposerInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
-            // Saying which model heard it turns "it came out wrong" into
-            // something diagnosable: the wrong model and the wrong microphone
-            // look identical in a bad transcript.
             if (model) pushToast('success', `Dictated with ${model}.`);
           } else if (message) {
             pushToast('info', message);
@@ -1899,6 +1935,7 @@ export function App() {
               onDictationStart={handleDictationStart}
               onDictationStop={handleDictationStop}
               dictationAvailable={dictationAvailable}
+              dictationInterim={dictationInterim}
               enableThinking={settings?.enableThinking ?? true}
               onToggleThinking={() => {
                 if (settings) {

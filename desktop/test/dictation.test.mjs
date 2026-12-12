@@ -162,12 +162,24 @@ test('the transcript goes where the person is typing', () => {
   assert.match(app, /Dictated with \$\{model\}/);
 });
 
+test('the machine\'s own recogniser is tried before any key is required', () => {
+  // A voice-to-text box does not need a subscription. Requiring a key was the
+  // wrong trade, and it is now the fallback rather than the path.
+  assert.match(app, /const local = localSpeechAvailable\(\)/);
+  assert.match(app, /if \(local\) \{/, 'the local path is taken first');
+  assert.match(app, /localDictationRef/);
+  // The hosted path is still reachable, after the local one fails.
+  const localAt = app.indexOf('const local = localSpeechAvailable');
+  const hostedAt = app.indexOf('const route = await dictationProvider');
+  assert.ok(hostedAt > localAt, 'the hosted path is the fallback, not the first try');
+});
+
 test('a provider is chosen from keys that exist, never hardcoded', () => {
   assert.match(app, /api\.providerStatus\(\)/);
   assert.match(app, /const usable = \['openai', 'groq', 'openrouter'\]/);
   assert.match(app, /connected\.includes\(thisChat\) \? thisChat : connected\[0\]/,
     'the chat\'s own provider wins');
-  assert.match(app, /Add an OpenAI, Groq or OpenRouter key/,
+  assert.match(app, /Add an OpenAI or Groq key in Settings/,
     'and with none, it says exactly what to add');
   assert.match(api, /transcribeAudio:/);
 });

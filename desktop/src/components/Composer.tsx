@@ -36,6 +36,8 @@ interface ComposerProps {
   onDictationStop: () => void;
   /** Dictation needs a desktop window and a microphone; hidden where it cannot work. */
   dictationAvailable: boolean;
+  /** What the recogniser has heard so far, shown while recording. */
+  dictationInterim?: string;
   enableThinking: boolean;
   onToggleThinking: () => void;
   engineStatus: EngineStatus;
@@ -68,6 +70,7 @@ export function Composer({
   onDictationStart,
   onDictationStop,
   dictationAvailable,
+  dictationInterim = '',
   enableThinking,
   onToggleThinking,
   engineStatus,
@@ -362,6 +365,11 @@ export function Composer({
       </div>
       {brand === 'Claude' ? (
         <p className="composer-hint claude-composer-hint">{blockedHint ?? 'Claude can make mistakes. Please double-check responses.'}</p>
+      ) : dictationInterim ? (
+        // The recogniser's running text, shown where the hint was. Seeing the
+        // words appear is the feedback that proves it is listening; the old
+        // button gave none until it was already over.
+        <p className="composer-hint" aria-live="polite">{dictationInterim}</p>
       ) : (
         <p className="composer-hint">{blockedHint ?? 'Enter sends, Shift+Enter adds a line.'}</p>
       )}
