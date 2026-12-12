@@ -87,7 +87,10 @@ test('the mode is a property of the chat, not a global setting', () => {
 test('every provider path gets the Roblox prompt, and only one shows it', () => {
   // Local and cloud have a system role, so the prompt goes there.
   assert.match(app, /withRoblox/, 'the shared prompt path must include it');
-  assert.match(app, /robloxSystemPrompt\(robloxTools, \{ animation: /, 'local and cloud');
+  // The ref, not the state variable: state captured in this closure is still the
+  // empty array on the turn right after connecting, and an empty list tells the
+  // model Studio is not connected.
+  assert.match(app, /robloxSystemPrompt\(robloxToolsRef\.current, \{ animation: /, 'local and cloud');
 
   // The bridge has no system role: it types into a chat composer. Instructions
   // concatenated into that text were a visible message that repeated every turn,
@@ -228,4 +231,56 @@ test('the model is told to fetch the studio id instead of stalling', () => {
   assert.match(chat, /Do not ask the person for the ID/);
   assert.match(chat, /do not repeat the same call/);
   assert.match(chat, /waiting on approval in Parley/);
+});
+
+/**
+ * Why the model stopped knowing Studio existed.
+ *
+ * Four separate ways the mode's answer went missing, all of them ordering or
+ * capture bugs rather than missing features. Each one alone is enough to make a
+ * live Studio connection look like no Studio at all.
+ */
+
+test('the live tool list reaches the prompt, not a captured empty array', () => {
+  // robloxTools is React state captured when launchGeneration was created. On
+  // the turn right after connecting it is still [], and an empty list makes the
+  // prompt say "Roblox Studio is NOT connected, so you have NO tools". The ref
+  // is updated at the same moment the connection is, so it is what must be read.
+  assert.doesNotMatch(app, /robloxCompactInstructions\(robloxTools,/, 'state was captured and stale');
+  assert.match(app, /robloxCompactInstructions\(liveTools/);
+  assert.match(app, /const liveTools = robloxToolsRef\.current;/);
+  assert.doesNotMatch(app, /robloxSystemPrompt\(robloxTools,/, 'the system prompt had the same bug');
+  assert.match(app, /robloxSystemPrompt\(robloxToolsRef\.current/);
+});
+
+test('the mode is read from the chat by id, not from the open chat', () => {
+  // activeConversation is a memo over conversations, and launchGeneration closes
+  // over the render it was made in. On a brand new chat the row is added and the
+  // id is set in one tick, so the memo can still be null on the first turn and
+  // the Studio prompt was never sent.
+  assert.match(app, /const robloxForConv = \(conversationId: string\): boolean =>/);
+  assert.match(app, /const robloxChat = robloxForConv\(convId\);/);
+  assert.doesNotMatch(app, /const robloxChat = Boolean\(activeConversation\?\.roblox\)/,
+    'the memo is not authoritative for a closure');
+  assert.match(app, /conversationsRef\.current = conversations;/);
+});
+
+test('a new chat inherits the mode that is on', () => {
+  // The row was written without roblox, so turning Studio on and then sending
+  // the first message created a plain chat: the toggle looked on, and every
+  // reply had no Studio instructions at all.
+  const creation = app.slice(app.indexOf('const newConv: Conversation'));
+  assert.match(creation.slice(0, 800), /roblox: robloxChatRef\.current/,
+    'the mode must be written into the new chat');
+});
+
+test('opening an existing Studio chat refreshes the tool list before sending', () => {
+  // Opening a chat does not run the toggle, so nothing had refreshed the tools:
+  // they were still the empty array from mount and the prompt said Studio was
+  // not connected. Reading it at send time is the last moment the answer can be
+  // right.
+  assert.match(app, /if \(robloxChat && robloxToolsRef\.current\.length === 0\)/);
+  const block = app.slice(app.indexOf('if (robloxChat && robloxToolsRef.current.length === 0)'));
+  assert.match(block.slice(0, 900), /api\.robloxStatus\(\)/);
+  assert.match(block.slice(0, 900), /robloxToolsRef\.current = st\.tools/);
 });

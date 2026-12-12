@@ -128,6 +128,18 @@ export function App() {
   // rather than inside the chat view: the tool result has to go back into the
   // same conversation the request came from.
   const [pendingRobloxTool, setPendingRobloxTool] = useState<PendingTool | null>(null);
+  /**
+   * Whether the open chat is a Studio chat, as the latest render knows it.
+   *
+   * `activeConversation` is a memo over `conversations`, and `launchGeneration`
+   * closes over the render it was created in. On a new chat the conversation row
+   * is added and the id is set in the same tick, so the memo can still be null
+   * when the very first turn is launched: the Studio prompt was then never sent,
+   * and the model did not know Studio existed at all. A ref is always current.
+   */
+  const robloxChatRef = useRef(false);
+  /** Every chat as of the latest render, for lookups by id from a closure. */
+  const conversationsRef = useRef<Conversation[]>([]);
   // A question the arena.ai page is asking, mirrored here so it can be answered
   // without leaving the app. The extension reports it; this side decides it.
   // Whether this chat has been told to stop asking before running a tool. Read
@@ -810,6 +822,12 @@ export function App() {
     [conversations, activeConvId]
   );
 
+  // The turn reads this, so it is kept current on every render rather than only
+  // when the toggle is pressed. The chat's row is the source of truth; this is
+  // only a way to read it from code that closed over an older render.
+  robloxChatRef.current = Boolean(activeConversation?.roblox);
+  conversationsRef.current = conversations;
+
   const activePersonalityId =
     activeConversation?.personalityId ??
     settings?.activePersonalityId ??
@@ -895,6 +913,23 @@ export function App() {
     } catch (e) {
       pushToast('error', String(e));
     }
+  };
+
+  /**
+   * Is this chat a Studio chat?
+   *
+   * Asked of the chat's own row, by id, rather than of whichever chat happens to
+   * be open. A tool result is delivered to the chat that asked for the call, and
+   * by then the mode must still be read from that chat: reading the open chat
+   * was how a result came back to a conversation that had been told nothing
+   * about Studio.
+   */
+  const robloxForConv = (conversationId: string): boolean => {
+    const row = conversationsRef.current.find((c) => c.id === conversationId);
+    if (row) return Boolean(row.roblox);
+    // Not in the list yet: a chat created in this tick. The ref is the only
+    // surviving record of the mode that was on when it was created.
+    return robloxChatRef.current;
   };
 
   const handleSelectConversation = async (id: string) => {
@@ -1304,7 +1339,28 @@ export function App() {
 
     // Roblox mode is per chat and read on the turn, not cached in a ref, so
     // turning it on or off takes effect on the very next message.
-    const robloxChat = Boolean(activeConversation?.roblox);
+    // The caller's answer wins when it has one: a tool result belongs to the
+    // chat that asked, and that chat may not be the one open in this render.
+    const robloxChat = robloxForConv(convId);
+    if (robloxChat && robloxToolsRef.current.length === 0) {
+      // Opening an existing Studio chat does not run the toggle, so nothing had
+      // refreshed the tool list: it was still the empty array from mount, the
+      // prompt said Studio was not connected, and the model answered as if the
+      // mode did not exist. Read it here, once, before the turn is built. This
+      // is the last moment the answer can be correct.
+      try {
+        let st = await api.robloxStatus();
+        if (!st.connected && st.available) st = await api.robloxConnect();
+        if (st.tools.length > 0) {
+          setRobloxTools(st.tools);
+          robloxToolsRef.current = st.tools;
+          setRobloxConnected(st.connected);
+        }
+      } catch {
+        // Leave the list as it was: a Studio that cannot be reached still gets
+        // the "not connected" prompt, which is true.
+      }
+    }
 
     if (convKind === 'arena_agent') {
       const lastTurn = [...historyMsgs].reverse().find((m) => m.role === 'user' || m.role === 'tool');
@@ -1330,7 +1386,19 @@ export function App() {
       // The turn decides whether the animation skill rides along. Sending it on
       // every turn is a cost with no benefit and, on the bridge, a visible one.
       const animationTurn = turnNeedsAnimationSkill(bridgeTurn);
-      const bridgeInstructions = robloxChat ? robloxCompactInstructions(robloxTools, { animation: animationTurn }) : null;
+      // The ref, not the state variable.
+      //
+      // `robloxTools` is React state captured when this closure was created. On
+      // the turn right after connecting - the common case - the state has not
+      // been written into this closure yet, so it is still `[]`, and
+      // robloxCompactInstructions([]) returns "Roblox Studio is NOT connected,
+      // so you have no tools". The model was then told Studio did not exist,
+      // on a Studio chat, with the connection live. The ref is updated at the
+      // same moment the connection is.
+      const liveTools = robloxToolsRef.current;
+      const bridgeInstructions = robloxChat
+        ? robloxCompactInstructions(liveTools, { animation: animationTurn })
+        : null;
       try {
         await api.sendArenaBridgePrompt({
           promptId: streamId,
@@ -1365,7 +1433,7 @@ export function App() {
       : composeSystemPrompt(persona?.systemPrompt ?? '', convId);
     const spokenPrompt = spokenRequest.current ? SPOKEN_ANSWER_INSTRUCTION : '';
     const withRoblox = robloxChat
-      ? joinPrompt(basePrompt, robloxSystemPrompt(robloxTools, { animation: turnNeedsAnimationSkill(historyMsgs.filter(m => m.role === 'user').slice(-1)[0]?.content ?? '') }))
+      ? joinPrompt(basePrompt, robloxSystemPrompt(robloxToolsRef.current, { animation: turnNeedsAnimationSkill(historyMsgs.filter(m => m.role === 'user').slice(-1)[0]?.content ?? '') }))
       : basePrompt;
     const systemPrompt = withParleyTools(joinPrompt(withRoblox, spokenPrompt), phonePaired, PARLEY_CALL_PROTOCOL);
     try {
@@ -1654,6 +1722,14 @@ export function App() {
         title: text.slice(0, 42) || (convKind === 'arena_agent' ? 'Arena Agent Chat' : 'Visual Analysis'),
         personalityId: activePersonalityId,
         kind: convKind,
+        // Inherited from the mode that is on right now.
+        //
+        // Omitting this was a silent bug: the row was written with roblox=0, so
+        // turning Studio on and then sending the first message produced a plain
+        // chat. The toggle looked on, the composer said Studio connected, and
+        // every reply had no Studio instructions at all - which is exactly
+        // "the model doesn't even know the Studio MCP thing exists".
+        roblox: robloxChatRef.current,
         createdAt: now,
         updatedAt: now,
         lastPreview: text.slice(0, 80),

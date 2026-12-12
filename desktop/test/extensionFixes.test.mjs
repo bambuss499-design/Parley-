@@ -68,7 +68,10 @@ test('the answer memory expires, so a later card is never mistaken for it', () =
 });
 
 test('the bridge is told what a Studio chat is, and what to say when it is not', () => {
-  assert.match(app, /robloxCompactInstructions\(robloxTools, \{ animation: animationTurn \}\)/,
+  // Read from the ref: `robloxTools` is state captured when this closure was
+  // made, so on the turn after connecting it is still empty and the short block
+  // then says Studio is not connected, on a live connection.
+  assert.match(app, /robloxCompactInstructions\(liveTools, \{ animation: animationTurn \}\)/,
     'the bridge gets the short block, which is cheap enough to repeat');
   // The answer the person got was about Arena connectors. That is a different
   // product's wording, and it must be named as wrong so the model does not use it.
