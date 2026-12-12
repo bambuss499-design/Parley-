@@ -69,8 +69,12 @@ test('an unattended call is actually run, on both model paths', () => {
   // the bridge path have to run the call rather than setting a pending card.
   assert.match(app, /runsWithoutAsking\(robloxRequest\.tool\)/);
   assert.match(app, /runsWithoutAsking\(bridgeRoblox\.tool\)/);
-  assert.match(app, /robloxAuto && robloxRequest\) \{\s*setTimeout\(\(\) => \{ void runRobloxTool\(robloxRequest\); \}, 0\);/);
-  assert.match(app, /bridgeAuto && bridgeRoblox\) \{\s*setTimeout\(\(\) => \{ void runRobloxTool\(bridgeRoblox\); \}, 0\);/);
+  // After the save, not on a setTimeout from the completion handler. Firing it
+  // early delivered the result with a history that did not contain the request:
+  // the model got `[Tool result] ...` and no memory of asking.
+  assert.match(app, /if \(robloxAuto && robloxRequest\) \{\s*void runRobloxTool\(robloxRequest\);/);
+  assert.match(app, /if \(autoBridgeTool\) void runRobloxTool\(autoBridgeTool\);/);
+  assert.doesNotMatch(app, /setTimeout\(\(\) => \{ void runRobloxTool\(/, 'no early fire');
   // And the request must not also become a card.
   assert.match(app, /robloxRequest && !robloxAuto/);
   assert.match(app, /bridgeRoblox && !bridgeProblem && !bridgeAuto/);

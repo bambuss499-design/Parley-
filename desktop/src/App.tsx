@@ -577,15 +577,6 @@ export function App() {
         // made. Whether to *show* the block and whether to *keep* it are two
         // different questions, and they were being answered by one expression.
         const keepFullAnswer = answerText;
-        // Run after the message is placed, so the transcript shows the request
-        // as an action rather than as a block of json the person has to read,
-        // and so the history that goes back with the result contains the request
-        // that caused it. A microtask is not enough: `setMessages` above has not
-        // been applied yet when the next line runs.
-        if (robloxAuto && robloxRequest) {
-          setTimeout(() => { void runRobloxTool(robloxRequest); }, 0);
-        }
-
         const askedToRun = Boolean(robloxRequest && !robloxRequestProblem(robloxRequest, robloxToolsRef.current));
         const finished: ChatMessage = {
           ...cur.initialMessage,
@@ -621,6 +612,16 @@ export function App() {
         void (async () => {
           try {
             await api.saveMessage(finished);
+            // The autonomous run starts only once the reply that asked for it is
+            // stored. Firing it on a `setTimeout(0)` from the completion handler
+            // ran it before the message was rendered or saved, so the result was
+            // delivered with a history that did not contain the request: the
+            // model received `[Tool result] ...` with no memory of asking, which
+            // is why the autonomous tools looked broken while the approval cards
+            // worked. A card is clicked seconds later, long after both.
+            if (robloxAuto && robloxRequest) {
+              void runRobloxTool(robloxRequest);
+            }
             // A phone waiting on a voice conversation learns about the answer here.
             // The send reply only said the message was accepted; the answer is
             // what the phone needs, and it did not exist when that reply was sent.
@@ -698,9 +699,11 @@ export function App() {
         const bridgeAuto = bridgeRoblox && !bridgeProblem && runsWithoutAsking(bridgeRoblox.tool);
         if (bridgeRoblox && !bridgeProblem && !bridgeAuto) setPendingRobloxTool(bridgeRoblox);
         if (bridgeProblem) pushToast('info', bridgeProblem);
-        if (bridgeAuto && bridgeRoblox) {
-          setTimeout(() => { void runRobloxTool(bridgeRoblox); }, 0);
-        }
+        // Held until the reply is saved, for the same reason as the local path:
+        // a `setTimeout(0)` here runs before the assistant message is rendered or
+        // written, so the result arrives with a history that does not contain the
+        // request it answers.
+        const autoBridgeTool = bridgeAuto && bridgeRoblox ? bridgeRoblox : null;
         // Kept whole, for the same reason as the local path: the stored reply
         // must show that it asked for the call, and the bubble removes the
         // block at render time.
@@ -729,6 +732,7 @@ export function App() {
         void (async () => {
           try {
             await api.saveMessage(finished);
+            if (autoBridgeTool) void runRobloxTool(autoBridgeTool);
             await api.updateConversationMeta({ id: cur.convId, title: null, personalityId: null, lastPreview: preview, updatedAt: now }).catch(() => pushToast('error', 'The answer was saved, but the chat preview could not be updated.'));
           } catch { pushToast('error', 'Could not save the answer. Copy it before leaving this chat.'); }
           finally {
@@ -1052,7 +1056,6 @@ export function App() {
     // that reason; a conversation id captured a generation ago is null, and a
     // null conversation is a new conversation.
     const deliveryConvId = activeConvIdRef.current ?? undefined;
-    const deliveryHistory = messagesRef.current;
     setRobloxToolBusy(true);
     try {
       const result = await api.robloxCallTool(tool.tool.name, tool.args, true);
@@ -1064,9 +1067,29 @@ export function App() {
       const header = result.isError
         ? `[Studio] ${tool.tool.name} returned an error.`
         : `[Studio] ${tool.tool.name} ran.`;
-      // The turn the result belongs to, read from the refs so it is the chat and
-      // the history that are on screen right now, not the ones that existed when
-      // this handler was captured.
+      // The history is read back from the database, not from a ref.
+      //
+      // This is the bug that made the autonomous tools look broken and the
+      // approval-card tools look fine. A tool in the autonomous set runs on a
+      // `setTimeout(0)` from inside the completion handler, which is before
+      // React has rendered the finished assistant message. `messagesRef` is
+      // written during render, so at that moment it does not contain the message
+      // that asked for the call: the result went back with a history of
+      // "user, tool result" and no record of the request. A card is clicked
+      // seconds later, after the render, so it worked.
+      //
+      // The database is the only place that has both, because the assistant
+      // message is saved before this runs. The autopilot turn already reads its
+      // history this way for the same reason.
+      let deliveryHistory = messagesRef.current;
+      if (deliveryConvId) {
+        try {
+          const saved = await api.listMessages(deliveryConvId);
+          if (saved.length > 0) deliveryHistory = saved;
+        } catch {
+          // Fall back to the rendered list rather than dropping the result.
+        }
+      }
       await handleSend(
         `${header}\n\n${result.text.slice(0, 20000)}`,
         { role: 'tool', conversationId: deliveryConvId, history: deliveryHistory }

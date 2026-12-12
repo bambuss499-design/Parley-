@@ -157,3 +157,50 @@ test('the instruction block never renders inside the message box', () => {
   assert.match(code, /style\.setProperty\("opacity", "0"/);
   assert.match(code, /pointer-events/);
 });
+
+/**
+ * The autonomous-tool bug, reported from a real exported chat.
+ *
+ * A tool in the autonomous set (list_roblox_studios, start_stop_play, ...) runs
+ * itself; anything else becomes an approval card. The cards worked and the
+ * autonomous calls did not, and the difference is timing:
+ *
+ *   - a card is clicked seconds later, after the reply has rendered and saved;
+ *   - an autonomous call fired on setTimeout(0) from inside the completion
+ *     handler, before either had happened.
+ *
+ * The result was therefore delivered with a history that did not contain the
+ * assistant message that asked for the call. The model received
+ * `[Tool result] ...` with no record of asking, and answered nothing.
+ */
+
+test('an autonomous tool runs only after its request has been saved', () => {
+  // The setTimeout(0) is the bug. It cannot be fixed by reading a ref: the ref
+  // is written during render, and at that moment no render has happened.
+  assert.doesNotMatch(app, /setTimeout\(\(\) => \{ void runRobloxTool\(/, 'the early fire is gone');
+
+  // Local path: the run is started inside the block that awaited the save.
+  const saveBlock = app.slice(app.indexOf('await api.saveMessage(finished);'));
+  assert.match(saveBlock.slice(0, 700), /await api\.saveMessage\(finished\);/);
+  assert.match(saveBlock.slice(0, 900), /if \(robloxAuto && robloxRequest\) \{/,
+    'the local auto-run is after the save');
+  assert.match(saveBlock.slice(0, 900), /void runRobloxTool\(robloxRequest\)/);
+
+  // Bridge path: same rule, through its own variable.
+  assert.match(app, /const autoBridgeTool = bridgeAuto && bridgeRoblox \? bridgeRoblox : null;/);
+  assert.match(app, /if \(autoBridgeTool\) void runRobloxTool\(autoBridgeTool\);/);
+});
+
+test('the delivered history is the stored one, which contains the request', () => {
+  // Even after both saves, the rendered list is not safe to use: React may not
+  // have applied it. The database is the only place that has the assistant
+  // message guaranteed, because the save above completed before this runs.
+  const fn = app.slice(app.indexOf('const runRobloxTool = async'));
+  assert.match(fn.slice(0, 2400), /await api\.listMessages\(deliveryConvId\)/,
+    'history is read back from the database');
+  assert.match(fn.slice(0, 2400), /if \(saved\.length > 0\) deliveryHistory = saved;/);
+  assert.match(fn.slice(0, 2600), /history: deliveryHistory/);
+  // And a failed read must not drop the tool result: that is the original bug.
+  assert.match(fn.slice(0, 2400), /let deliveryHistory = messagesRef\.current;/,
+    'a failed read falls back rather than dropping the result');
+});

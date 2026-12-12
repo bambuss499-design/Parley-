@@ -27,7 +27,11 @@ test('the model receives the history that contains the request', () => {
   // render that registered the listener, so the history sent with the result had
   // no reply in it, and the model read a bare result.
   assert.match(app, /const messagesRef = useRef<ChatMessage\[\]>\(\[\]\)/);
-  assert.match(app, /const deliveryHistory = messagesRef\.current/);
+  // The rendered list is only a fallback now. It is written during render, and
+  // an autonomous tool runs before that render, so it is not a safe source for
+  // the history. The database is, because the reply was saved first.
+  assert.match(app, /let deliveryHistory = messagesRef\.current;/);
+  assert.match(app, /await api\.listMessages\(deliveryConvId\)/);
   assert.match(app, /history: deliveryHistory/);
   // And handleSend must use the history it was given, not its own closure.
   assert.match(app, /const priorHistory = options\?\.history \?\? messages/);
@@ -47,13 +51,18 @@ test('a result is never dropped by the busy guard or given its own chat', () => 
 });
 
 test('the run waits for the request to be committed', () => {
-  // The auto-run fired on the line after setMessages, before React had applied
-  // it, so the history it read had no request in it. A macrotask, not a
-  // microtask: setMessages is asynchronous.
+  // A macrotask was not enough. `setTimeout(0)` still runs before React has
+  // rendered the finished message, and the ref that holds the rendered list is
+  // written during render. The run is now started after the reply is written to
+  // the database, which is the only point where the request is guaranteed to
+  // exist in the history that goes back with the result.
   assert.ok(app.includes('robloxAuto && robloxRequest) {'), 'the auto-run branch exists');
-  assert.ok(app.includes('void runRobloxTool(robloxRequest); }, 0);'), 'and it is deferred');
-  assert.ok(app.includes('bridgeAuto && bridgeRoblox) {'), 'the bridge branch exists');
-  assert.ok(app.includes('void runRobloxTool(bridgeRoblox); }, 0);'), 'and it is deferred');
+  assert.ok(app.includes('void runRobloxTool(robloxRequest);'), 'and it runs');
+  assert.ok(app.includes('autoBridgeTool'), 'the bridge branch exists');
+  const saveAt = app.indexOf('await api.saveMessage(finished);');
+  assert.ok(app.indexOf('void runRobloxTool(robloxRequest);') > saveAt,
+    'the run is after the save, not on a timer');
+  assert.ok(!app.includes('void runRobloxTool(robloxRequest); }, 0);'), 'the timer is gone');
 });
 
 test('a decline follows the same delivery rule', () => {
