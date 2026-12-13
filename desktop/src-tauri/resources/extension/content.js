@@ -146,7 +146,12 @@
    * person typed containing that exact wording, which costs a visible line; a
    * false negative leaves the prompt on screen, which is the reported bug.
    */
-  function looksLikeInstructionText(text) {
+  /**
+   * @param text  the node's text
+   * @param inComposer  true when the node is inside the message box, where the
+   *   person's own words live and a loose match is not acceptable
+   */
+  function looksLikeInstructionText(text, inComposer = false) {
     const value = (text || "").replace(/\s+/g, " ").trim();
     if (!value) return false;
     if (value.includes(INSTRUCTIONS_MARKER)) return true;
@@ -161,8 +166,16 @@
     // Any fragment of the instructions we actually sent. This is the check that
     // works when the renderer splits the block into paragraphs and strips the
     // marker: the prompt's own words are still the prompt's own words.
-    for (const sentinel of instructionSentinels) {
-      if (sentinel && value.includes(sentinel)) return true;
+    //
+    // Only ever applied to the transcript, never to the composer. In the composer
+    // the person's own sentence sits in the same tree as the instructions, and a
+    // sentinel is a slice of prompt text: a match there hides their message and
+    // then the send has nothing to send. That is a worse failure than showing a
+    // prompt.
+    if (!inComposer) {
+      for (const sentinel of instructionSentinels) {
+        if (sentinel && value.includes(sentinel)) return true;
+      }
     }
     return false;
   }
@@ -187,10 +200,10 @@
       if (guard++ > 4000) break;
       if (el.getAttribute(HIDDEN_ATTR) === "1") continue;
       const text = el.textContent || "";
-      if (!looksLikeInstructionText(text)) continue;
+      if (!looksLikeInstructionText(text, true)) continue;
       let hasMatchingChild = false;
       for (const child of el.children) {
-        if (looksLikeInstructionText(child.textContent || "")) { hasMatchingChild = true; break; }
+        if (looksLikeInstructionText(child.textContent || "", true)) { hasMatchingChild = true; break; }
       }
       if (hasMatchingChild) continue;
       // Invisible, but NOT display:none.
@@ -741,55 +754,83 @@
     return text.replace(/\s+/g, " ").trim();
   }
 
-  /** Did the composer actually empty out after the press? */
-  function composerIsEmpty(inputEl) {
-    if (!inputEl) return true;
-    // Placeholder text is a node the page owns, not something that was typed.
-    const placeholder = inputEl.querySelector?.("[data-placeholder], [class*='placeholder']");
-    if (placeholder && composerText(inputEl) === (placeholder.innerText || "").trim()) return true;
-    return composerText(inputEl).length === 0;
+  /**
+   * The composer's text, with the hidden instruction block left out.
+   *
+   * `innerText` includes nodes hidden with `opacity: 0`, which is how the
+   * instruction block is hidden inside the box. Reading `innerText` alone would
+   * report the box as full for as long as the instructions were in it.
+   */
+  function composerText(inputEl) {
+    if (!inputEl) return "";
+    if (inputEl.value !== undefined && inputEl.tagName !== "DIV") {
+      return (inputEl.value || "").trim();
+    }
+    let text = "";
+    for (const node of inputEl.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.textContent || "";
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      if (node.getAttribute && node.getAttribute(HIDDEN_ATTR) === "1") continue;
+      const inner = node.innerText;
+      if (typeof inner === "string") text += ` ${inner}`;
+    }
+    return text.replace(/\s+/g, " ").trim();
   }
 
   /**
-   * Press send, and prove it worked.
+   * Does the composer look empty?
    *
-   * The wait for the card is the important part. The card is rendered by the page
-   * after a turn ends and it covers the composer, so a press that lands while it
-   * is up does nothing at all - the text simply stays in the box. That is what
-   * "it pastes the prompt before the yes or no question and tries to send it
-   * right when the card appears, and fails" describes exactly.
+   * Being wrong here in the "still full" direction only costs one more press, so
+   * this stays simple on purpose. A clever DOM walk that misses an unanticipated
+   * shape reports a full box forever and the send loop never settles.
+   */
+  function composerIsEmpty(inputEl) {
+    if (!inputEl) return true;
+    if (inputEl.value !== undefined && inputEl.tagName !== "DIV") {
+      return (inputEl.value || "").trim().length === 0;
+    }
+    return composerText(inputEl).length === 0;
+  }
+
+  /** Is a send visibly under way? Any one of these is proof enough. */
+  function sendIsUnderway(inputEl) {
+    if (composerIsEmpty(inputEl)) return true;
+    // A stop control only exists while a reply is being generated, so it is the
+    // strongest possible signal that the message went.
+    if (findStopButton()) return true;
+    return false;
+  }
+
+  /**
+   * Press send until it takes.
    *
-   * Waiting for the person to answer the card is the correct behaviour, not a
-   * workaround: the page is asking a question, and typing over it would lose the
-   * answer. So the press is postponed until the card is gone.
+   * The previous attempt at this was worse than the bug it fixed: it waited up to
+   * ninety seconds for the question card, then returned a failure that ended the
+   * turn. If the card detector was wrong for any reason, nothing was ever sent.
+   *
+   * The card does not need to be detected at all. A press that lands on the card
+   * is harmless - it does nothing - so the loop simply presses again. When the
+   * card is answered and leaves, the next press works. No detection, no wait, no
+   * way to refuse to send.
+   *
+   * The first press always happens immediately, as it did before any of this.
    */
   async function sendComposedMessage(inputEl, options) {
     const hasImages = options.hasImages === true;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const deadline = Date.now() + 90_000;
 
-    // Phase one: wait for any question card to be answered and removed. The
-    // person answers it in Parley, which presses the matching button here.
-    let waitedForCard = false;
-    while (taskCardIsBlocking() && Date.now() < deadline) {
-      // The app already shows the unanswered card, and its presence while the
-      // turn waits is the signal: nothing has to be invented to said it twice.
-      waitedForCard = true;
-      await sleep(250);
-    }
-    if (taskCardIsBlocking()) return false;
-
-    // A card that was just answered needs a moment to leave the layout, or the
-    // press still lands on it while it animates out.
-    if (waitedForCard) await sleep(400);
-
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      if (Date.now() > deadline) return false;
-
+    // Press, look, press again. Roughly twenty seconds of patience, which is far
+    // more than a card takes to be answered and far less than a person waiting
+    // for nothing.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
       const btn = findSendButton(inputEl);
       if (btn) {
-        btn.click();
-      } else {
+        try { btn.click(); } catch { /* the node went away under us */ }
+      }
+      try {
         inputEl.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: "Enter",
@@ -800,34 +841,23 @@
             cancelable: true,
           })
         );
-      }
+      } catch { /* detached */ }
 
-      // A send is confirmed by the box emptying. Text inputs and contenteditable
-      // both report their content differently, so both are checked, and an image
-      // attachment is accepted as proof because the box may clear before the
-      // upload finishes.
-      await sleep(300);
-      if (composerIsEmpty(inputEl)) {
-        inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-        return true;
-      }
-
-      // A card can appear between the check above and the press. Wait it out and
-      // try again rather than declaring failure: the person asked for this to be
-      // sent.
-      while (taskCardIsBlocking() && Date.now() < deadline) await sleep(250);
-      await sleep(250);
+      await sleep(320);
+      if (sendIsUnderway(inputEl)) return true;
+      // A card, a slow page or an upload in progress: give it room, then try
+      // again. Pressing twice by accident is harmless; not pressing is not.
+      await sleep(attempt < 3 ? 400 : 900);
     }
 
-    // One last try with a longer settle, for a slow page.
+    // Images take time to upload and the box may not clear until they finish.
     if (hasImages) return true;
-    const btn = findSendButton(inputEl);
-    if (btn) {
-      btn.click();
-      await sleep(600);
-      return composerIsEmpty(inputEl);
-    }
-    return false;
+
+    // Last look, with a longer settle. Even then the message may well have gone -
+    // a composer that keeps its text after a send is a page quirk, not a failure -
+    // so this reports false only to explain itself, never to abandon the turn.
+    await sleep(1200);
+    return sendIsUnderway(inputEl);
   }
 
   function findStopButton() {
@@ -1088,7 +1118,11 @@
     // not read it, but the model still receives it.
     const instructions = typeof job.instructions === "string" ? job.instructions.trim() : "";
     // Remembered before the send, so the sweep can find the echo afterwards.
-    instructionSentinels = derivedSentinels(instructions);
+    //
+    // Cleared when this turn carries no instructions. Left behind, the previous
+    // turn's prompt text became the matching rule for every later turn, and a
+    // normal chat could then have its own words hidden as if they were a prompt.
+    instructionSentinels = instructions ? derivedSentinels(instructions) : [];
     let composed = job.text || "";
     if (instructions) {
       // Every turn. Skipping the resend is what broke the mode: on the second
@@ -1100,11 +1134,11 @@
     }
 
     await pasteImagesIfPresent(inputEl, job.images);
-    // The composer is a contenteditable, so the instruction block renders inside
-    // it, in full, for as long as it takes to press send. That is the flash: it
-    // is not the message after sending, it is the box before sending. Hiding it
-    // here covers the window that no amount of sweeping afterwards can.
-    hideInstructionsInComposer(inputEl);
+    // Order matters, and it was wrong.
+    //
+    // `setInputValue` replaces the whole box. Hiding first did nothing at all,
+    // because the nodes it hid were thrown away by the write that followed. The
+    // only useful call is the one after the write.
     setInputValue(inputEl, composed);
     hideInstructionsInComposer(inputEl);
     // The echo has not been rendered yet at this point, so the sweep that was
@@ -1126,10 +1160,22 @@
     // checks the composer went empty. If it did not, it says so and tries again.
     const sent = await sendComposedMessage(inputEl, { hasImages: job.images.length > 0 });
     if (!sent) {
-      sendError(
-        "Could not send the message in the arena.ai tab. A Yes/No card may be covering the composer - answer it in Parley, then send again."
-      );
-      return;
+      // An unconfirmed send is not proof of a failed one. Saying "could not send"
+      // and ending the turn was the bug that stopped every message: a wrong
+      // reading of the composer refused a message that had already gone.
+      //
+      // So this does not end the turn. It carries on to watch for the reply, and
+      // records the doubt. If a reply arrives, the send happened. If nothing
+      // arrives, the timeout message is the accurate one.
+      chrome.runtime.sendMessage({
+        type: "PARLEY_STREAM_UPDATE",
+        payload: {
+          promptId,
+          content: "",
+          thinking: "",
+          note: "The message may not have left the arena.ai tab. If nothing happens, press send there.",
+        },
+      });
     }
 
     // Watch response appear & stream cleanly back to Parley Desktop.

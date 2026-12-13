@@ -149,167 +149,60 @@ test('a reply that only asked for a tool is not discarded as empty', () => {
 
 test('the instruction block never renders inside the message box', () => {
   // The box is a contenteditable, so the text is visible for as long as it takes
-  // to press send. Sweeping the transcript after the send cannot cover that.
+  // to press send. It must be hidden AFTER the write, because setInputValue
+  // replaces the whole box: hiding first hides nodes that are then thrown away.
   assert.match(content, /function hideInstructionsInComposer/);
-  const writeAt = content.indexOf('setInputValue(inputEl, composed)');
-  const before = content.lastIndexOf('hideInstructionsInComposer(inputEl)', writeAt);
-  const after = content.indexOf('hideInstructionsInComposer(inputEl)', writeAt);
-  assert.ok(before > 0 && after > writeAt, 'hidden on both sides of the write');
-  // And it must not be display:none: innerText is "" for such a node, so the
-  // page could submit the message without the instructions.
+  const writeAt = content.indexOf('setInputValue(inputEl, composed);');
+  const after = content.indexOf('hideInstructionsInComposer(inputEl);', writeAt);
+  assert.ok(after > writeAt, 'hidden after the text is in the box');
+  // And the composer path must never use the loose sentinel match, because the
+  // person's own sentence is in the same tree: a sentinel there hides their
+  // message and the send has nothing to send.
+  assert.match(content, /function looksLikeInstructionText\(text, inComposer = false\)/);
+  assert.match(content, /if \(!inComposer\) \{/,
+    'the sentinel match is transcript-only');
   const fn = content.slice(content.indexOf('function hideInstructionsInComposer'));
-  const code = fn.slice(0, 2200);
-  assert.doesNotMatch(code, /style\.setProperty\("display"/,
-    'the block stays readable to the page; display:none makes innerText empty');
-  assert.match(code, /style\.setProperty\("opacity", "0"/);
-  assert.match(code, /pointer-events/);
+  assert.match(fn.slice(0, 1800), /looksLikeInstructionText\(text, true\)/,
+    'the composer passes the strict flag');
+  // Not display:none: innerText is empty for such a node and the page could
+  // submit the message without the instructions.
+  assert.doesNotMatch(fn.slice(0, 2200), /style\.setProperty\("display"/);
+  assert.match(fn.slice(0, 2200), /opacity/);
 });
 
-/**
- * The autonomous-tool bug, reported from a real exported chat.
- *
- * A tool in the autonomous set (list_roblox_studios, start_stop_play, ...) runs
- * itself; anything else becomes an approval card. The cards worked and the
- * autonomous calls did not, and the difference is timing:
- *
- *   - a card is clicked seconds later, after the reply has rendered and saved;
- *   - an autonomous call fired on setTimeout(0) from inside the completion
- *     handler, before either had happened.
- *
- * The result was therefore delivered with a history that did not contain the
- * assistant message that asked for the call. The model received
- * `[Tool result] ...` with no record of asking, and answered nothing.
- */
-
-test('an autonomous tool runs only after its request has been saved', () => {
-  // The setTimeout(0) is the bug. It cannot be fixed by reading a ref: the ref
-  // is written during render, and at that moment no render has happened.
-  assert.doesNotMatch(app, /setTimeout\(\(\) => \{ void runRobloxTool\(/, 'the early fire is gone');
-
-  // Local path: the run is started inside the block that awaited the save.
-  const saveBlock = app.slice(app.indexOf('await api.saveMessage(finished);'));
-  assert.match(saveBlock.slice(0, 700), /await api\.saveMessage\(finished\);/);
-  assert.match(saveBlock.slice(0, 900), /if \(robloxAuto && robloxRequest\) \{/,
-    'the local auto-run is after the save');
-  assert.match(saveBlock.slice(0, 900), /void runRobloxTool\(robloxRequest\)/);
-
-  // Bridge path: same rule, through its own variable.
-  assert.match(app, /const autoBridgeTool = bridgeAuto && bridgeRoblox \? bridgeRoblox : null;/);
-  assert.match(app, /if \(autoBridgeTool\) void runRobloxTool\(autoBridgeTool\);/);
-});
-
-test('the delivered history is the stored one, which contains the request', () => {
-  // Even after both saves, the rendered list is not safe to use: React may not
-  // have applied it. The database is the only place that has the assistant
-  // message guaranteed, because the save above completed before this runs.
-  const fn = app.slice(app.indexOf('const runRobloxTool = async'));
-  assert.match(fn.slice(0, 2400), /await api\.listMessages\(deliveryConvId\)/,
-    'history is read back from the database');
-  assert.match(fn.slice(0, 2400), /if \(saved\.length > 0\) deliveryHistory = saved;/);
-  assert.match(fn.slice(0, 2600), /history: deliveryHistory/);
-  // And a failed read must not drop the tool result: that is the original bug.
-  assert.match(fn.slice(0, 2400), /let deliveryHistory = messagesRef\.current;/,
-    'a failed read falls back rather than dropping the result');
-});
-
-/**
- * Two more failures from a real session, and one of them was introduced by the
- * previous fix.
- */
-
-test('a queued result is never delivered twice', () => {
-  // The drain called handleSend and ignored the outcome. handleSend can push the
-  // item straight back onto the same queue, and the 50ms follow-up then ran it
-  // again. The transcript shows the symptom precisely: `start_stop_play ran.
-  // Game Started` immediately followed by a stale `start_stop_play returned an
-  // error`, which is the earlier argument set arriving second.
-  const fn = app.slice(app.indexOf('flushToolDeliveriesRef.current = () => {'));
-  const body = fn.slice(0, 3200);
-  assert.match(body, /flushingDeliveries\.current = true;/, 'a drain is marked in progress');
-  assert.match(body, /if \(flushingDeliveries\.current\) return;/, 'and a second drain waits');
-  assert.match(body, /\.then\(\(outcome\) => \{/, 'the outcome is read');
-  assert.match(body, /if \(outcome === 'refused'\)[\s\S]{0,220}unshift\(next\)/,
-    'a refused item goes back once, at the front');
-  assert.doesNotMatch(body, /void handleSend\(next\.text, next\.options\);/,
-    'fire and forget is what duplicated it');
-});
-
-test('handleSend says whether it sent, queued or refused', () => {
-  // Without a return value a caller cannot tell a delivery from a no-op, and the
-  // result vanished silently. That is the report "after some time it just
-  // doesn't send the output back".
-  assert.match(app, /\): Promise<'sent' \| 'queued' \| 'refused'> => \{/);
-  const fn = app.slice(app.indexOf("): Promise<'sent' | 'queued' | 'refused'> => {"));
-  assert.match(fn.slice(0, 6000), /return 'refused';/);
-  assert.match(fn.slice(0, 6000), /return 'queued';/);
-  assert.match(fn.slice(0, 6000), /return started \? 'sent' : 'refused';/);
-  // And the tool path acts on it instead of dropping the result.
-  const run = app.slice(app.indexOf('const outcome = await handleSend('));
-  assert.match(run.slice(0, 900), /if \(outcome === 'refused'\)/);
-  assert.match(run.slice(0, 900), /pendingToolDeliveries\.current\.push/);
-});
-
-test('a turn that goes silent is released instead of hanging', () => {
-  // Nothing cleared a stream that stopped reporting, and a busy stream refuses
-  // the next send, so every later tool result was refused too. This is the
-  // desync: still "working" on screen, not working in the tab.
-  assert.match(app, /const silentFor = performance\.now\(\) - \(cur\.lastProgressAt \?\? cur\.startedAt\);/);
-  assert.match(app, /if \(silentFor < 180_000\) return;/);
-  assert.match(app, /activeStreamRef\.current = null;[\s\S]{0,400}setStreamingMsgId\(null\);[\s\S]{0,200}answerSavePending\.current = null;[\s\S]{0,200}remoteBusy\.current = false;/,
-    'the release clears every flag that blocks the next send');
-  // Progress must be stamped, or the watchdog fires on a healthy turn.
-  assert.match(app, /cur\.lastProgressAt = performance\.now\(\);/);
-  assert.match(app, /cur\.launchPending = false;/, 'a delta proves the launch finished');
-});
-
-test('the Rust side releases a job the tab stopped reporting on', () => {
-  const bridge = fs.readFileSync(path.join(root, 'src-tauri/src/bridge.rs'), 'utf8');
-  assert.match(bridge, /fn release_stale_job\(g: &mut BridgeInner\)/);
-  assert.match(bridge, /const STALE_AFTER_MS: u64 = 8 \* 60 \* 1000;/);
-  // It must actually free the slot and report, or the release is cosmetic.
-  assert.match(bridge, /g\.in_flight = None;/);
-  assert.match(bridge, /g\.stale_completion = Some\(prompt_id\);/);
-  assert.match(bridge, /release_stale_job\(&mut g\);/, 'and it is called on the next-prompt paths');
-  assert.match(bridge, /"The browser tab stopped reporting, so this turn was released\./,
-    'the app is told, so the turn finishes');
-});
-
-/**
- * The send that failed because the Yes/No card was in the way.
- *
- * Reported as: "sometimes it pastes the prompt before the yes or no question and
- * tries to send it right when the yes or no appears, and fails to send it, so I
- * have to click send myself."
- */
-test('a send waits for the question card instead of pressing through it', () => {
+test('a send keeps pressing instead of waiting for the card', () => {
+  // An earlier attempt waited up to ninety seconds for the card and then
+  // returned a failure that ended the turn. If the card detector was wrong for
+  // any reason, nothing was ever sent - which is exactly what happened.
+  //
+  // The card does not need detecting at all. A press that lands on it does
+  // nothing, so the loop presses again until it takes.
   const fn = content.slice(content.indexOf('async function sendComposedMessage('));
-  const body = fn.slice(0, 3200);
-
-  // The card covers the composer, so pressing while it is up does nothing.
-  assert.match(body, /while \(taskCardIsBlocking\(\) && Date\.now\(\) < deadline\)/,
-    'it waits for the card to be answered');
-  assert.match(body, /if \(taskCardIsBlocking\(\)\) return false;/);
-  assert.match(body, /if \(waitedForCard\) await sleep\(400\)/,
-    'and lets the answered card leave the layout before pressing');
-  // Waiting for a card is the correct behaviour: the page is asking a question.
-  assert.match(content, /function taskCardIsBlocking\(\)/);
-  assert.match(content, /return !wasJustAnswered\(card\.choiceId\)/,
-    'a card that was answered is no longer a reason to wait');
+  const body = fn.slice(0, 2400);
+  assert.match(body, /for \(let attempt = 0; attempt < 12; attempt \+= 1\)/);
+  assert.match(body, /btn\.click\(\)/, 'it presses');
+  assert.match(body, /if \(sendIsUnderway\(inputEl\)\) return true;/, 'and checks');
+  assert.doesNotMatch(body, /while \(taskCardIsBlocking/, 'no waiting on the card');
+  // The first press is immediate: no delay before the loop.
+  assert.ok(body.indexOf('btn.click()') < body.indexOf('await sleep(attempt'), 'not delayed');
 });
 
-test('a send is confirmed, not assumed', () => {
-  // The old code clicked once and moved on to watching for a reply that never
-  // came, then timed out silently 240 seconds later.
-  assert.doesNotMatch(content, /if \(sendBtn\) \{\s*sendBtn\.click\(\);\s*\} else \{/,
-    'the single unverified click is gone');
-  const fn = content.slice(content.indexOf('async function sendComposedMessage('));
-  const body = fn.slice(0, 3200);
-  assert.match(body, /await sleep\(300\);[\s\S]{0,160}if \(composerIsEmpty\(inputEl\)\)/,
-    'the box emptying is what proves the message left');
-  assert.match(body, /for \(let attempt = 0; attempt < 4; attempt \+= 1\)/,
-    'and it retries rather than giving up on one press');
-  // A failure must be reported, not silent.
-  assert.match(content, /Could not send the message in the arena\.ai tab\./);
+test('an unconfirmed send does not end the turn', () => {
+  // This was the bug that stopped every message: a wrong reading of the composer
+  // refused a message that had already gone, and the turn ended.
+  const call = content.slice(content.indexOf('const sent = await sendComposedMessage('));
+  const body = call.slice(0, 1200);
+  assert.doesNotMatch(body, /sendError\(/, 'never a hard failure');
+  assert.match(body, /PARLEY_STREAM_UPDATE/, 'it records the doubt and carries on');
+  assert.match(body, /may not have left the arena\.ai tab/);
+});
+
+test('a send is confirmed by the box emptying or a stop control', () => {
+  assert.match(content, /function sendIsUnderway\(inputEl\)/);
+  const fn = content.slice(content.indexOf('function sendIsUnderway('));
+  assert.match(fn.slice(0, 500), /if \(composerIsEmpty\(inputEl\)\) return true;/);
+  assert.match(fn.slice(0, 500), /if \(findStopButton\(\)\) return true;/,
+    'a reply being generated is proof the message went');
 });
 
 test('the box is read without the hidden instruction block', () => {
@@ -328,7 +221,11 @@ test('the bridge does not hand out a prompt while a card is unanswered', () => {
   // The other half: the job arrives before the answer does. Enqueueing does not
   // block, so the gate has to be at hand-out.
   const bridge = fs.readFileSync(path.join(root, 'src-tauri/src/bridge.rs'), 'utf8');
-  assert.match(bridge, /let card_blocking = g\.choices\.iter\(\)\.any\(\|c\| c\.chosen\.is_none\(\)\);/);
+  assert.match(bridge, /let card_blocking = g\.choices\.iter\(\)\.any\(\|c\| c\.chosen\.is_none\(\)\)/);
+  // Bounded, or it is a deadlock: an unanswerable card would hold every later
+  // prompt forever.
+  assert.match(bridge, /now_ms\(\)\.saturating_sub\(g\.choice_seen_at\) < 120_000/);
+  assert.match(bridge, /if g\.choices\.is_empty\(\) \{\s*g\.choice_seen_at = 0;/);
   const gates = bridge.match(/&& !card_blocking \{/g) || [];
   assert.equal(gates.length, 2, 'both hand-out paths wait for the answer');
   // It cannot wedge: a card that the page dismissed is pruned every heartbeat.

@@ -97,6 +97,13 @@ struct BridgeInner {
     in_flight: Option<BridgePromptJob>,
     /// A job released for silence, whose failure still has to be reported.
     stale_completion: Option<String>,
+    /// When the current card was first reported.
+    ///
+    /// The card gate below waits for the person to answer before a prompt is
+    /// handed out. Without a clock that wait is a deadlock the moment the card
+    /// stops being answerable - a page that re-rendered it, a heartbeat that
+    /// missed it - and every later prompt would queue behind it forever.
+    choice_seen_at: u64,
     /// When the in-flight job was handed to the extension.
     ///
     /// `/bridge/complete` is the only thing that clears `in_flight`. If that
@@ -143,6 +150,7 @@ impl Default for ArenaBridge {
                 in_flight: None,
                 in_flight_since: 0,
                 stale_completion: None,
+                choice_seen_at: 0,
                 cancel_prompt_id: None,
                 choices: Vec::new(),
                 last_choice: None,
@@ -196,6 +204,7 @@ impl ArenaBridge {
                 // shows, and a queue of them would be a queue of guesses.
                 g.choices.clear();
                 g.choices.push(incoming.clone());
+                g.choice_seen_at = now_ms();
                 (incoming, true)
             }
         };
@@ -216,6 +225,11 @@ impl ArenaBridge {
         match extension_seen {
             Some(seen) => g.choices.retain(|c| c.choice_id == seen),
             None => g.choices.clear(),
+        }
+        // Nothing outstanding means the clock stops, so a later card starts its
+        // own window instead of inheriting an old one.
+        if g.choices.is_empty() {
+            g.choice_seen_at = 0;
         }
 
         // Hand back a decision exactly once. It stays in `choices` until the
@@ -596,7 +610,13 @@ async fn handle_http_connection(
                 // The page's own "was this task successful?" card covers the
                 // composer while it is up, so a prompt handed out now gets typed
                 // under it and the send is swallowed. It waits for the answer.
-                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none());
+                // Bounded: an unanswered card stops holding the queue after a
+                // couple of minutes. A prompt handed out under a card is a
+                // recoverable annoyance - the extension retries its press - while
+                // a prompt that never goes out is the whole feature broken.
+                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none())
+                    && g.choice_seen_at > 0
+                    && now_ms().saturating_sub(g.choice_seen_at) < 120_000;
                 let next_job = if g.in_flight.is_none() && !busy && !card_blocking {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());
@@ -666,7 +686,13 @@ async fn handle_http_connection(
                 let released = g.stale_completion.take();
                 // Same rule on this path: the next prompt waits for the card to
                 // be answered, because the card covers the composer.
-                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none());
+                // Bounded: an unanswered card stops holding the queue after a
+                // couple of minutes. A prompt handed out under a card is a
+                // recoverable annoyance - the extension retries its press - while
+                // a prompt that never goes out is the whole feature broken.
+                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none())
+                    && g.choice_seen_at > 0
+                    && now_ms().saturating_sub(g.choice_seen_at) < 120_000;
                 let next_job = if g.in_flight.is_none() && !card_blocking {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());

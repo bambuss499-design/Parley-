@@ -27,7 +27,7 @@ test('the instructions are hidden in the tab, not just marked', () => {
   assert.match(content, /el\.style\.display = "none"/, 'the block is actually hidden');
   // Called on every prompt, so a re-render is covered.
   const send = content.slice(content.indexOf('const instructions = typeof job.instructions'));
-  assert.match(send.slice(0, 900), /hideInstructionEcho\(\)/, 'called when a prompt is sent');
+  assert.match(send.slice(0, 1800), /hideInstructionEcho\(\)/, 'called when a prompt is sent');
   // And the innermost node wins, so the person's own sentence is not hidden.
   // This used to assert the literal `smallest` variable, which pinned the
   // implementation that could not match a marker split across nodes. The
