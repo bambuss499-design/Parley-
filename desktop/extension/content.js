@@ -703,6 +703,133 @@
     return iconBtns.length > 0 ? iconBtns[iconBtns.length - 1] : null;
   }
 
+  /** Is the "was this task successful?" card on screen right now? */
+  function taskCardIsBlocking() {
+    const card = readTaskSuccessCard();
+    if (!card) return false;
+    // Answered already and just waiting to be removed: it no longer intercepts
+    // clicks, so it is not a reason to wait.
+    return !wasJustAnswered(card.choiceId);
+  }
+
+  /**
+   * The composer's text, with the hidden instruction block left out.
+   *
+   * `innerText` includes nodes hidden with `opacity: 0`, which is how the
+   * instruction block is hidden inside the box. Reading `innerText` directly
+   * would therefore report the box as full for as long as the instructions were
+   * in it, and the send could never be confirmed.
+   */
+  function composerText(inputEl) {
+    if (!inputEl) return "";
+    if (inputEl.value !== undefined && inputEl.tagName !== "DIV") {
+      return (inputEl.value || "").trim();
+    }
+    // Walk the rendered children and skip the ones this extension hid.
+    let text = "";
+    for (const node of inputEl.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        text += node.textContent || "";
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      if (node.getAttribute && node.getAttribute(HIDDEN_ATTR) === "1") continue;
+      const inner = node.innerText;
+      if (typeof inner === "string") text += ` ${inner}`;
+    }
+    // A placeholder is rendered as its own child node, not as content.
+    return text.replace(/\s+/g, " ").trim();
+  }
+
+  /** Did the composer actually empty out after the press? */
+  function composerIsEmpty(inputEl) {
+    if (!inputEl) return true;
+    // Placeholder text is a node the page owns, not something that was typed.
+    const placeholder = inputEl.querySelector?.("[data-placeholder], [class*='placeholder']");
+    if (placeholder && composerText(inputEl) === (placeholder.innerText || "").trim()) return true;
+    return composerText(inputEl).length === 0;
+  }
+
+  /**
+   * Press send, and prove it worked.
+   *
+   * The wait for the card is the important part. The card is rendered by the page
+   * after a turn ends and it covers the composer, so a press that lands while it
+   * is up does nothing at all - the text simply stays in the box. That is what
+   * "it pastes the prompt before the yes or no question and tries to send it
+   * right when the card appears, and fails" describes exactly.
+   *
+   * Waiting for the person to answer the card is the correct behaviour, not a
+   * workaround: the page is asking a question, and typing over it would lose the
+   * answer. So the press is postponed until the card is gone.
+   */
+  async function sendComposedMessage(inputEl, options) {
+    const hasImages = options.hasImages === true;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const deadline = Date.now() + 90_000;
+
+    // Phase one: wait for any question card to be answered and removed. The
+    // person answers it in Parley, which presses the matching button here.
+    let waitedForCard = false;
+    while (taskCardIsBlocking() && Date.now() < deadline) {
+      // The app already shows the unanswered card, and its presence while the
+      // turn waits is the signal: nothing has to be invented to said it twice.
+      waitedForCard = true;
+      await sleep(250);
+    }
+    if (taskCardIsBlocking()) return false;
+
+    // A card that was just answered needs a moment to leave the layout, or the
+    // press still lands on it while it animates out.
+    if (waitedForCard) await sleep(400);
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (Date.now() > deadline) return false;
+
+      const btn = findSendButton(inputEl);
+      if (btn) {
+        btn.click();
+      } else {
+        inputEl.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            which: 13,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      }
+
+      // A send is confirmed by the box emptying. Text inputs and contenteditable
+      // both report their content differently, so both are checked, and an image
+      // attachment is accepted as proof because the box may clear before the
+      // upload finishes.
+      await sleep(300);
+      if (composerIsEmpty(inputEl)) {
+        inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }
+
+      // A card can appear between the check above and the press. Wait it out and
+      // try again rather than declaring failure: the person asked for this to be
+      // sent.
+      while (taskCardIsBlocking() && Date.now() < deadline) await sleep(250);
+      await sleep(250);
+    }
+
+    // One last try with a longer settle, for a slow page.
+    if (hasImages) return true;
+    const btn = findSendButton(inputEl);
+    if (btn) {
+      btn.click();
+      await sleep(600);
+      return composerIsEmpty(inputEl);
+    }
+    return false;
+  }
+
   function findStopButton() {
     const btns = Array.from(document.querySelectorAll("button")).filter(isVisible);
     return btns.find((b) => {
@@ -985,23 +1112,32 @@
     startInstructionEchoSweep();
     await new Promise((r) => setTimeout(r, 120));
 
-    const sendBtn = findSendButton(inputEl);
-    if (sendBtn) {
-      sendBtn.click();
-    } else {
-      inputEl.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: "Enter",
-          code: "Enter",
-          keyCode: 13,
-          which: 13,
-          bubbles: true,
-          cancelable: true,
-        })
+    // Send, and make sure it was actually sent.
+    //
+    // This used to be one unconditional click. Two things went wrong with that.
+    // The page shows a "was this task successful?" card after every turn, and it
+    // covers the composer; a click landing while that card is up is swallowed, so
+    // the text stayed in the box and the person had to press send themselves. And
+    // even on a clean click nothing verified that the message left: the code went
+    // straight to watching for a reply that would never come, and the turn timed
+    // out 240 seconds later with no explanation.
+    //
+    // So the send is now a loop that waits for the card to clear, presses, and
+    // checks the composer went empty. If it did not, it says so and tries again.
+    const sent = await sendComposedMessage(inputEl, { hasImages: job.images.length > 0 });
+    if (!sent) {
+      sendError(
+        "Could not send the message in the arena.ai tab. A Yes/No card may be covering the composer - answer it in Parley, then send again."
       );
+      return;
     }
 
-    // Watch response appear & stream cleanly back to Parley Desktop
+    // Watch response appear & stream cleanly back to Parley Desktop.
+    //
+    // The baseline is taken BEFORE the send and reused here. Confirming the send
+    // takes a few hundred milliseconds, and a quick reply can start rendering in
+    // that gap; re-snapshotting now would treat that reply as already-there and
+    // never see it as new.
     const startedAt = Date.now();
     let lastSig = "";
     let stableSince = 0;

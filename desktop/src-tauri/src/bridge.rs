@@ -593,7 +593,11 @@ async fn handle_http_connection(
 
                 ArenaBridge::release_stale_job(&mut g);
                 let released = g.stale_completion.take();
-                let next_job = if g.in_flight.is_none() && !busy {
+                // The page's own "was this task successful?" card covers the
+                // composer while it is up, so a prompt handed out now gets typed
+                // under it and the send is swallowed. It waits for the answer.
+                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none());
+                let next_job = if g.in_flight.is_none() && !busy && !card_blocking {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());
                         g.in_flight_since = now_ms();
@@ -660,7 +664,10 @@ async fn handle_http_connection(
                 let mut g = bridge.inner.lock().await;
                 ArenaBridge::release_stale_job(&mut g);
                 let released = g.stale_completion.take();
-                let next_job = if g.in_flight.is_none() {
+                // Same rule on this path: the next prompt waits for the card to
+                // be answered, because the card covers the composer.
+                let card_blocking = g.choices.iter().any(|c| c.chosen.is_none());
+                let next_job = if g.in_flight.is_none() && !card_blocking {
                     if let Some(job) = g.queue.pop_front() {
                         g.in_flight = Some(job.clone());
                         g.in_flight_since = now_ms();

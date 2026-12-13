@@ -40,7 +40,7 @@ test('the sweep runs after the send, not only before it', () => {
   // Calling this before send() meant it looked for an element that had not been
   // rendered yet, which is why a new message still showed the prompt.
   assert.match(content, /function startInstructionEchoSweep/);
-  const sendAt = content.indexOf('const sendBtn = findSendButton(inputEl)');
+  const sendAt = content.indexOf('const sent = await sendComposedMessage(');
   assert.ok(sendAt > 0);
   const beforeSend = content.lastIndexOf('startInstructionEchoSweep()', sendAt);
   assert.ok(beforeSend > 0, 'sweep is armed as the text is composed');
@@ -272,4 +272,66 @@ test('the Rust side releases a job the tab stopped reporting on', () => {
   assert.match(bridge, /release_stale_job\(&mut g\);/, 'and it is called on the next-prompt paths');
   assert.match(bridge, /"The browser tab stopped reporting, so this turn was released\./,
     'the app is told, so the turn finishes');
+});
+
+/**
+ * The send that failed because the Yes/No card was in the way.
+ *
+ * Reported as: "sometimes it pastes the prompt before the yes or no question and
+ * tries to send it right when the yes or no appears, and fails to send it, so I
+ * have to click send myself."
+ */
+test('a send waits for the question card instead of pressing through it', () => {
+  const fn = content.slice(content.indexOf('async function sendComposedMessage('));
+  const body = fn.slice(0, 3200);
+
+  // The card covers the composer, so pressing while it is up does nothing.
+  assert.match(body, /while \(taskCardIsBlocking\(\) && Date\.now\(\) < deadline\)/,
+    'it waits for the card to be answered');
+  assert.match(body, /if \(taskCardIsBlocking\(\)\) return false;/);
+  assert.match(body, /if \(waitedForCard\) await sleep\(400\)/,
+    'and lets the answered card leave the layout before pressing');
+  // Waiting for a card is the correct behaviour: the page is asking a question.
+  assert.match(content, /function taskCardIsBlocking\(\)/);
+  assert.match(content, /return !wasJustAnswered\(card\.choiceId\)/,
+    'a card that was answered is no longer a reason to wait');
+});
+
+test('a send is confirmed, not assumed', () => {
+  // The old code clicked once and moved on to watching for a reply that never
+  // came, then timed out silently 240 seconds later.
+  assert.doesNotMatch(content, /if \(sendBtn\) \{\s*sendBtn\.click\(\);\s*\} else \{/,
+    'the single unverified click is gone');
+  const fn = content.slice(content.indexOf('async function sendComposedMessage('));
+  const body = fn.slice(0, 3200);
+  assert.match(body, /await sleep\(300\);[\s\S]{0,160}if \(composerIsEmpty\(inputEl\)\)/,
+    'the box emptying is what proves the message left');
+  assert.match(body, /for \(let attempt = 0; attempt < 4; attempt \+= 1\)/,
+    'and it retries rather than giving up on one press');
+  // A failure must be reported, not silent.
+  assert.match(content, /Could not send the message in the arena\.ai tab\./);
+});
+
+test('the box is read without the hidden instruction block', () => {
+  // The instructions are hidden with opacity, and innerText includes such a node.
+  // Reading innerText directly reported the box as full forever, so no send could
+  // ever be confirmed.
+  assert.match(content, /function composerText\(inputEl\)/);
+  const fn = content.slice(content.indexOf('function composerText('));
+  assert.match(fn.slice(0, 1400), /getAttribute\(HIDDEN_ATTR\) === "1"/,
+    'hidden nodes are skipped');
+  assert.doesNotMatch(content, /function composerIsEmpty\(inputEl\) \{\s*if \(!inputEl\) return true;\s*const text = \(inputEl\.value/,
+    'the old innerText read is gone');
+});
+
+test('the bridge does not hand out a prompt while a card is unanswered', () => {
+  // The other half: the job arrives before the answer does. Enqueueing does not
+  // block, so the gate has to be at hand-out.
+  const bridge = fs.readFileSync(path.join(root, 'src-tauri/src/bridge.rs'), 'utf8');
+  assert.match(bridge, /let card_blocking = g\.choices\.iter\(\)\.any\(\|c\| c\.chosen\.is_none\(\)\);/);
+  const gates = bridge.match(/&& !card_blocking \{/g) || [];
+  assert.equal(gates.length, 2, 'both hand-out paths wait for the answer');
+  // It cannot wedge: a card that the page dismissed is pruned every heartbeat.
+  assert.match(bridge, /Some\(seen\) => g\.choices\.retain\(\|c\| c\.choice_id == seen\),/);
+  assert.match(bridge, /None => g\.choices\.clear\(\),/);
 });
