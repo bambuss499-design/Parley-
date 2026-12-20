@@ -685,7 +685,13 @@ async fn send_arena_bridge_prompt(
         text,
         instructions,
         images,
-        require_agent_mode: true,
+        // Direct mode is a supported mode, so this is not a requirement any
+        // more. It used to be `true`, which made the extension refuse to send
+        // whenever the open tab was not in Agent Mode - a mode the person may
+        // have chosen on purpose. A send that refuses to send is the bug class
+        // this file has been fixing, so the flag no longer authorises anything:
+        // it only asks for a best-effort switch.
+        require_agent_mode: false,
         created_at: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)

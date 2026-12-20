@@ -1087,13 +1087,14 @@
     }
 
     if (job.requireAgentMode) {
-      const okAgent = await ensureAgentMode();
-      if (!okAgent) {
-        sendError(
-          "Experimental bridge is Agent Mode Only — switch your open arena.ai tab to Agent Mode and try again."
-        );
-        return;
-      }
+      // Best effort, and it never refuses.
+      //
+      // This used to end the turn with an error when the tab was not in Agent
+      // Mode. Direct mode is a supported mode, so refusing here meant refusing
+      // to send at all - the same failure as the card gate, for the same reason:
+      // a mode check is not worth a lost message. If the switch takes, good; if
+      // it does not, the send goes out anyway.
+      await ensureAgentMode();
     }
 
     const inputEl = await waitForComposerInput(4500);

@@ -187,6 +187,30 @@ test('a send keeps pressing instead of waiting for the card', () => {
   assert.ok(body.indexOf('btn.click()') < body.indexOf('await sleep(attempt'), 'not delayed');
 });
 
+test('direct mode is allowed: the send never refuses on mode', () => {
+  // The extension used to end the turn with an error whenever the open tab was
+  // not in Agent Mode. Direct mode is a supported mode, so that refused to send
+  // at all - the same failure as the card gate, for the same reason.
+  assert.doesNotMatch(content, /Agent Mode Only/);
+  const gateAt = content.indexOf('if (job.requireAgentMode)');
+  // Just the block: anything past it is the next check, which may legitimately
+  // report its own failure.
+  const gate = content.slice(gateAt, content.indexOf('const inputEl', gateAt));
+  const body = gate;
+  assert.doesNotMatch(body, /sendError\(/, 'the mode check never refuses');
+  assert.match(body, /await ensureAgentMode\(\);/, 'at most a best-effort switch');
+  // And the bridge no longer asks for the requirement in the first place.
+  const lib = fs.readFileSync(path.join(root, 'src-tauri/src/lib.rs'), 'utf8');
+  assert.match(lib, /require_agent_mode: false/);
+  // The setup checklist must not call a working tab incomplete.
+  const exp = fs.readFileSync(
+    path.join(root, 'src/components/ExperimentalView.tsx'),
+    'utf8'
+  );
+  assert.match(exp, /checks\.slice\(0, -1\)\.every/, 'the mode check is not a requirement');
+  assert.doesNotMatch(exp, /Agent Mode Only/);
+});
+
 test('an unconfirmed send does not end the turn', () => {
   // This was the bug that stopped every message: a wrong reading of the composer
   // refused a message that had already gone, and the turn ended.

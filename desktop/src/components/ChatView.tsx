@@ -368,7 +368,7 @@ export function ChatView({
                   {bridgeStatus.agentModeReady
                     ? 'Background Tab Ready'
                     : bridgeStatus.extensionConnected
-                    ? 'Switch Tab to Agent Mode'
+                    ? 'Direct Mode Ready'
                     : 'Extension Setup Needed'}
                   )
                 </span>
@@ -625,8 +625,8 @@ export function ChatView({
                   >
                     <FlaskConical className="w-4 h-4" />
                     <span>
-                      {bridgeStatus.agentModeReady
-                        ? 'Arena Agent Tab Linked — Type Below!'
+                      {bridgeStatus.extensionConnected
+                        ? 'Arena Tab Linked — Type Below!'
                         : 'Get Browser Extension & Setup Arena Agent Tab'}
                     </span>
                   </button>

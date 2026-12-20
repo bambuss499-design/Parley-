@@ -89,13 +89,18 @@ export function ExperimentalView({
         : 'Open arena.ai in browser',
     },
     {
-      label: 'Agent Mode Ready (Agent Mode Only)',
+      // Informational only. Direct mode works, so this is not a requirement:
+      // folding it into `fullyReady` told people their setup was incomplete on a
+      // tab where every message sends fine.
+      label: 'Agent Mode Detected (optional)',
       ok: bridgeStatus.agentModeReady,
-      hint: bridgeStatus.agentModeReady ? 'Agent Mode Verified' : 'Switch tab to Agent Mode',
+      hint: bridgeStatus.agentModeReady
+        ? 'Agent Mode Verified'
+        : 'Direct mode - sending works',
     },
   ];
 
-  const fullyReady = checks.every((c) => c.ok);
+  const fullyReady = checks.slice(0, -1).every((c) => c.ok);
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 pb-10">
@@ -150,8 +155,10 @@ export function ExperimentalView({
         <div className="rounded-xl p-3.5 border border-[var(--accent-line)] bg-[var(--sunk)] flex items-start gap-2.5 text-xs text-[var(--fg-2)]">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent)]" />
           <div>
-            <strong>Agent Mode Only:</strong> By design, this experimental bridge strictly verifies and operates inside{' '}
-            <strong>Agent Mode</strong> on your open signed-in <code className="px-1 rounded bg-[var(--sunk)]">arena.ai</code> tab. Non-Agent battle/compare tabs are ignored or auto-switched.
+            <strong>Agent Mode is optional:</strong> The bridge sends on your open signed-in{' '}
+            <code className="px-1 rounded bg-[var(--sunk)]">arena.ai</code> tab in <strong>Direct mode</strong> as well as{' '}
+            <strong>Agent Mode</strong>. Nothing is auto-switched away from the mode you chose - an earlier build refused to
+            send unless the tab was in Agent Mode, which meant no send at all on a Direct tab.
           </div>
         </div>
       </section>
